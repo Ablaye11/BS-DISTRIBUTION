@@ -8,7 +8,9 @@ import {
   RawMaterialReceptionVoucher, QualityControlRecord, MachineIncidentRecord,
   RawMaterialSupplierReturnVoucher, MaterialExitRequest,
   PaymentRecord, DeliveryNote,
-  IntrantSupplier, IntrantStockMovement
+  IntrantSupplier, IntrantStockMovement,
+  DailyOperationalSheetRecord, StartupChecklistRecord, PerformanceSemesterRecord,
+  WaterRecyclingCycleRecord, ClientAchatPeriode
 } from '../types';
 
 export class BSDistributionDatabase extends Dexie {
@@ -38,6 +40,11 @@ export class BSDistributionDatabase extends Dexie {
   deliveryNotes!: Table<DeliveryNote>;     // Bons de livraison distincts (CDC 7.7)
   intrantSuppliers!: Table<IntrantSupplier>;    // Fiches fournisseurs d'intrants avec tarifs
   intrantMovements!: Table<IntrantStockMovement>; // Entrées/Sorties intrants avec prix
+  dailyOperationalSheets!: Table<DailyOperationalSheetRecord>; // Fiches journalières F1 à F6
+  startupChecklists!: Table<StartupChecklistRecord>;           // Procédure démarrage lignes
+  performanceSemesters!: Table<PerformanceSemesterRecord>;     // Primes & performances semestrielles
+  waterRecyclingCycles!: Table<WaterRecyclingCycleRecord>;     // Circuit fermé & recyclage eau de procédé
+  clientAchatsPeriodes!: Table<ClientAchatPeriode>;            // Historique achats clients par période
 
   constructor() {
     super('BSAlveolesProductionDB_v1');
@@ -91,6 +98,20 @@ export class BSDistributionDatabase extends Dexie {
     this.version(12).stores({
       intrantSuppliers: 'id, code, nom, statut',
       intrantMovements: 'id, numeroMouvement, date, type, intrantId, fournisseurId'
+    });
+    // v13 : Fiches Opérationnelles Journalières (1 à 6), Checklist Démarrage & Stratégie de Performance Semestrielle
+    this.version(13).stores({
+      startupChecklists:      'id, date, shift, chefEquipeNom, statutValidation',
+      dailyOperationalSheets: 'id, numeroFiche, typeFiche, date, agentResponsable, chefEquipe, statutValidation',
+      performanceSemesters:   'id, semestre, annee, statutValidation'
+    });
+    // v14 : Circuit Fermé & Recyclage de l'Eau de Procédé Industrielle
+    this.version(14).stores({
+      waterRecyclingCycles:   'id, numeroCycle, date, responsableNom, shift'
+    });
+    // v15 : Historique Achats Clients par Période + Paramètres Eau
+    this.version(15).stores({
+      clientAchatsPeriodes: 'id, clientId, periode, typePeriode, dateDebut, dateFin, statut'
     });
   }
 }
@@ -256,6 +277,7 @@ export async function seedInitialDataIfEmpty() {
   await seedSupplierReturnsAndMaterialExitRequestsIfEmpty();
   await seedIntrantSuppliersIfEmpty();
   await seedIntrantMovementsIfEmpty();
+  await seedProductionWorkflowIfEmpty();
 
   // Migration / enrichissement des mouvements intrants existants
   try {
@@ -541,9 +563,9 @@ export async function seedInitialDataIfEmpty() {
     {
       id: 'shift-rec-01',
       date: today,
-      shift: 'MATIN_06H_14H',
+      shift: 'SHIFT_UNIQUE_JOURNEE',
       ligneProduction: 'Ligne Unique - Chaîne Shuliy 4 Faces (3 000 alv/h max)',
-      responsableShift: 'Amadou Bâ (Chef d\'Équipe Unique)',
+      responsableShift: 'Amadou Bâ (Responsable de Production)',
       produitId: 'prod-alv-30-std',
       produitNom: 'Plateau 30 Œufs Standard',
       heuresPlanifiees: 8,
@@ -1328,6 +1350,31 @@ export const DEFAULT_FACTORY_PARAMETERS: FactorySystemParameters = {
   seuilAlerteEcheanceContratJours: 30,
   seuilAlerteEcartInventaireValeurFCFA: 50000,
 
+  // Normes des pourcentages de seuil industriels, qualité & primes (Document Contractuel)
+  seuilDisponibiliteMachineMinPourcent: 90.0,
+  seuilHumiditeResiduelleMinPourcent: 7.0,
+  seuilHumiditeResiduelleMaxPourcent: 9.0,
+  seuilPerteTriPapierMaxPourcent: 5.0,
+  primePourcentEconomieMaintenance: 30.0,
+  primePourcentValeurMatiereEconomisee: 20.0,
+  primePourcentEconomieEau: 25.0,
+  plafondMaxPrimesResultatBrutPourcent: 20.0,
+  seuilAlerteStockSecuriteMatierePourcent: 20.0,
+  seuilAlerteCritiqueIntrantsPourcent: 15.0,
+  seuilEcartInventaireTolerePourcent: 2.0,
+
+  // Paramètres Eau Industrielle & Recyclage (Circuit Fermé)
+  seuilAlerteVolumeEauBacheMinM3: 20,          // Alerte si niveau bâche < 20 m³
+  seuilAlerteTauxRecyclageEauMinPourcent: 60,  // Alerte si taux recyclage eau < 60%
+  volumeEauCycleStandardM3: 100,               // Volume eau standard par cycle (100 m³)
+  seuilEcartVolumeEauTolerePourcent: 10,       // Tolérance écart vol. eau ±10%
+
+  // Localisation Géographique Officielle Usine BS-DISTRIBUTION (Fournie par Client)
+  usineLatitude: 14.525421,
+  usineLongitude: -17.009453,
+  usineZone: 'Axe Diass - Sindia - Mbour (Région Thiès / Dakar)',
+  usineMapsUrl: 'https://maps.google.com/?q=14.525421,-17.009453',
+
   derniereModification: '2026-10-27',
   modifiePar: 'Direction Générale (Validation Client 250 FCFA/kg)',
   motifDerniereModification: 'Initialisation des seuils d\'alertes configurables Module 1 CDC'
@@ -1340,7 +1387,7 @@ export async function seedFactorySettingsIfEmpty() {
   } else {
     // S'assurer que les seuils d'alerte sont renseignés si les settings existaient déjà
     const current = await db.factorySettings.toCollection().first();
-    if (current && current.seuilAlerteJoursAutonomiePapier === undefined) {
+    if (current && (current.seuilAlerteJoursAutonomiePapier === undefined || current.seuilDisponibiliteMachineMinPourcent === undefined)) {
       await db.factorySettings.update(current.id, {
         seuilAlerteJoursAutonomiePapier: 5,
         seuilAlerteCadenceMin: 1500,
@@ -1351,7 +1398,22 @@ export async function seedFactorySettingsIfEmpty() {
         seuilAlerteCreancesMaxFCFA: 1500000,
         seuilAlerteDelaiFactureEchueJours: 15,
         seuilAlerteEcheanceContratJours: 30,
-        seuilAlerteEcartInventaireValeurFCFA: 50000
+        seuilAlerteEcartInventaireValeurFCFA: 50000,
+        seuilDisponibiliteMachineMinPourcent: 90.0,
+        seuilHumiditeResiduelleMinPourcent: 7.0,
+        seuilHumiditeResiduelleMaxPourcent: 9.0,
+        seuilPerteTriPapierMaxPourcent: 5.0,
+        primePourcentEconomieMaintenance: 30.0,
+        primePourcentValeurMatiereEconomisee: 20.0,
+        primePourcentEconomieEau: 25.0,
+        plafondMaxPrimesResultatBrutPourcent: 20.0,
+        seuilAlerteStockSecuriteMatierePourcent: 20.0,
+        seuilAlerteCritiqueIntrantsPourcent: 15.0,
+        seuilEcartInventaireTolerePourcent: 2.0,
+        seuilAlerteVolumeEauBacheMinM3: 20,
+        seuilAlerteTauxRecyclageEauMinPourcent: 60,
+        volumeEauCycleStandardM3: 100,
+        seuilEcartVolumeEauTolerePourcent: 10
       });
     }
   }
@@ -1558,7 +1620,7 @@ export async function seedQualityControlsAndIncidentsIfEmpty() {
         mesuresPrises: 'Démontage rapide et nettoyage sous haute pression par l\'équipe de quart',
         recoursAssistanceExterieure: false,
         impactProductionAlveoles: 850,
-        responsableResolution: 'Amadou Bâ (Chef de Quart)',
+        responsableResolution: 'Amadou Bâ (Responsable de Production)',
         statutCloture: 'CLOTURE',
         rapportProductionId: 'shift-rec-01'
       },
@@ -1576,7 +1638,7 @@ export async function seedQualityControlsAndIncidentsIfEmpty() {
         mesuresPrises: 'Resserrage galet tendeur et lubrification chaîne thermique',
         recoursAssistanceExterieure: false,
         impactProductionAlveoles: 680,
-        responsableResolution: 'Mamadou Seck (Chef de Quart)',
+        responsableResolution: 'Mamadou Seck (Responsable de Production)',
         statutCloture: 'CLOTURE',
         rapportProductionId: 'shift-rec-02'
       }
@@ -1625,14 +1687,14 @@ export async function seedSupplierReturnsAndMaterialExitRequestsIfEmpty() {
         id: 'dsm-001',
         numeroDemande: 'DSM-20261027-01',
         date: today,
-        heure: '06:15',
+        heure: '08:15',
         mpId: 'mp-occ-01',
         mpNom: 'Balles de Cartons Ondulés Recyclés (OCC)',
         quantiteKgDemandee: 1550,
-        shift: 'MATIN_06H_14H',
+        shift: 'SHIFT_UNIQUE_JOURNEE',
         ligneProduction: 'Ligne 1 - Mouleuse Rotative 4 Faces',
-        demandeurNom: 'Amadou Bâ (Chef de Quart Matin)',
-        motifBesoins: 'Alimentation pulpeur quart matin - Production alvéoles 30 œufs standard',
+        demandeurNom: 'Amadou Bâ (Responsable de Production)',
+        motifBesoins: 'Alimentation pulpeur shift unique - Production alvéoles 30 œufs standard',
         statut: 'APPROUVEE_DESTOCKEE',
         autorisePar: 'Modou Faye (Magasinier Principal)',
         dateAutorisation: today,
@@ -1647,9 +1709,9 @@ export async function seedSupplierReturnsAndMaterialExitRequestsIfEmpty() {
         mpId: 'mp-cmc-03',
         mpNom: 'CMC (Carboxyméthylcellulose) - Agent Rétention & Liant',
         quantiteKgDemandee: 35,
-        shift: 'MATIN_06H_14H',
+        shift: 'SHIFT_UNIQUE_JOURNEE',
         ligneProduction: 'Ligne 1 - Mouleuse Rotative 4 Faces',
-        demandeurNom: 'Amadou Bâ (Chef de Quart Matin)',
+        demandeurNom: 'Amadou Bâ (Responsable de Production)',
         motifBesoins: 'Dosage adjuvant liant cuve de préparation pulpe pour lot renforcé',
         statut: 'EN_ATTENTE_AUTORISATION',
         observations: 'En attente de signature par le responsable stock.'
@@ -2063,10 +2125,10 @@ async function seedIntrantMovementsIfEmpty() {
       quantite: 45,
       stockAvant: 487,
       stockApres: 442,
-      shiftConsommation: 'MATIN_06H_14H',
+      shiftConsommation: 'SHIFT_UNIQUE_JOURNEE',
       ligneProduction: 'Ligne 1 - Mouleuse Rotative 4 Faces',
       numeroDemandeAutorisation: 'DSM-20261024-01',
-      enregistrePar: 'Chef de Quart — Amadou Bâ',
+      enregistrePar: 'Responsable de Production — Amadou Bâ',
       observations: 'Dosage AKD 1.5% sur lot 30 000 alvéoles. Encollage standard.',
       valide: true,
       numeroBonGenere: 'BS-INT-20261024-001'
@@ -2075,7 +2137,7 @@ async function seedIntrantMovementsIfEmpty() {
       id: 'imvt-sor-002',
       numeroMouvement: 'SOR-INT-20261024-002',
       date: yesterday,
-      heure: '06:45',
+      heure: '08:45',
       type: 'SORTIE_PRODUCTION',
       intrantId: 'mp-amidon-01',
       intrantNom: 'Amidon Cationique — Liant Résistance Humide',
@@ -2084,9 +2146,9 @@ async function seedIntrantMovementsIfEmpty() {
       quantite: 120,
       stockAvant: 780,
       stockApres: 660,
-      shiftConsommation: 'MATIN_06H_14H',
+      shiftConsommation: 'SHIFT_UNIQUE_JOURNEE',
       ligneProduction: 'Ligne 1 - Mouleuse Rotative 4 Faces',
-      enregistrePar: 'Chef de Quart — Amadou Bâ',
+      enregistrePar: 'Responsable de Production — Amadou Bâ',
       observations: 'Dosage 4 kg/T papier — préparation cuve pulpeur 30 000 unités lot A.',
       valide: true,
       numeroBonGenere: 'BS-INT-20261024-002'
@@ -2095,7 +2157,7 @@ async function seedIntrantMovementsIfEmpty() {
       id: 'imvt-sor-003',
       numeroMouvement: 'SOR-INT-20261025-003',
       date: today,
-      heure: '07:00',
+      heure: '09:00',
       type: 'SORTIE_PRODUCTION',
       intrantId: 'mp-cmc-03',
       intrantNom: 'CMC (Carboxyméthylcellulose) — Agent Rétention & Liant',
@@ -2104,10 +2166,10 @@ async function seedIntrantMovementsIfEmpty() {
       quantite: 35,
       stockAvant: 295,
       stockApres: 260,
-      shiftConsommation: 'MATIN_06H_14H',
+      shiftConsommation: 'SHIFT_UNIQUE_JOURNEE',
       ligneProduction: 'Ligne 2 - Mouleuse Rotative Compacte',
       numeroDemandeAutorisation: 'DSM-20261027-02',
-      enregistrePar: 'Chef de Quart — Fatou Diallo',
+      enregistrePar: 'Responsable de Production — Fatou Diallo',
       observations: 'Lot spécial renforcé. CMC dosé à 1.2 kg/T pulpe pour résistance humide.',
       valide: true,
       numeroBonGenere: 'BS-INT-20261025-003'
@@ -2116,7 +2178,7 @@ async function seedIntrantMovementsIfEmpty() {
       id: 'imvt-sor-004',
       numeroMouvement: 'SOR-INT-20261027-004',
       date: today,
-      heure: '08:15',
+      heure: '09:15',
       type: 'SORTIE_PRODUCTION',
       intrantId: 'mp-defoamer-05',
       intrantNom: 'Anti-mousse Defoamer — Contrôle Mousse Pulper',
@@ -2125,9 +2187,9 @@ async function seedIntrantMovementsIfEmpty() {
       quantite: 8,
       stockAvant: 180,
       stockApres: 172,
-      shiftConsommation: 'MATIN_06H_14H',
+      shiftConsommation: 'SHIFT_UNIQUE_JOURNEE',
       ligneProduction: 'Ligne 1 - Mouleuse Rotative 4 Faces',
-      enregistrePar: 'Chef de Quart — Amadou Bâ',
+      enregistrePar: 'Responsable de Production — Amadou Bâ',
       observations: 'Dosage anti-mousse 0.3 L/T — pulpeur en régime de production intense.',
       valide: true,
       numeroBonGenere: 'BS-INT-20261027-004'
@@ -2136,4 +2198,315 @@ async function seedIntrantMovementsIfEmpty() {
 
   await db.intrantMovements.bulkAdd(movements);
 }
+
+// SEED : Workflow Opérationnel de Production (Checklist Démarrage, Fiches 1 à 6, Stratégie de Performance)
+async function seedProductionWorkflowIfEmpty() {
+  const chkCount = await db.startupChecklists.count();
+  const today = new Date().toISOString().split('T')[0];
+
+  if (chkCount === 0) {
+    await db.startupChecklists.add({
+      id: `chk-start-${today}`,
+      date: today,
+      heureDebutChecklist: '07:30',
+      heureValidation: '07:55',
+      shift: 'SHIFT_UNIQUE_JOURNEE',
+      ligneProduction: 'Ligne 1 - Mouleuse Rotative Shuliy & Séchoir Continu',
+      chefEquipeNom: 'Amadou Bâ (Responsable de Production)',
+      chefEquipeSignature: 'Amadou BÂ - Visa Responsable de Production',
+      statutValidation: 'VALIDE',
+      itemsVerifies: {
+        alimentationElectriqueTGBT: true,
+        arriveeEauPression: true,
+        pulpeurPropreteCuve: true,
+        pompesSousPression: true,
+        compresseurAirDemoulage: true,
+        moulesAluminiumPositionnes: true,
+        sechoirChambreThermique: true,
+        circuitBoucleFermeeEau: true,
+        epiPortesPersonnel: true,
+        autorisationChefEquipe: true,
+      },
+      remarques: 'Vérification complète effectuée. Pression eau 3.2 bars, TGBT 380V stable. Ligne déclarée conforme et sécurisée.',
+      dateCreation: new Date().toISOString(),
+      auditLogId: `audit-demarrage-${today}`
+    });
+
+    await db.auditLogs.add({
+      id: `audit-demarrage-${today}`,
+      timestamp: `${today}T07:55:00Z`,
+      userNom: 'Amadou Bâ',
+      userRole: 'RESPONSABLE_PRODUCTION',
+      action: 'VALIDATION_DEMARRAGE_LIGNE',
+      entite: 'PROCEDURE_DEMARRAGE',
+      description: 'Validation formelle de la procédure et checklist de démarrage de ligne. Tous les 10 organes industriels vérifiés conformes. Démarrage autorisé à 07:55.'
+    });
+  }
+
+  const fichesCount = await db.dailyOperationalSheets.count();
+  if (fichesCount === 0) {
+    const defaultFiches: DailyOperationalSheetRecord[] = [
+      {
+        id: `fiche-1-${today}`,
+        numeroFiche: `F1-${today.replace(/-/g, '')}-001`,
+        typeFiche: 'FICHE_1_RECEPTION_TRI',
+        date: today,
+        heure: '08:00',
+        shift: 'SHIFT_UNIQUE_JOURNEE',
+        agentResponsable: 'Cheikh Ndiaye',
+        chefEquipe: 'Amadou Bâ',
+        statutValidation: 'VALIDE',
+        dateValidation: today,
+        heureValidation: '08:30',
+        signatureChefEquipe: 'A. Bâ',
+        observations: 'Papier sec et dense, qualité carton ondulé convenable.',
+        donnees: {
+          originePapier: 'Fournisseur Local GIE Recyclage Thiaroye',
+          quantiteRecueKg: 2000,
+          etatPapier: 'SEC',
+          triEffectue: true,
+          quantiteConformeKg: 1900,
+          quantiteRejeteeKg: 100,
+          nonConformitesDetectees: 'Quelques morceaux de scotch et plastiques légers éliminés au tri',
+          actionCorrective: 'Tri manuel sur table avant mise en cuve pulpeur'
+        }
+      },
+      {
+        id: `fiche-2-${today}`,
+        numeroFiche: `F2-${today.replace(/-/g, '')}-001`,
+        typeFiche: 'FICHE_2_PULPAGE',
+        date: today,
+        heure: '08:45',
+        shift: 'SHIFT_UNIQUE_JOURNEE',
+        agentResponsable: 'Ousmane Sow',
+        chefEquipe: 'Amadou Bâ',
+        statutValidation: 'VALIDE',
+        dateValidation: today,
+        heureValidation: '09:15',
+        signatureChefEquipe: 'A. Bâ',
+        observations: 'Pâte parfaitement homogénéisée à 2.8% de concentration.',
+        donnees: {
+          cuveUtilisee: 'Cuve Pulpeur N°1 (5 m³)',
+          quantitePapierIntroduiteKg: 400,
+          volumeEauM3: 4.5,
+          additifsUtilises: 'Amidon cationique : 1.6 kg (4 kg/T) | AKD hydrofuge : 6.0 kg (1.5%)',
+          dureePulpageMinutes: 25,
+          aspectPate: 'HOMOGENE',
+          correctionAppliquee: 'Régulation vitesse mélangeur et appoint eau en boucle fermée'
+        }
+      },
+      {
+        id: `fiche-3-${today}`,
+        numeroFiche: `F3-${today.replace(/-/g, '')}-001`,
+        typeFiche: 'FICHE_3_MOULAGE',
+        date: today,
+        heure: '10:00',
+        shift: 'SHIFT_UNIQUE_JOURNEE',
+        agentResponsable: 'Mamadou Diallo',
+        chefEquipe: 'Amadou Bâ',
+        statutValidation: 'VALIDE',
+        dateValidation: today,
+        heureValidation: '14:00',
+        signatureChefEquipe: 'A. Bâ',
+        observations: 'Cadence nominale maintenue à 1 850 alvéoles/heure sans interruption.',
+        donnees: {
+          machineMoulageNumero: 'Mouleuse Rotative Shuliy SL-4-4 N°1',
+          debutProduction: '08:30',
+          finProduction: '16:30',
+          nombreAlveolesProduites: 13800,
+          defautsObserves: false,
+          typeDefaut: 'Aucun défaut majeur détecté',
+          reglageCorrection: 'Ajustement pression dépression vide à 0.06 MPa'
+        }
+      },
+      {
+        id: `fiche-4-${today}`,
+        numeroFiche: `F4-${today.replace(/-/g, '')}-001`,
+        typeFiche: 'FICHE_4_SECHAGE_QC',
+        date: today,
+        heure: '14:30',
+        shift: 'SHIFT_UNIQUE_JOURNEE',
+        agentResponsable: 'Fatou Ndiaye',
+        chefEquipe: 'Amadou Bâ',
+        statutValidation: 'VALIDE',
+        dateValidation: today,
+        heureValidation: '15:00',
+        signatureChefEquipe: 'A. Bâ',
+        observations: 'Taux d’humidité final 7.5% conforme aux exigences logistiques avicoles.',
+        donnees: {
+          sechoirUtilise: 'Séchoir Continu Tunnel à Gaz N°1',
+          dureeSechageHeures: 3.5,
+          humiditeResiduelleConforme: true,
+          alveolesRebuteesQuantite: 280,
+          tauxRebutCalcule: 2.03, // 280 / 13800 = 2.0%
+          causePrincipale: 'Légères déformations thermiques lors de l’enfournement',
+          actionCorrective: 'Réinjection directe des 280 rebuts secs dans le pulpeur'
+        }
+      },
+      {
+        id: `fiche-5-${today}`,
+        numeroFiche: `F5-${today.replace(/-/g, '')}-001`,
+        typeFiche: 'FICHE_5_CONDITIONNEMENT',
+        date: today,
+        heure: '15:15',
+        shift: 'SHIFT_UNIQUE_JOURNEE',
+        agentResponsable: 'Ibrahima Cissé',
+        chefEquipe: 'Amadou Bâ',
+        statutValidation: 'VALIDE',
+        dateValidation: today,
+        heureValidation: '15:45',
+        signatureChefEquipe: 'A. Bâ',
+        observations: 'Fardeaux compacts, étiquetage numéro de lot et date apposés.',
+        donnees: {
+          lotsConditionnes100u: 135, // 135 x 100 = 13 500 unités
+          nombreTotalLots: 135,
+          totalAlveolesEmballees: 13520,
+          etatVisuelLots: 'OK',
+          zoneStockage: 'Zone A - Entrepôt Produits Finis Quai Expédition',
+          observations: 'Prêt pour enlèvement client Avicole Sedima'
+        }
+      },
+      {
+        id: `fiche-6-${today}`,
+        numeroFiche: `F6-${today.replace(/-/g, '')}-001`,
+        typeFiche: 'FICHE_6_NETTOYAGE_CLOTURE',
+        date: today,
+        heure: '16:00',
+        shift: 'SHIFT_UNIQUE_JOURNEE',
+        agentResponsable: 'Cheikh Ndiaye & Équipe Production',
+        chefEquipe: 'Amadou Bâ',
+        statutValidation: 'VALIDE',
+        dateValidation: today,
+        heureValidation: '16:30',
+        signatureChefEquipe: 'A. Bâ',
+        observations: 'Clôture de poste effectuée dans le respect rigoureux des consignes de sécurité.',
+        donnees: {
+          nettoyageCuvesEffectue: true,
+          nettoyageMachinesEffectue: true,
+          anomaliesTechniquesObservees: 'Légère baisse de pression au niveau du raccord tuyau compresseur',
+          interventionRealisee: 'Resserrage du collier de fixation pneumatique',
+          piecesConsommablesUtilises: '1 collier de serrage 1/2 pouce',
+          signatureAgent: 'C. Ndiaye',
+          signatureChefEquipe: 'A. Bâ'
+        }
+      }
+    ];
+
+    await db.dailyOperationalSheets.bulkAdd(defaultFiches);
+  }
+
+  const perfCount = await db.performanceSemesters.count();
+  if (perfCount === 0) {
+    const semestres: PerformanceSemesterRecord[] = [
+      {
+        id: 'perf-semestre-2026-s1',
+        semestre: 'S1_JAN_JUIN',
+        annee: 2026,
+        periodeLabel: 'Janvier – Juin 2026',
+        dateCalcul: '2026-06-30',
+        statutValidation: 'APPROUVE_ASSOCIES',
+        validePar: 'Direction Générale & Collège des Associés',
+        dateValidation: '2026-07-05',
+        totalAlveolesProduites: 2180000,
+        moyenneMensuelleAlveoles: 363333, // > 353 600 cible !
+        heuresEffectivesTotal: 1248,
+        tauxRebutMoyenPourcent: 3.2, // <= 5% (conforme)
+        rendementMatiereMoyen: 36.4, // >= 36 alv/kg (éligible prime 20% !)
+        disponibiliteMachinePourcent: 94.5, // >= 90% (conforme)
+        arretsMajeursEntretien: 0, // 0 arrêt majeur !
+        budgetMaintenanceRefFCFA: 1200000,
+        depensesMaintenanceReellesFCFA: 820000,
+        economieMaintenanceNetteFCFA: 380000,
+        budgetEauRefFCFA: 1080000,
+        facturesEauReellesFCFA: 890000,
+        economieEauNetteFCFA: 190000,
+        prixPapierUnitaireKgFCFA: 250,
+        papierConsommeKgTotal: 59890,
+        // Primes calculées
+        primeMaintenanceFCFA: 114000, // 30% de 380 000 FCFA
+        primeProductiviteFCFA: 90000, // Excédent mensuel ~10 000 alv x 6 mois
+        primeRendementMatiereFCFA: 115000, // 20% économie matière
+        primeDisciplineEauFCFA: 47500, // 25% de 190 000 FCFA
+        totalPrimesDistribueesFCFA: 366500,
+        conditionsRemplies: true,
+        motifsExclusion: []
+      },
+      {
+        id: 'perf-semestre-2026-s2',
+        semestre: 'S2_JUIL_DEC',
+        annee: 2026,
+        periodeLabel: 'Juillet – Décembre 2026 (En cours)',
+        dateCalcul: today,
+        statutValidation: 'BROUILLON',
+        validePar: 'Chef d’Atelier & Responsable Production',
+        totalAlveolesProduites: 1450000,
+        moyenneMensuelleAlveoles: 362500,
+        heuresEffectivesTotal: 832,
+        tauxRebutMoyenPourcent: 3.5,
+        rendementMatiereMoyen: 36.2,
+        disponibiliteMachinePourcent: 93.8,
+        arretsMajeursEntretien: 0,
+        budgetMaintenanceRefFCFA: 1200000,
+        depensesMaintenanceReellesFCFA: 540000,
+        economieMaintenanceNetteFCFA: 660000,
+        budgetEauRefFCFA: 1080000,
+        facturesEauReellesFCFA: 610000,
+        economieEauNetteFCFA: 470000,
+        prixPapierUnitaireKgFCFA: 250,
+        papierConsommeKgTotal: 40055,
+        primeMaintenanceFCFA: 198000, // 30%
+        primeProductiviteFCFA: 80000,
+        primeRendementMatiereFCFA: 95000,
+        primeDisciplineEauFCFA: 117500, // 25%
+        totalPrimesDistribueesFCFA: 490500,
+        conditionsRemplies: true,
+        motifsExclusion: []
+      }
+    ];
+
+    await db.performanceSemesters.bulkAdd(semestres);
+  }
+
+  // SEED : Cycles de Recyclage Eau de Procédé en Circuit Fermé
+  const waterCount = await db.waterRecyclingCycles.count();
+  if (waterCount === 0) {
+    await db.waterRecyclingCycles.bulkAdd([
+      {
+        id: 'rec-eau-001',
+        numeroCycle: 'REC-EAU-20261106-001',
+        date: today,
+        heure: '11:30',
+        shift: 'SHIFT_UNIQUE_JOURNEE',
+        ligneProduction: 'Ligne 1 - Mouleuse Rotative Shuliy 4 Faces',
+        responsableNom: 'Amadou Bâ (Responsable de Production)',
+        volumeInitialInjecteM3: 100,
+        volumeRecupereM3: 75,
+        volumeConsommeM3: 25,
+        volumeAppointNecessaireM3: 25,
+        tauxRecyclagePourcent: 75.0,
+        niveauActuelBacheM3: 75,
+        observations: 'Aspiration sous vide et pressage efficaces. 75 m³ réinjectés dans la bâche de recyclage pour la prochaine gâchée.',
+        statut: 'VALIDE'
+      },
+      {
+        id: 'rec-eau-002',
+        numeroCycle: 'REC-EAU-20261107-001',
+        date: today,
+        heure: '15:45',
+        shift: 'SHIFT_UNIQUE_JOURNEE',
+        ligneProduction: 'Ligne 1 - Mouleuse Rotative Shuliy 4 Faces',
+        responsableNom: 'Amadou Bâ (Responsable de Production)',
+        volumeInitialInjecteM3: 100,
+        volumeRecupereM3: 78,
+        volumeConsommeM3: 22,
+        volumeAppointNecessaireM3: 22,
+        tauxRecyclagePourcent: 78.0,
+        niveauActuelBacheM3: 78,
+        observations: 'Circuit fermé stabilisé. Eau de procédé réutilisée à 78%. Appoint de 22 m³ effectué avant démarrage gâchée suivante.',
+        statut: 'VALIDE'
+      }
+    ]);
+  }
+}
+
 

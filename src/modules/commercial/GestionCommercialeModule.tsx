@@ -4,15 +4,22 @@ import { db, generateInvoiceNumber } from '../../db/database';
 import { Client, Invoice, OrderItem, AlveoleProduct, PaymentMethod, OrderStatus, PaymentStatus, CommercialContract, CommercialExitVoucher, CommercialReturnVoucher, PaymentRecord, DeliveryNote, DeliveryStatus } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { ExportPdfButton } from '../../components/common/ExportPdfButton';
-import { exportCommercialPdf, exportInvoicePdf } from '../../services/pdfExport';
+import { 
+  exportCommercialPdf, 
+  exportInvoicePdf, 
+  exportDeliveryNotePdf, 
+  exportCommercialExitVoucherPdf, 
+  exportCommercialReturnVoucherPdf, 
+  exportContractPdf 
+} from '../../services/pdfExport';
 import { ImportCsvModal } from '../../components/ImportCsvModal';
-import { SENEGAL_GEOGRAPHY } from '../../utils/senegalData';
+import { SENEGAL_GEOGRAPHY, FACTORY_GPS_LOCATION, calculateDistanceToFactoryKm, getExactLocationGPS, getDeliveryZone } from '../../utils/senegalData';
 import { 
   ShoppingBag, Plus, Search, FileText, CheckCircle2, Clock, 
   Truck, DollarSign, UserCheck, Phone, MapPin, Printer, Filter, Building, CreditCard,
   FileSignature, Users2, TrendingUp, TrendingDown, RotateCcw, Target, ArrowRight, Download, Upload,
   Compass, Crosshair, ExternalLink, Banknote, PackageCheck, AlertCircle, Receipt, Send, CheckSquare,
-  MessageCircle, Boxes, AlertTriangle, Undo2, Check
+  MessageCircle, Boxes, AlertTriangle, Undo2, Check, Navigation
 } from 'lucide-react';
 
 
@@ -39,6 +46,11 @@ export const GestionCommercialeModule: React.FC = () => {
   const [showImportClientsModal, setShowImportClientsModal] = useState(false);
   const [showNewContractModal, setShowNewContractModal] = useState(false);
   const [selectedInvoiceForView, setSelectedInvoiceForView] = useState<Invoice | null>(null);
+
+  // Filtres Spécifiques Répertoire Clients & Logistique Distance
+  const [clientSearchTerm, setClientSearchTerm] = useState('');
+  const [clientRegionFilter, setClientRegionFilter] = useState<string>('TOUTES');
+  const [clientZoneFilter, setClientZoneFilter] = useState<'TOUTES' | 'PROCHE' | 'REGIONALE' | 'LONGUE'>('TOUTES');
 
   // ── Modals Sortie Commercial & Retour Invendus (Flux Distribution Outbound) ──
   const [showExitVoucherModal, setShowExitVoucherModal] = useState(false);
@@ -128,6 +140,15 @@ export const GestionCommercialeModule: React.FC = () => {
     longitude: string;
     delaiPaiementJours: number;
     limiteCreditFCFA: number;
+    // ─── Nouveaux champs relation & conditions commerciales ────────────────
+    typeRelationClient: 'CLIENT_SOUS_CONTRAT' | 'CLIENT_PONCTUEL';
+    volumePrevisionnelLots: number;
+    frequenceAchat: 'HEBDOMADAIRE' | 'MENSUEL' | 'BIMENSUEL' | 'PONCTUEL_A_LA_DEMANDE';
+    tauxRemisePersonnalisePourcent: number;
+    prixSpecifiqueLotFCFA: number;
+    conditionsPaiementNegociees: string;
+    numeroContratRef: string;
+    notes: string;
   }>({
     raisonSociale: '',
     contactNom: '',
@@ -142,7 +163,15 @@ export const GestionCommercialeModule: React.FC = () => {
     latitude: '14.8821',
     longitude: '-17.0234',
     delaiPaiementJours: 15,
-    limiteCreditFCFA: 3000000
+    limiteCreditFCFA: 3000000,
+    typeRelationClient: 'CLIENT_PONCTUEL',
+    volumePrevisionnelLots: 200,
+    frequenceAchat: 'MENSUEL',
+    tauxRemisePersonnalisePourcent: 0,
+    prixSpecifiqueLotFCFA: 3500,
+    conditionsPaiementNegociees: 'Comptant à la livraison',
+    numeroContratRef: '',
+    notes: ''
   });
 
   const [isCapturingGps, setIsCapturingGps] = useState(false);
@@ -388,9 +417,17 @@ export const GestionCommercialeModule: React.FC = () => {
 
     const latNum = Number(newClient.latitude) || undefined;
     const lngNum = Number(newClient.longitude) || undefined;
+    const distanceUsine = (latNum !== undefined && lngNum !== undefined && !isNaN(latNum) && !isNaN(lngNum))
+      ? calculateDistanceToFactoryKm(latNum, lngNum)
+      : undefined;
+
+    const clientId = `cli-${Date.now()}`;
+    const prixLot = Number(newClient.prixSpecifiqueLotFCFA) || (newClient.typeRelationClient === 'CLIENT_SOUS_CONTRAT' ? 3000 : 3500);
+    const remise = Number(newClient.tauxRemisePersonnalisePourcent) || 0;
+    const volPrev = Number(newClient.volumePrevisionnelLots) || 200;
 
     const client: Client = {
-      id: `cli-${Date.now()}`,
+      id: clientId,
       codeClient: code,
       raisonSociale: newClient.raisonSociale,
       contactNom: newClient.contactNom,
@@ -405,12 +442,54 @@ export const GestionCommercialeModule: React.FC = () => {
       latitude: latNum,
       longitude: lngNum,
       coordonneesGPS: latNum && lngNum ? { latitude: latNum, longitude: lngNum } : undefined,
+      distanceUsineKm: distanceUsine,
       soldeDuFCFA: 0,
       limiteCreditFCFA: Number(newClient.limiteCreditFCFA),
-      delaiPaiementJours: Number(newClient.delaiPaiementJours)
+      delaiPaiementJours: Number(newClient.delaiPaiementJours),
+      typeRelationClient: newClient.typeRelationClient,
+      volumePrevisionnelLots: volPrev,
+      frequenceAchat: newClient.frequenceAchat,
+      tauxRemisePersonnalisePourcent: remise,
+      remiseAccordeesPourcent: remise,
+      prixSpecifiqueLotFCFA: prixLot,
+      prixSpecifiqueAlveoleFCFA: Math.round(prixLot / 100),
+      conditionsPaiementNegociees: newClient.conditionsPaiementNegociees,
+      numeroContratRef: newClient.typeRelationClient === 'CLIENT_SOUS_CONTRAT' ? (newClient.numeroContratRef || `CTR-${new Date().getFullYear()}-${count.toString().padStart(3, '0')}`) : undefined,
+      notes: newClient.notes,
+      dateCreation: new Date().toISOString().split('T')[0],
+      statutRelation: 'CLIENT_ACTIF'
     };
 
     await db.clients.add(client);
+
+    // Si le client est déclaré "Sous Contrat", créer automatiquement le contrat lié dans db.commercialContracts
+    if (newClient.typeRelationClient === 'CLIENT_SOUS_CONTRAT') {
+      const contractNum = newClient.numeroContratRef || `CTR-${new Date().getFullYear()}-${count.toString().padStart(3, '0')}`;
+      const dNow = new Date();
+      const dFin = new Date();
+      dFin.setMonth(dFin.getMonth() + 12);
+
+      await db.commercialContracts.add({
+        id: `ctr-${Date.now()}`,
+        numeroContrat: contractNum,
+        clientId: clientId,
+        clientNom: newClient.raisonSociale,
+        dateSignature: dNow.toISOString().split('T')[0],
+        dateDebut: dNow.toISOString().split('T')[0],
+        dateFin: dFin.toISOString().split('T')[0],
+        dureeMois: 12,
+        volumeMensuelLots: volPrev,
+        prixContractuelAlveole: Math.round(prixLot / 100),
+        prixContractuelLot: prixLot,
+        frequenceLivraison: newClient.frequenceAchat,
+        volumeTotalContractuelLots: volPrev * 12,
+        volumeLivreLots: 0,
+        volumeRestantLots: volPrev * 12,
+        statut: 'EN_COURS',
+        conditionsPaiement: newClient.conditionsPaiementNegociees || `${newClient.delaiPaiementJours} jours fin de quinzaine`
+      });
+    }
+
     setShowNewClientModal(false);
   };
 
@@ -1194,10 +1273,11 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                                   console.error('Erreur export facture:', e);
                                 }
                               }}
-                              className="p-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition-colors"
-                              title="Télécharger directement la Facture PDF A4"
+                              className="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition-colors inline-flex items-center gap-1 font-bold text-[10px]"
+                              title="Imprimer / Télécharger la Facture PDF A4 officielle"
                             >
-                              <Download className="w-4 h-4" />
+                              <Printer className="w-3.5 h-3.5 text-indigo-700" />
+                              Facture A4
                             </button>
                           </div>
                         </td>
@@ -1212,108 +1292,409 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
         </div>
       )}
 
-      {/* Vue Répertoire Clients B2B */}
-      {activeTab === 'CLIENTS' && (
-        <div className="space-y-4">
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-black text-slate-900">Portefeuille Clients Industriels & Grossistes</h3>
-              <p className="text-xs text-slate-500">{clients.length} compte(s) client(s) actif(s)</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShowImportClientsModal(true)}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-all shadow-xs active:scale-95"
-              >
-                <Upload className="w-3.5 h-3.5 text-indigo-600" />
-                Importer Clients (CSV / Excel)
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowNewClientModal(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-black transition-all shadow-md active:scale-95"
-              >
-                <Plus className="w-4 h-4 text-amber-400" />
-                Nouveau Client
-              </button>
-            </div>
-          </div>
+      {/* Vue Répertoire Clients B2B & Cartographie Logistique par rapport à l'Usine */}
+      {activeTab === 'CLIENTS' && (() => {
+        const clientsWithDistance = clients.map(c => {
+          const lat = c.coordonneesGPS?.latitude ?? c.latitude;
+          const lng = c.coordonneesGPS?.longitude ?? c.longitude;
+          const hasGps = lat !== undefined && lng !== undefined && !isNaN(Number(lat)) && !isNaN(Number(lng));
+          const dist = hasGps ? calculateDistanceToFactoryKm(Number(lat), Number(lng)) : (c.distanceUsineKm ?? undefined);
+          const zoneInfo = getDeliveryZone(dist);
+          return { ...c, calculatedDistance: dist, zoneInfo, hasGps, latNum: Number(lat), lngNum: Number(lng) };
+        });
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {clients.map((c) => (
-            <div key={c.id} className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm hover:shadow-md transition-all">
-              <div className="flex items-start justify-between">
+        const countProche = clientsWithDistance.filter(c => c.zoneInfo.zone === 'PROCHE').length;
+        const countRegionale = clientsWithDistance.filter(c => c.zoneInfo.zone === 'REGIONALE').length;
+        const countLongue = clientsWithDistance.filter(c => c.zoneInfo.zone === 'LONGUE').length;
+
+        const filteredClients = clientsWithDistance.filter(c => {
+          const matchesSearch = !clientSearchTerm || 
+            c.raisonSociale.toLowerCase().includes(clientSearchTerm.toLowerCase()) ||
+            c.contactNom.toLowerCase().includes(clientSearchTerm.toLowerCase()) ||
+            c.codeClient.toLowerCase().includes(clientSearchTerm.toLowerCase()) ||
+            (c.commune && c.commune.toLowerCase().includes(clientSearchTerm.toLowerCase())) ||
+            (c.departement && c.departement.toLowerCase().includes(clientSearchTerm.toLowerCase())) ||
+            (c.telephone && c.telephone.includes(clientSearchTerm));
+          
+          const matchesRegion = clientRegionFilter === 'TOUTES' || c.region === clientRegionFilter;
+          const matchesZone = clientZoneFilter === 'TOUTES' || c.zoneInfo.zone === clientZoneFilter;
+
+          return matchesSearch && matchesRegion && matchesZone;
+        });
+
+        return (
+          <div className="space-y-5">
+            {/* ── Bannière Référence : Usine BS-DISTRIBUTION (Point d'Origine Expéditions) ── */}
+            <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 text-white p-5 rounded-3xl border border-indigo-900/60 shadow-xl">
+              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                 <div>
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                    {c.codeClient}
-                  </span>
-                  <h3 className="font-bold text-slate-900 text-sm mt-1">{c.raisonSociale}</h3>
-                  <span className="text-xs text-indigo-600 font-semibold">{c.categorie}</span>
-                </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                  {c.region}
-                </span>
-              </div>
-
-              <div className="space-y-1.5 mt-4 text-xs text-slate-600">
-                <div className="flex items-center gap-2">
-                  <UserCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span className="font-semibold text-slate-800">{c.contactNom}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span className="font-semibold text-slate-900">{c.telephone}</span>
-                </div>
-                <div className="flex items-start gap-2">
-                  <MapPin className="w-3.5 h-3.5 text-indigo-500 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-medium text-slate-700">
-                      {c.quartier ? `${c.quartier}, ` : ''}
-                      {c.commune ? `${c.commune} ` : ''}
-                      {c.departement ? `(${c.departement})` : c.adresse || c.region}
+                  <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                    <span className="px-3 py-1 rounded-full text-[11px] font-black bg-amber-400 text-slate-950 flex items-center gap-1.5 shadow-sm">
+                      <Building className="w-3.5 h-3.5" />
+                      HUB USINE BS-DISTRIBUTION
                     </span>
-                    {c.adresse && c.adresse !== c.quartier && (
-                      <p className="text-[10px] text-slate-400 mt-0.5">{c.adresse}</p>
-                    )}
+                    <span className="text-xs text-indigo-300 font-semibold">
+                      Point d'Origine Logistique & Expéditions
+                    </span>
                   </div>
+                  <h2 className="text-lg sm:text-xl font-black flex items-center gap-2">
+                    <Navigation className="w-5 h-5 text-amber-400" />
+                    Localisation Usine : {FACTORY_GPS_LOCATION.latitude}, {FACTORY_GPS_LOCATION.longitude}
+                  </h2>
+                  <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
+                    Zone : <strong className="text-white">{FACTORY_GPS_LOCATION.zone}</strong>. 
+                    Toutes les distances des fermes et clients avicoles sont calculées en temps réel (formule de Haversine) à partir de cette coordonnée de référence pour optimiser les tournées de livraison et les dotations commerciales.
+                  </p>
                 </div>
 
-                {/* Coordonnées GPS de la ferme avicole */}
-                {(c.coordonneesGPS || c.latitude) && (
-                  <div className="pt-1">
-                    <a
-                      href={`https://maps.google.com/?q=${c.coordonneesGPS?.latitude || c.latitude},${c.coordonneesGPS?.longitude || c.longitude}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold border border-indigo-200 transition-colors"
-                      title="Localiser la ferme sur Google Maps"
-                    >
-                      <Compass className="w-3 h-3 text-indigo-600" />
-                      <span>GPS: {(c.coordonneesGPS?.latitude || c.latitude)?.toString().slice(0, 7)}, {(c.coordonneesGPS?.longitude || c.longitude)?.toString().slice(0, 8)}</span>
-                      <ExternalLink className="w-2.5 h-2.5 opacity-60" />
-                    </a>
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <a
+                    href={FACTORY_GPS_LOCATION.mapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/20 transition-all backdrop-blur-xs"
+                  >
+                    <Compass className="w-4 h-4 text-amber-400" />
+                    Voir Usine sur Google Maps
+                    <ExternalLink className="w-3 h-3 opacity-70" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setShowImportClientsModal(true)}
+                    className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 border border-indigo-500/30 text-xs font-bold transition-all"
+                  >
+                    <Upload className="w-4 h-4 text-indigo-400" />
+                    Importer CSV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewClientModal(true)}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shadow-lg transition-all active:scale-95"
+                  >
+                    <Plus className="w-4 h-4 text-slate-950" />
+                    Nouveau Client B2B
+                  </button>
+                </div>
               </div>
 
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                <div>
-                  <span className="text-[10px] text-slate-400 block">Solde en cours</span>
-                  <span className={`font-bold ${c.soldeDuFCFA > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
-                    {c.soldeDuFCFA.toLocaleString()} FCFA
-                  </span>
+              {/* 4 Indicateurs Cartographiques des Clients par Zone Distance */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-800">
+                <div className="bg-slate-900/80 p-3 rounded-2xl border border-slate-800">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Portefeuille Total</span>
+                  <div className="text-xl font-black text-white mt-0.5">{clients.length} <span className="text-xs font-normal text-slate-400">clients</span></div>
+                  <span className="text-[10px] text-slate-400">Fermes & Distributeurs</span>
                 </div>
-                <div>
-                  <span className="text-[10px] text-slate-400 block">Délai accordé</span>
-                  <span className="font-semibold text-slate-800">{c.delaiPaiementJours} jours</span>
+                <div 
+                  onClick={() => setClientZoneFilter(clientZoneFilter === 'PROCHE' ? 'TOUTES' : 'PROCHE')}
+                  className={`p-3 rounded-2xl border cursor-pointer transition-all ${
+                    clientZoneFilter === 'PROCHE' ? 'bg-emerald-950/80 border-emerald-500' : 'bg-slate-900/80 border-slate-800 hover:border-emerald-600/50'
+                  }`}
+                >
+                  <span className="text-[10px] font-bold text-emerald-400 uppercase block">Zone Proche (≤ 25 km)</span>
+                  <div className="text-xl font-black text-emerald-300 mt-0.5">{countProche} <span className="text-xs font-normal text-slate-400">fermes</span></div>
+                  <span className="text-[10px] text-emerald-400/80">Diass, Sindia, Mbour, Saly</span>
+                </div>
+                <div 
+                  onClick={() => setClientZoneFilter(clientZoneFilter === 'REGIONALE' ? 'TOUTES' : 'REGIONALE')}
+                  className={`p-3 rounded-2xl border cursor-pointer transition-all ${
+                    clientZoneFilter === 'REGIONALE' ? 'bg-indigo-950/80 border-indigo-500' : 'bg-slate-900/80 border-slate-800 hover:border-indigo-600/50'
+                  }`}
+                >
+                  <span className="text-[10px] font-bold text-indigo-400 uppercase block">Zone Régionale (25-60 km)</span>
+                  <div className="text-xl font-black text-indigo-300 mt-0.5">{countRegionale} <span className="text-xs font-normal text-slate-400">fermes</span></div>
+                  <span className="text-[10px] text-indigo-400/80">Thiès, Rufisque, Sébikotane</span>
+                </div>
+                <div 
+                  onClick={() => setClientZoneFilter(clientZoneFilter === 'LONGUE' ? 'TOUTES' : 'LONGUE')}
+                  className={`p-3 rounded-2xl border cursor-pointer transition-all ${
+                    clientZoneFilter === 'LONGUE' ? 'bg-purple-950/80 border-purple-500' : 'bg-slate-900/80 border-slate-800 hover:border-purple-600/50'
+                  }`}
+                >
+                  <span className="text-[10px] font-bold text-purple-400 uppercase block">Longue Distance (&gt; 60 km)</span>
+                  <div className="text-xl font-black text-purple-300 mt-0.5">{countLongue} <span className="text-xs font-normal text-slate-400">fermes</span></div>
+                  <span className="text-[10px] text-purple-400/80">Dakar, Touba, Kaolack</span>
                 </div>
               </div>
             </div>
-          ))}
+
+            {/* ── Barre de Recherche & Filtrage Avancé ── */}
+            <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Rechercher client, contact, téléphone, commune, village..."
+                  value={clientSearchTerm}
+                  onChange={e => setClientSearchTerm(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500 font-medium"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Filtre Région */}
+                <select
+                  value={clientRegionFilter}
+                  onChange={e => setClientRegionFilter(e.target.value)}
+                  className="text-xs py-2 px-3 rounded-xl border border-slate-200 bg-white font-bold text-slate-700 focus:outline-hidden"
+                >
+                  <option value="TOUTES">Toutes Régions</option>
+                  <option value="Thiès">Thiès (Bassin Principal)</option>
+                  <option value="Dakar">Dakar</option>
+                  <option value="Diourbel">Diourbel / Touba</option>
+                  <option value="Fatick">Fatick</option>
+                  <option value="Kaolack">Kaolack</option>
+                  <option value="Saint-Louis">Saint-Louis</option>
+                </select>
+
+                {/* Filtre Zone Distance */}
+                <div className="inline-flex rounded-xl p-1 bg-slate-100 border border-slate-200 text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setClientZoneFilter('TOUTES')}
+                    className={`px-2.5 py-1 rounded-lg transition-all ${clientZoneFilter === 'TOUTES' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  >
+                    Toutes ({clientsWithDistance.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClientZoneFilter('PROCHE')}
+                    className={`px-2.5 py-1 rounded-lg transition-all ${clientZoneFilter === 'PROCHE' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  >
+                    ≤ 25km ({countProche})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClientZoneFilter('REGIONALE')}
+                    className={`px-2.5 py-1 rounded-lg transition-all ${clientZoneFilter === 'REGIONALE' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  >
+                    25-60km ({countRegionale})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClientZoneFilter('LONGUE')}
+                    className={`px-2.5 py-1 rounded-lg transition-all ${clientZoneFilter === 'LONGUE' ? 'bg-purple-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  >
+                    &gt; 60km ({countLongue})
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* ── Grille des Fiches Clients ── */}
+            {filteredClients.length === 0 ? (
+              <div className="bg-white rounded-2xl p-10 text-center border border-slate-200">
+                <Building className="w-10 h-10 text-slate-300 mx-auto mb-2" />
+                <h4 className="text-sm font-bold text-slate-700">Aucun client ne correspond aux critères</h4>
+                <p className="text-xs text-slate-400 mt-1">Modifiez les filtres de recherche ou la zone kilométrique.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filteredClients.map((c) => {
+                  const clientContracts = contracts.filter(ctr => ctr.clientId === c.id);
+                  const activeContract = clientContracts.find(ctr => ctr.statut === 'EN_COURS');
+
+                  return (
+                    <div key={c.id} className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
+                      <div>
+                        {/* Header Client & Zone Distance Badge */}
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                              {c.codeClient}
+                            </span>
+                            <h3 className="font-extrabold text-slate-900 text-sm mt-1">{c.raisonSociale}</h3>
+                            <span className="text-xs text-indigo-600 font-semibold">{c.categorie}</span>
+                          </div>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+                            {c.region}
+                          </span>
+                        </div>
+
+                        {/* Badge Kilométrique & Zone Logistique par rapport à l'Usine */}
+                        <div className="mt-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <Navigation className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                            <span className="text-xs font-black text-slate-900">
+                              {c.calculatedDistance !== undefined ? `${c.calculatedDistance} km de l'usine` : 'Distance inconnue'}
+                            </span>
+                          </div>
+                          <span className={`text-[10px] px-2 py-0.5 rounded-md border ${c.zoneInfo.badgeClass}`}>
+                            {c.zoneInfo.label}
+                          </span>
+                        </div>
+
+                        {/* Détails Contact & Localisation */}
+                        <div className="space-y-1.5 mt-3.5 text-xs text-slate-600">
+                          <div className="flex items-center gap-2">
+                            <UserCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span className="font-semibold text-slate-800">{c.contactNom}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <a href={`tel:${c.telephone}`} className="font-bold text-slate-900 hover:text-indigo-600">
+                              {c.telephone}
+                            </a>
+                            <a
+                              href={`https://wa.me/${c.telephone.replace(/[^0-9]/g, '')}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold border border-emerald-200 hover:bg-emerald-100"
+                              title="Contacter sur WhatsApp"
+                            >
+                              WhatsApp
+                            </a>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <MapPin className="w-3.5 h-3.5 text-indigo-500 shrink-0 mt-0.5" />
+                            <div>
+                              <span className="font-medium text-slate-700">
+                                {c.quartier ? `${c.quartier}, ` : ''}
+                                {c.commune ? `${c.commune} ` : ''}
+                                {c.departement ? `(${c.departement})` : c.adresse || c.region}
+                              </span>
+                              {c.adresse && c.adresse !== c.quartier && (
+                                <p className="text-[10px] text-slate-400 mt-0.5">{c.adresse}</p>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Lien Direct Itinéraire Usine -> Client sur Google Maps */}
+                          {c.hasGps && (
+                            <div className="pt-1.5 flex flex-wrap items-center gap-2">
+                              <a
+                                href={FACTORY_GPS_LOCATION.mapsRouteUrl(c.latNum, c.lngNum)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold border border-indigo-200 transition-colors"
+                                title="Calculer l'itinéraire routier depuis l'usine"
+                              >
+                                <Compass className="w-3 h-3 text-indigo-600" />
+                                <span>Itinéraire Usine → Ferme</span>
+                                <ExternalLink className="w-2.5 h-2.5 opacity-60" />
+                              </a>
+                              <span className="text-[10px] font-mono text-slate-400">
+                                ({c.latNum.toFixed(4)}, {c.lngNum.toFixed(4)})
+                              </span>
+                            </div>
+                          )}
+
+                          {/* Statut Relation Commerciale (Contrat vs Ponctuel) & Remises Négociées */}
+                          <div className="mt-2.5 pt-2 border-t border-slate-100 space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                (c.typeRelationClient === 'CLIENT_SOUS_CONTRAT' || activeContract)
+                                  ? 'bg-indigo-100 text-indigo-900 border border-indigo-200'
+                                  : 'bg-amber-100 text-amber-900 border border-amber-200'
+                              }`}>
+                                {(c.typeRelationClient === 'CLIENT_SOUS_CONTRAT' || activeContract) ? (
+                                  <>
+                                    <FileSignature className="w-3 h-3 text-indigo-600" />
+                                    <span>Sous Contrat B2B</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <span>⚡ Client Ponctuel</span>
+                                  </>
+                                )}
+                              </span>
+
+                              {/* Périodicité d'Achat */}
+                              <span className="text-[10px] font-semibold text-slate-500">
+                                🔄 {c.frequenceAchat === 'HEBDOMADAIRE' ? 'Hebdomadaire' :
+                                    c.frequenceAchat === 'BIMENSUEL' ? 'Tous les 15j' :
+                                    c.frequenceAchat === 'PONCTUEL_A_LA_DEMANDE' ? 'À la demande' : 'Mensuel'}
+                              </span>
+                            </div>
+
+                            {/* Résumé Quantités & Coût / Remise */}
+                            <div className="p-2 rounded-xl bg-slate-50 border border-slate-200/70 text-[11px] space-y-1">
+                              <div className="flex items-center justify-between">
+                                <span className="text-slate-500 text-[10px]">Quantité par Période :</span>
+                                <strong className="font-bold text-slate-900">
+                                  {(c.volumePrevisionnelLots ?? activeContract?.volumeMensuelLots ?? 200).toLocaleString()} fardeaux
+                                </strong>
+                              </div>
+
+                              <div className="flex items-center justify-between">
+                                <span className="text-slate-500 text-[10px]">Tarif Unitaire Négocié :</span>
+                                <div className="text-right">
+                                  {c.tauxRemisePersonnalisePourcent && c.tauxRemisePersonnalisePourcent > 0 ? (
+                                    <div>
+                                      <span className="line-through text-slate-400 text-[10px] mr-1">
+                                        {(c.prixSpecifiqueLotFCFA || 3500).toLocaleString()} F
+                                      </span>
+                                      <strong className="text-emerald-700 font-black">
+                                        {Math.round((c.prixSpecifiqueLotFCFA || 3500) * (1 - c.tauxRemisePersonnalisePourcent / 100)).toLocaleString()} FCFA
+                                      </strong>
+                                      <span className="text-[9px] text-emerald-600 ml-1 font-bold">(-{c.tauxRemisePersonnalisePourcent}%)</span>
+                                    </div>
+                                  ) : (
+                                    <strong className="text-slate-800 font-bold">
+                                      {(c.prixSpecifiqueLotFCFA || (c.typeRelationClient === 'CLIENT_SOUS_CONTRAT' || activeContract ? 3000 : 3500)).toLocaleString()} FCFA
+                                    </strong>
+                                  )}
+                                </div>
+                              </div>
+
+                              {activeContract && (
+                                <div className="flex items-center justify-between text-[10px] text-indigo-700 font-semibold pt-0.5 border-t border-slate-200/50">
+                                  <span>Réf : {activeContract.numeroContrat}</span>
+                                  <span>{activeContract.volumeLivreLots}/{activeContract.volumeTotalContractuelLots} livrés</span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Footer Financier & Boutons d'Action Rapide */}
+                      <div className="mt-4 pt-3 border-t border-slate-100">
+                        <div className="flex items-center justify-between text-xs mb-3">
+                          <div>
+                            <span className="text-[10px] text-slate-400 block">Solde dû</span>
+                            <span className={`font-bold ${c.soldeDuFCFA > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                              {c.soldeDuFCFA.toLocaleString('fr-FR')} FCFA
+                            </span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-[10px] text-slate-400 block">Délai / Limite</span>
+                            <span className="font-semibold text-slate-800">
+                              {c.delaiPaiementJours}j • {(c.limiteCreditFCFA / 1000000).toFixed(1)}M
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOrderClientId(c.id);
+                              setShowNewOrderModal(true);
+                            }}
+                            className="w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-bold transition-all shadow-xs"
+                          >
+                            + Commande
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNewContractForm(prev => ({ ...prev, clientId: c.id }));
+                              setShowNewContractModal(true);
+                            }}
+                            className="w-full py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold border border-indigo-200 transition-all"
+                          >
+                            + Contrat B2B
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ────────────────────────────────────────────────────────────── */}
       {/* Vue Contrats Commerciaux B2B (CDC Section 7.2) */}
@@ -1439,6 +1820,15 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                       <span>Tarif : <strong className="text-indigo-600 font-mono">35 F/alv = 3 500 F/paquet 100</strong></span>
                       <span>Livraison : <strong className="text-slate-700">{ctr.frequenceLivraison}</strong></span>
                     </div>
+
+                    <button
+                      onClick={() => exportContractPdf(ctr, currentTheme.hex)}
+                      className="w-full py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                      title="Imprimer le Contrat B2B A4"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-emerald-700" />
+                      Imprimer Contrat A4
+                    </button>
                   </div>
                 );
               })}
@@ -1451,7 +1841,7 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                 <h3 className="font-bold text-slate-900 text-sm">Contrats Commerciaux B2B — Prix Contractuel : 35 FCFA/alvéole = 3 500 FCFA/paquet de 100</h3>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs min-w-[800px]">
+                <table className="w-full text-left text-xs min-w-[850px]">
                   <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200">
                     <tr>
                       <th className="py-3 px-4">N° Contrat</th>
@@ -1464,6 +1854,7 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                       <th className="py-3 px-4 text-center">Statut</th>
                       <th className="py-3 px-4">Fréquence Livraison</th>
                       <th className="py-3 px-4">Paiement</th>
+                      <th className="py-3 px-4 text-center">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
@@ -1512,6 +1903,16 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                           </td>
                           <td className="py-3 px-4 text-xs text-slate-600">{ctr.frequenceLivraison}</td>
                           <td className="py-3 px-4 text-xs text-slate-600">{ctr.conditionsPaiement}</td>
+                          <td className="py-3 px-4 text-center">
+                            <button
+                              onClick={() => exportContractPdf(ctr, currentTheme.hex)}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-[10px] inline-flex items-center gap-1 shadow-xs active:scale-95 transition-all"
+                              title="Imprimer le Contrat B2B A4"
+                            >
+                              <Printer className="w-3.5 h-3.5 text-emerald-700" />
+                              Contrat A4
+                            </button>
+                          </td>
                         </tr>
                       );
                     })}
@@ -1729,6 +2130,7 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                       <th className="py-3 px-4 text-center">Unités</th>
                       <th className="py-3 px-4">Magasinier</th>
                       <th className="py-3 px-4">Observations</th>
+                      <th className="py-3 px-4 text-center">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1741,6 +2143,16 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                         <td className="py-3 px-4 text-center text-slate-600 font-medium">{(v.quantiteLots * 100).toLocaleString('fr-FR')} pcs</td>
                         <td className="py-3 px-4 text-slate-500">{v.magasinierNom}</td>
                         <td className="py-3 px-4 text-slate-500 text-[11px]">{v.observations || '—'}</td>
+                        <td className="py-3 px-4 text-center">
+                          <button
+                            onClick={() => exportCommercialExitVoucherPdf(v, currentTheme.hex)}
+                            className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-[10px] inline-flex items-center gap-1 shadow-xs active:scale-95 transition-all"
+                            title="Imprimer le Bon de Sortie Commerciale A4"
+                          >
+                            <Printer className="w-3.5 h-3.5 text-amber-700" />
+                            BSC A4
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1837,6 +2249,7 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                         <th className="py-3 px-4">Motif</th>
                         <th className="py-3 px-4 text-center">Statut / Décision</th>
                         <th className="py-3 px-4">Contrôleur / Magasinier</th>
+                        <th className="py-3 px-4 text-center">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -1858,6 +2271,16 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                             </span>
                           </td>
                           <td className="py-3 px-4 text-slate-500">{r.magasinierNom}</td>
+                          <td className="py-3 px-4 text-center">
+                            <button
+                              onClick={() => exportCommercialReturnVoucherPdf(r, currentTheme.hex)}
+                              className="px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-900 font-bold text-[10px] inline-flex items-center gap-1 shadow-xs active:scale-95 transition-all"
+                              title="Imprimer le Bon de Retour d'Invendus A4"
+                            >
+                              <Printer className="w-3.5 h-3.5 text-purple-700" />
+                              BRC A4
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -2175,20 +2598,30 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                           )}
                         </td>
                         <td className="py-3.5 px-4 text-center">
-                          {dl.statut !== 'LIVREE' ? (
+                          <div className="flex items-center justify-center gap-1.5">
                             <button
-                              onClick={() => handleConfirmDelivery(dl)}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] inline-flex items-center gap-1 shadow-xs active:scale-95 transition-all"
-                              title="Confirmer la réception par le client"
+                              onClick={() => exportDeliveryNotePdf(dl, currentTheme.hex)}
+                              className="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 font-bold text-[10px] inline-flex items-center gap-1 shadow-xs active:scale-95 transition-all"
+                              title="Imprimer le Bon de Livraison A4 officiel"
                             >
-                              <CheckCircle2 className="w-3 h-3" />
-                              Livré
+                              <Printer className="w-3.5 h-3.5 text-blue-700" />
+                              BL A4
                             </button>
-                          ) : (
-                            <span className="text-[10px] text-emerald-600 font-bold">
-                              ✓ {dl.dateLivraisonEffective || 'Réceptionné'}
-                            </span>
-                          )}
+                            {dl.statut !== 'LIVREE' ? (
+                              <button
+                                onClick={() => handleConfirmDelivery(dl)}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] inline-flex items-center gap-1 shadow-xs active:scale-95 transition-all"
+                                title="Confirmer la réception par le client"
+                              >
+                                <CheckCircle2 className="w-3 h-3" />
+                                Livré
+                              </button>
+                            ) : (
+                              <span className="text-[10px] text-emerald-600 font-bold">
+                                ✓ {dl.dateLivraisonEffective || 'Réceptionné'}
+                              </span>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -2226,9 +2659,16 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                   required
                   className="w-full text-xs p-2.5 rounded-lg border border-slate-200 focus:ring-2 focus:ring-amber-500 font-semibold"
                 >
-                  {clients.map(c => (
-                    <option key={c.id} value={c.id}>{c.raisonSociale} ({c.region} - {c.telephone})</option>
-                  ))}
+                  {clients.map(c => {
+                    const lat = c.coordonneesGPS?.latitude ?? c.latitude;
+                    const lng = c.coordonneesGPS?.longitude ?? c.longitude;
+                    const dist = (lat && lng) ? calculateDistanceToFactoryKm(Number(lat), Number(lng)) : c.distanceUsineKm;
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {c.raisonSociale} ({c.commune || c.region}{dist !== undefined ? ` • ${dist} km usine` : ''} - {c.telephone})
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
@@ -2450,6 +2890,203 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                 </div>
               </div>
 
+              {/* ── Type de Relation Client & Contrat vs Ponctuel (Spécification Client) ── */}
+              <div className="bg-gradient-to-br from-indigo-50/70 to-slate-50 p-4 rounded-xl border border-indigo-200/80 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-indigo-600" />
+                    Statut Commercial & Type d'Acquisition
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
+                    {newClient.typeRelationClient === 'CLIENT_SOUS_CONTRAT' ? '📜 Partenaire Sous Contrat' : '⚡ Client Ponctuel'}
+                  </span>
+                </div>
+
+                {/* Sélecteur Contrat vs Ponctuel */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setNewClient({
+                      ...newClient,
+                      typeRelationClient: 'CLIENT_SOUS_CONTRAT',
+                      prixSpecifiqueLotFCFA: 3000,
+                      frequenceAchat: 'MENSUEL',
+                      conditionsPaiementNegociees: '15 jours fin de quinzaine'
+                    })}
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      newClient.typeRelationClient === 'CLIENT_SOUS_CONTRAT'
+                        ? 'border-indigo-600 bg-indigo-600 text-white shadow-md'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs font-black">📜 Client Sous Contrat</span>
+                      {newClient.typeRelationClient === 'CLIENT_SOUS_CONTRAT' && <Check className="w-3.5 h-3.5 text-amber-300" />}
+                    </div>
+                    <p className={`text-[10px] leading-snug ${newClient.typeRelationClient === 'CLIENT_SOUS_CONTRAT' ? 'text-indigo-100' : 'text-slate-500'}`}>
+                      Contrat B2B signé • Tarif préférentiel (3 000 F/lot) • Volume garanti
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setNewClient({
+                      ...newClient,
+                      typeRelationClient: 'CLIENT_PONCTUEL',
+                      prixSpecifiqueLotFCFA: 3500,
+                      conditionsPaiementNegociees: 'Comptant à la livraison'
+                    })}
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      newClient.typeRelationClient === 'CLIENT_PONCTUEL'
+                        ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-md font-bold'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs font-black">⚡ Client Ponctuel</span>
+                      {newClient.typeRelationClient === 'CLIENT_PONCTUEL' && <Check className="w-3.5 h-3.5 text-slate-950" />}
+                    </div>
+                    <p className={`text-[10px] leading-snug ${newClient.typeRelationClient === 'CLIENT_PONCTUEL' ? 'text-slate-900' : 'text-slate-500'}`}>
+                      Achats au comptoir / à la commande • Tarif public (3 500 F/lot)
+                    </p>
+                  </button>
+                </div>
+
+                {/* Si sous contrat : N° de contrat ou référence */}
+                {newClient.typeRelationClient === 'CLIENT_SOUS_CONTRAT' && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-indigo-900 mb-1">
+                      Référence N° de Contrat Signé
+                    </label>
+                    <input
+                      type="text"
+                      value={newClient.numeroContratRef}
+                      onChange={e => setNewClient({ ...newClient, numeroContratRef: e.target.value })}
+                      placeholder="Ex: CTR-2026-005 (auto-généré si vide)"
+                      className="w-full text-xs p-2 rounded-lg border border-indigo-300 bg-white font-mono font-bold"
+                    />
+                  </div>
+                )}
+
+                {/* ── Quantités & Périodes d'Achat ── */}
+                <div className="pt-2 border-t border-indigo-200/60">
+                  <label className="block text-[11px] font-bold text-slate-800 mb-1.5">
+                    Estimation du Volume & Périodicité d'Approvisionnement
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[10px] text-slate-500 mb-0.5">Quantité par Période (Fardeaux de 100)</label>
+                      <input
+                        type="number"
+                        min="1"
+                        step="10"
+                        value={newClient.volumePrevisionnelLots}
+                        onChange={e => setNewClient({ ...newClient, volumePrevisionnelLots: Number(e.target.value) })}
+                        className="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-black text-slate-900"
+                        required
+                      />
+                      <span className="text-[10px] text-indigo-600 font-bold block mt-0.5">
+                        = {((newClient.volumePrevisionnelLots || 0) * 100).toLocaleString()} alvéoles / période
+                      </span>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] text-slate-500 mb-0.5">Fréquence de la Période</label>
+                      <select
+                        value={newClient.frequenceAchat}
+                        onChange={e => setNewClient({ ...newClient, frequenceAchat: e.target.value as any })}
+                        className="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-bold"
+                      >
+                        <option value="HEBDOMADAIRE">Toutes les semaines (Hebdo)</option>
+                        <option value="BIMENSUEL">Tous les 15 jours (Bimensuel)</option>
+                        <option value="MENSUEL">Tous les mois (Mensuel)</option>
+                        <option value="PONCTUEL_A_LA_DEMANDE">À la demande (Ponctuel)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* ── Coûts, Remises & Calculatrice en direct ── */}
+                <div className="pt-2 border-t border-indigo-200/60 space-y-2">
+                  <label className="block text-[11px] font-bold text-slate-800">
+                    Tarification Négociée & Barème de Remise
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[10px] text-slate-500 mb-0.5">Prix de base (FCFA / lot 100u)</label>
+                      <input
+                        type="number"
+                        step="50"
+                        value={newClient.prixSpecifiqueLotFCFA}
+                        onChange={e => setNewClient({ ...newClient, prixSpecifiqueLotFCFA: Number(e.target.value) })}
+                        className="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-bold"
+                        required
+                      />
+                      <span className="text-[10px] text-slate-500 block mt-0.5">
+                        {(newClient.prixSpecifiqueLotFCFA / 100).toFixed(1)} FCFA / alvéole
+                      </span>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] text-slate-500 mb-0.5">Remise accordée (%)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="15"
+                        step="0.5"
+                        value={newClient.tauxRemisePersonnalisePourcent}
+                        onChange={e => setNewClient({ ...newClient, tauxRemisePersonnalisePourcent: Number(e.target.value) })}
+                        className="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-black text-indigo-700"
+                      />
+                      <span className="text-[10px] text-slate-500 block mt-0.5">
+                        Plafond usine : 10%
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Résumé Calculé en direct du Coût Négocié */}
+                  {(() => {
+                    const baseLot = Number(newClient.prixSpecifiqueLotFCFA) || 3500;
+                    const remisePct = Number(newClient.tauxRemisePersonnalisePourcent) || 0;
+                    const remiseVal = Math.round(baseLot * (remisePct / 100));
+                    const netLot = baseLot - remiseVal;
+                    const volLots = Number(newClient.volumePrevisionnelLots) || 0;
+                    const totalPeriodeNet = netLot * volLots;
+                    const totalEconomie = remiseVal * volLots;
+
+                    return (
+                      <div className="p-2.5 rounded-xl bg-slate-900 text-white text-xs space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-300 text-[11px]">Prix net remisé par lot :</span>
+                          <strong className="text-amber-400 font-black">{netLot.toLocaleString()} FCFA / lot</strong>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-400">Coût estimé par période ({newClient.frequenceAchat}) :</span>
+                          <span className="font-bold text-white">{totalPeriodeNet.toLocaleString()} FCFA</span>
+                        </div>
+                        {remisePct > 0 && (
+                          <div className="flex items-center justify-between text-[10px] text-emerald-400 border-t border-slate-800 pt-1 mt-1">
+                            <span>Économie client accordée :</span>
+                            <span className="font-bold">-{totalEconomie.toLocaleString()} FCFA / période ({remisePct}%)</span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  <div>
+                    <label className="block text-[10px] text-slate-500 mb-0.5">Conditions de Paiement Négociées</label>
+                    <input
+                      type="text"
+                      value={newClient.conditionsPaiementNegociees}
+                      onChange={e => setNewClient({ ...newClient, conditionsPaiementNegociees: e.target.value })}
+                      placeholder="Ex: 15 jours fin de quinzaine, ou Comptant avec 2% escompte"
+                      className="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="sticky bottom-0 bg-white/95 backdrop-blur-md pt-3 pb-4 sm:pb-2 border-t border-slate-100 flex items-center justify-end gap-3 z-20 mt-auto">
                 <button
                   type="button"
@@ -2590,7 +3227,16 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">Commune</label>
                     <select
                       value={newClient.commune}
-                      onChange={e => setNewClient({ ...newClient, commune: e.target.value })}
+                      onChange={e => {
+                        const selectedComm = e.target.value;
+                        const coords = getExactLocationGPS(selectedComm);
+                        setNewClient({
+                          ...newClient,
+                          commune: selectedComm,
+                          latitude: coords ? coords.lat.toString() : newClient.latitude,
+                          longitude: coords ? coords.lng.toString() : newClient.longitude
+                        });
+                      }}
                       className="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white"
                     >
                       {((SENEGAL_GEOGRAPHY as any)[newClient.region]?.[newClient.departement] || []).map((comm: string) => (
@@ -2659,6 +3305,247 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                         className="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-mono"
                       />
                     </div>
+                  </div>
+
+                  {/* Calcul en direct de la distance par rapport à l'usine BS-DISTRIBUTION */}
+                  {(() => {
+                    const latNum = parseFloat(newClient.latitude);
+                    const lngNum = parseFloat(newClient.longitude);
+                    const hasValidGps = !isNaN(latNum) && !isNaN(lngNum);
+                    const distKm = hasValidGps ? calculateDistanceToFactoryKm(latNum, lngNum) : null;
+                    const zone = getDeliveryZone(distKm ?? undefined);
+
+                    return (
+                      <div className="mt-3 p-3 rounded-xl bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-lg bg-amber-400/20 text-amber-400 flex items-center justify-center shrink-0">
+                            <Navigation className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-black text-amber-400">
+                                {distKm !== null ? `${distKm} km de l'usine` : 'Distance à calculer'}
+                              </span>
+                              <span className={`text-[10px] px-2 py-0.5 rounded-md ${zone.badgeClass}`}>
+                                {zone.label}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-slate-300">
+                              Origine : Usine BS-DISTRIBUTION (14.525421, -17.009453 • Diass/Sindia/Mbour)
+                            </p>
+                          </div>
+                        </div>
+
+                        {hasValidGps && (
+                          <a
+                            href={FACTORY_GPS_LOCATION.mapsRouteUrl(latNum, lngNum)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-bold transition-all shrink-0"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            Itinéraire Maps
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              {/* ── Type de Relation Client & Contrat vs Ponctuel (Spécification Client) ── */}
+              <div className="bg-gradient-to-br from-indigo-50/70 to-slate-50 p-4 rounded-xl border border-indigo-200/80 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-indigo-600" />
+                    Statut Commercial & Type d'Acquisition
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
+                    {newClient.typeRelationClient === 'CLIENT_SOUS_CONTRAT' ? '📜 Partenaire Sous Contrat' : '⚡ Client Ponctuel'}
+                  </span>
+                </div>
+
+                {/* Sélecteur Contrat vs Ponctuel */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setNewClient({
+                      ...newClient,
+                      typeRelationClient: 'CLIENT_SOUS_CONTRAT',
+                      prixSpecifiqueLotFCFA: 3000,
+                      frequenceAchat: 'MENSUEL',
+                      conditionsPaiementNegociees: '15 jours fin de quinzaine'
+                    })}
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      newClient.typeRelationClient === 'CLIENT_SOUS_CONTRAT'
+                        ? 'border-indigo-600 bg-indigo-600 text-white shadow-md'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs font-black">📜 Client Sous Contrat</span>
+                      {newClient.typeRelationClient === 'CLIENT_SOUS_CONTRAT' && <Check className="w-3.5 h-3.5 text-amber-300" />}
+                    </div>
+                    <p className={`text-[10px] leading-snug ${newClient.typeRelationClient === 'CLIENT_SOUS_CONTRAT' ? 'text-indigo-100' : 'text-slate-500'}`}>
+                      Contrat B2B signé • Tarif préférentiel (3 000 F/lot) • Volume garanti
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setNewClient({
+                      ...newClient,
+                      typeRelationClient: 'CLIENT_PONCTUEL',
+                      prixSpecifiqueLotFCFA: 3500,
+                      conditionsPaiementNegociees: 'Comptant à la livraison'
+                    })}
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      newClient.typeRelationClient === 'CLIENT_PONCTUEL'
+                        ? 'border-amber-500 bg-amber-500 text-slate-950 shadow-md font-bold'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs font-black">⚡ Client Ponctuel</span>
+                      {newClient.typeRelationClient === 'CLIENT_PONCTUEL' && <Check className="w-3.5 h-3.5 text-slate-950" />}
+                    </div>
+                    <p className={`text-[10px] leading-snug ${newClient.typeRelationClient === 'CLIENT_PONCTUEL' ? 'text-slate-900' : 'text-slate-500'}`}>
+                      Achats au comptoir / à la commande • Tarif public (3 500 F/lot)
+                    </p>
+                  </button>
+                </div>
+
+                {/* Si sous contrat : N° de contrat ou référence */}
+                {newClient.typeRelationClient === 'CLIENT_SOUS_CONTRAT' && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-indigo-900 mb-1">
+                      Référence N° de Contrat Signé
+                    </label>
+                    <input
+                      type="text"
+                      value={newClient.numeroContratRef}
+                      onChange={e => setNewClient({ ...newClient, numeroContratRef: e.target.value })}
+                      placeholder="Ex: CTR-2026-005 (auto-généré si vide)"
+                      className="w-full text-xs p-2 rounded-lg border border-indigo-300 bg-white font-mono font-bold"
+                    />
+                  </div>
+                )}
+
+                {/* ── Quantités & Périodes d'Achat ── */}
+                <div className="pt-2 border-t border-indigo-200/60">
+                  <label className="block text-[11px] font-bold text-slate-800 mb-1.5">
+                    Estimation du Volume & Périodicité d'Approvisionnement
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[10px] text-slate-500 mb-0.5">Quantité par Période (Fardeaux de 100)</label>
+                      <input
+                        type="number"
+                        min="1"
+                        step="10"
+                        value={newClient.volumePrevisionnelLots}
+                        onChange={e => setNewClient({ ...newClient, volumePrevisionnelLots: Number(e.target.value) })}
+                        className="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-black text-slate-900"
+                        required
+                      />
+                      <span className="text-[10px] text-indigo-600 font-bold block mt-0.5">
+                        = {((newClient.volumePrevisionnelLots || 0) * 100).toLocaleString()} alvéoles / période
+                      </span>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] text-slate-500 mb-0.5">Fréquence de la Période</label>
+                      <select
+                        value={newClient.frequenceAchat}
+                        onChange={e => setNewClient({ ...newClient, frequenceAchat: e.target.value as any })}
+                        className="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-bold"
+                      >
+                        <option value="HEBDOMADAIRE">Toutes les semaines (Hebdo)</option>
+                        <option value="BIMENSUEL">Tous les 15 jours (Bimensuel)</option>
+                        <option value="MENSUEL">Tous les mois (Mensuel)</option>
+                        <option value="PONCTUEL_A_LA_DEMANDE">À la demande (Ponctuel)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* ── Coûts, Remises & Calculatrice en direct ── */}
+                <div className="pt-2 border-t border-indigo-200/60 space-y-2">
+                  <label className="block text-[11px] font-bold text-slate-800">
+                    Tarification Négociée & Barème de Remise
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[10px] text-slate-500 mb-0.5">Prix de base (FCFA / lot 100u)</label>
+                      <input
+                        type="number"
+                        step="50"
+                        value={newClient.prixSpecifiqueLotFCFA}
+                        onChange={e => setNewClient({ ...newClient, prixSpecifiqueLotFCFA: Number(e.target.value) })}
+                        className="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-bold"
+                        required
+                      />
+                      <span className="text-[10px] text-slate-500 block mt-0.5">
+                        {(newClient.prixSpecifiqueLotFCFA / 100).toFixed(1)} FCFA / alvéole
+                      </span>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] text-slate-500 mb-0.5">Remise accordée (%)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="15"
+                        step="0.5"
+                        value={newClient.tauxRemisePersonnalisePourcent}
+                        onChange={e => setNewClient({ ...newClient, tauxRemisePersonnalisePourcent: Number(e.target.value) })}
+                        className="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-black text-indigo-700"
+                      />
+                      <span className="text-[10px] text-slate-500 block mt-0.5">
+                        Plafond usine : 10%
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Résumé Calculé en direct du Coût Négocié */}
+                  {(() => {
+                    const baseLot = Number(newClient.prixSpecifiqueLotFCFA) || 3500;
+                    const remisePct = Number(newClient.tauxRemisePersonnalisePourcent) || 0;
+                    const remiseVal = Math.round(baseLot * (remisePct / 100));
+                    const netLot = baseLot - remiseVal;
+                    const volLots = Number(newClient.volumePrevisionnelLots) || 0;
+                    const totalPeriodeNet = netLot * volLots;
+                    const totalEconomie = remiseVal * volLots;
+
+                    return (
+                      <div className="p-2.5 rounded-xl bg-slate-900 text-white text-xs space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-300 text-[11px]">Prix net remisé par lot :</span>
+                          <strong className="text-amber-400 font-black">{netLot.toLocaleString()} FCFA / lot</strong>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-400">Coût estimé par période ({newClient.frequenceAchat}) :</span>
+                          <span className="font-bold text-white">{totalPeriodeNet.toLocaleString()} FCFA</span>
+                        </div>
+                        {remisePct > 0 && (
+                          <div className="flex items-center justify-between text-[10px] text-emerald-400 border-t border-slate-800 pt-1 mt-1">
+                            <span>Économie client accordée :</span>
+                            <span className="font-bold">-{totalEconomie.toLocaleString()} FCFA / période ({remisePct}%)</span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  <div>
+                    <label className="block text-[10px] text-slate-500 mb-0.5">Conditions de Paiement Négociées</label>
+                    <input
+                      type="text"
+                      value={newClient.conditionsPaiementNegociees}
+                      onChange={e => setNewClient({ ...newClient, conditionsPaiementNegociees: e.target.value })}
+                      placeholder="Ex: 15 jours fin de quinzaine, ou Comptant avec 2% escompte"
+                      className="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white"
+                    />
                   </div>
                 </div>
               </div>
@@ -2873,11 +3760,16 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                   className="w-full text-xs rounded-xl border border-slate-300 p-2.5 bg-white font-medium focus:ring-2 focus:ring-indigo-500"
                 >
                   <option value="">-- Sélectionner une ferme partenaire --</option>
-                  {clients.map(c => (
-                    <option key={c.id} value={c.id}>
-                      {c.raisonSociale} ({c.commune || c.region} - {c.telephone})
-                    </option>
-                  ))}
+                  {clients.map(c => {
+                    const lat = c.coordonneesGPS?.latitude ?? c.latitude;
+                    const lng = c.coordonneesGPS?.longitude ?? c.longitude;
+                    const dist = (lat && lng) ? calculateDistanceToFactoryKm(Number(lat), Number(lng)) : c.distanceUsineKm;
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {c.raisonSociale} ({c.commune || c.region}{dist !== undefined ? ` • ${dist} km usine` : ''} - {c.telephone})
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 

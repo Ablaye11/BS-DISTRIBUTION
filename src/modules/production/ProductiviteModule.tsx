@@ -20,6 +20,10 @@ import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, 
   CartesianGrid, Tooltip, Legend, LineChart, Line, PieChart, Pie, Cell
 } from 'recharts';
+import { ProcedureDemarrageSection } from './ProcedureDemarrageSection';
+import { FichesOperationnellesSection } from './FichesOperationnellesSection';
+import { AuditControleOperationnelSection } from './AuditControleOperationnelSection';
+import { StrategiePerformanceSection } from './StrategiePerformanceSection';
 
 export const ProductiviteModule: React.FC = () => {
   const { currentTheme } = useTheme();
@@ -33,9 +37,24 @@ export const ProductiviteModule: React.FC = () => {
   const factorySettings = factorySettingsList[0];
   const stockMovements = useLiveQuery(() => db.stockMovements.orderBy('date').reverse().limit(40).toArray()) || [];
 
-  // ── Navigation entre onglets du Module 2 ───────────────────────────
-  type TabType = 'SUIVI_JOURNALIER' | 'PRODUITS_FINIS' | 'QUALITE_DEFAUTS' | 'INCIDENTS_ARRETS' | 'INDICATEURS_AUTO' | 'CHECKLISTS_A21' | 'GUIDE_UTILISATION' | 'MAINTENANCE_PREV';
-  const [activeTab, setActiveTab] = useState<TabType>('SUIVI_JOURNALIER');
+  // ── Navigation entre onglets du Module 2 (Ordonnée selon la Procédure Obligatoire) ───
+  type TabType = 
+    | 'PROCEDURE_DEMARRAGE'
+    | 'FICHES_JOURNALIERES'
+    | 'AUDIT_CONTROLE_OP'
+    | 'STRATEGIE_PERFORMANCE'
+    | 'SUIVI_JOURNALIER'
+    | 'PRODUITS_FINIS'
+    | 'QUALITE_DEFAUTS'
+    | 'INCIDENTS_ARRETS'
+    | 'INDICATEURS_AUTO'
+    | 'CHECKLISTS_A21'
+    | 'MAINTENANCE_PREV'
+    | 'GUIDE_UTILISATION';
+
+  const [activeTab, setActiveTab] = useState<TabType>('PROCEDURE_DEMARRAGE');
+
+  const startupChecklists = useLiveQuery(() => db.startupChecklists.orderBy('date').reverse().toArray()) || [];
 
   // ── Maintenance Préventive : Compteurs d'heures machines ────────────
   const [heuresMoules, setHeuresMoules] = useState<number>(() => {
@@ -108,12 +127,12 @@ export const ProductiviteModule: React.FC = () => {
     motifDerogation: string;
   }>({
     date: todayStr,
-    shift: 'MATIN_06H_14H',
+    shift: 'SHIFT_UNIQUE_JOURNEE',
     ligneProduction: 'Ligne Unique - Chaîne Shuliy Machinery 4 Faces (3 000 alv/h max)',
-    responsableShift: 'Amadou Bâ (Chef d\'Équipe Unique)',
+    responsableShift: 'Amadou Bâ (Responsable de Production)',
     produitId: products[0]?.id || 'prod-alv-30-std',
     heureDemarrage: '08:00',
-    heureArret: '16:00',
+    heureArret: '17:00',
     heuresPlanifiees: 8,
     heuresPause: 1,
     heuresArret: 0,
@@ -638,7 +657,7 @@ export const ProductiviteModule: React.FC = () => {
     recoursAssistanceExterieure: false,
     prestataireNom: '',
     impactProductionAlveoles: 950,
-    responsableResolution: 'Amadou Bâ (Chef de Quart)',
+    responsableResolution: 'Amadou Bâ (Responsable de Production)',
     statutCloture: 'CLOTURE'
   });
 
@@ -822,9 +841,60 @@ export const ProductiviteModule: React.FC = () => {
       </div>
 
       {/* ══════════════════════════════════════════════════════════════════
-          ONGLETS DU MODULE 2 (CONFORMES AU CDC)
+          ONGLETS DU MODULE 2 (WORKFLOW OPÉRATIONNEL & PROTOCOLE INDUSTRIEL)
           ══════════════════════════════════════════════════════════════════ */}
       <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto scrollbar-none flex-nowrap">
+        <button
+          onClick={() => setActiveTab('PROCEDURE_DEMARRAGE')}
+          className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all shrink-0 flex items-center gap-2 ${
+            activeTab === 'PROCEDURE_DEMARRAGE'
+              ? 'bg-emerald-600 text-white shadow-md'
+              : 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100 border border-emerald-200'
+          }`}
+        >
+          <Power className="w-4 h-4" />
+          <span>1. Procédure Démarrage Ligne</span>
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-white/20 text-white">
+            Étape 1
+          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('FICHES_JOURNALIERES')}
+          className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all shrink-0 flex items-center gap-2 ${
+            activeTab === 'FICHES_JOURNALIERES'
+              ? 'bg-indigo-600 text-white shadow-md'
+              : 'bg-indigo-50 text-indigo-900 hover:bg-indigo-100 border border-indigo-200'
+          }`}
+        >
+          <FileText className="w-4 h-4" />
+          <span>2. Fiches Opérationnelles (1 à 6)</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('AUDIT_CONTROLE_OP')}
+          className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all shrink-0 flex items-center gap-2 ${
+            activeTab === 'AUDIT_CONTROLE_OP'
+              ? 'bg-slate-900 text-white shadow-md'
+              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4 text-emerald-400" />
+          <span>3. Audit & Contrôle (7 Outils)</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('STRATEGIE_PERFORMANCE')}
+          className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all shrink-0 flex items-center gap-2 ${
+            activeTab === 'STRATEGIE_PERFORMANCE'
+              ? 'bg-amber-500 text-slate-950 shadow-md font-black'
+              : 'bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200'
+          }`}
+        >
+          <Award className="w-4 h-4" />
+          <span>4. Stratégie & Primes</span>
+        </button>
+
         <button
           onClick={() => setActiveTab('SUIVI_JOURNALIER')}
           className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all shrink-0 flex items-center gap-2 ${
@@ -834,7 +904,7 @@ export const ProductiviteModule: React.FC = () => {
           }`}
         >
           <Factory className="w-4 h-4" />
-          5.1 Fiches de Production
+          5.1 Suivi Quart & TRS
         </button>
 
         <button
@@ -846,7 +916,7 @@ export const ProductiviteModule: React.FC = () => {
           }`}
         >
           <Boxes className="w-4 h-4" />
-          5.2 Produits Finis Sortie Usine ({products.length})
+          5.2 Produits Finis ({products.length})
         </button>
 
         <button
@@ -858,7 +928,7 @@ export const ProductiviteModule: React.FC = () => {
           }`}
         >
           <ShieldAlert className="w-4 h-4" />
-          5.4 Contrôle Qualité & Défauts
+          5.4 Qualité & Défauts
           <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-700">
             {qualityControls.length}
           </span>
@@ -873,7 +943,7 @@ export const ProductiviteModule: React.FC = () => {
           }`}
         >
           <Wrench className="w-4 h-4" />
-          5.5 Incidents & Arrêts Machine
+          5.5 Incidents & Arrêts
           <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 text-slate-700">
             {machineIncidents.length}
           </span>
@@ -888,31 +958,7 @@ export const ProductiviteModule: React.FC = () => {
           }`}
         >
           <Activity className="w-4 h-4" />
-          5.6 Indicateurs Automatisés
-        </button>
-
-        <button
-          onClick={() => setActiveTab('CHECKLISTS_A21')}
-          className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all shrink-0 flex items-center gap-2 ${
-            activeTab === 'CHECKLISTS_A21'
-              ? 'bg-emerald-700 text-white shadow-md'
-              : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200'
-          }`}
-        >
-          <ClipboardList className="w-4 h-4" />
-          Procédures A.2.1
-        </button>
-
-        <button
-          onClick={() => setActiveTab('GUIDE_UTILISATION')}
-          className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all shrink-0 flex items-center gap-2 ${
-            activeTab === 'GUIDE_UTILISATION'
-              ? 'bg-amber-500 text-slate-950 shadow-md'
-              : 'bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200'
-          }`}
-        >
-          <BookOpen className="w-4 h-4" />
-          Guide & Cycle de Validation
+          5.6 Indicateurs Auto
         </button>
 
         <button
@@ -924,9 +970,49 @@ export const ProductiviteModule: React.FC = () => {
           }`}
         >
           <Wrench className="w-4 h-4" />
-          🔧 Maintenance Préventive
+          Maintenance Préventive
+        </button>
+
+        <button
+          onClick={() => setActiveTab('GUIDE_UTILISATION')}
+          className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all shrink-0 flex items-center gap-2 ${
+            activeTab === 'GUIDE_UTILISATION'
+              ? 'bg-slate-800 text-white shadow-md'
+              : 'bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-300'
+          }`}
+        >
+          <BookOpen className="w-4 h-4" />
+          Guide Opérationnel
         </button>
       </div>
+
+      {/* ══════════════════════════════════════════════════════════════════
+          CONTENU : ÉTAPE 1 OBLIGATOIRE - PROCÉDURE DE DÉMARRAGE LIGNE
+          ══════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'PROCEDURE_DEMARRAGE' && (
+        <ProcedureDemarrageSection onWorkflowUnlocked={() => setActiveTab('FICHES_JOURNALIERES')} />
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════════
+          CONTENU : ÉTAPE 2 - LES 6 FICHES OPÉRATIONNELLES JOURNALIÈRES
+          ══════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'FICHES_JOURNALIERES' && (
+        <FichesOperationnellesSection />
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════════
+          CONTENU : ÉTAPE 3 - LES 7 OUTILS D'AUDIT & CONTRÔLE OPÉRATIONNEL
+          ══════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'AUDIT_CONTROLE_OP' && (
+        <AuditControleOperationnelSection />
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════════
+          CONTENU : ÉTAPE 4 - STRATÉGIE DE PERFORMANCE & PRIMES D'ÉQUIPES
+          ══════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'STRATEGIE_PERFORMANCE' && (
+        <StrategiePerformanceSection />
+      )}
 
       {/* ══════════════════════════════════════════════════════════════════
           CONTENU ONGLET 1 : 5.1 FICHES DE PRODUCTION & RÈGLES DE COHÉRENCE
@@ -2138,7 +2224,7 @@ export const ProductiviteModule: React.FC = () => {
                     <input
                       type="text"
                       readOnly
-                      value="⭐ Shift Unique 8h (08h00 - 16h00 • Pause 1h)"
+                      value="⭐ Shift Unique Journalier (08h00 - 17h00 • Pause 1h)"
                       className="w-full text-xs p-2.5 rounded-xl border border-amber-300 bg-amber-50/70 font-black text-amber-950 cursor-not-allowed"
                     />
                   </div>

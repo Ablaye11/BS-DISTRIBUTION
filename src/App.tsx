@@ -14,7 +14,6 @@ import { ExecutiveDashboard } from './modules/dashboard/ExecutiveDashboard';
 import { ProductiviteModule } from './modules/production/ProductiviteModule';
 import { StockMatieresPremieresAdditifsModule } from './modules/stock/StockMatieresPremieresAdditifsModule';
 import { StockProduitsFinisModule } from './modules/stock/StockProduitsFinisModule';
-import { StockAlveolesModule } from './modules/stock/StockAlveolesModule';
 import { InventaireModule } from './modules/inventory/InventaireModule';
 import { GestionCommercialeModule } from './modules/commercial/GestionCommercialeModule';
 import { ComptabiliteFinanciereModule } from './modules/finances/ComptabiliteFinanciereModule';
@@ -220,7 +219,7 @@ export function App() {
                 <ProductiviteModule />
               )}
               {activeTab === 'produits_finis' && (
-                <StockProduitsFinisModule />
+                <StockProduitsFinisModule currentUser={currentUser} />
               )}
               {activeTab === 'commercial' && (
                 <GestionCommercialeModule />

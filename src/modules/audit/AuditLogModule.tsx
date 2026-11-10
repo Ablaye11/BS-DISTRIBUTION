@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AuditLog } from '../../types';
-import { Search, History, Filter } from 'lucide-react';
+import { Search, History, Filter, Printer, Clock } from 'lucide-react';
+import { exportAuditLogPdf, exportAuditRegisterPdf } from '../../services/pdfExport';
 
 interface AuditLogModuleProps {
   auditLogs: AuditLog[];
@@ -37,12 +38,23 @@ export const AuditLogModule: React.FC<AuditLogModuleProps> = ({ auditLogs }) => 
   return (
     <div className="space-y-4 md:space-y-6 font-sans">
       {/* Header */}
-      <div className="p-4 md:p-5 glass-panel rounded-2xl border border-amber-200 bg-white shadow-sm">
-        <div className="flex items-center gap-2 mb-1">
-          <span className="text-[10px] bg-rose-600 text-white font-extrabold px-2.5 py-0.5 rounded shadow-sm uppercase tracking-wider">SECTION 25 CDC</span>
-          <span className="text-xs text-slate-500 font-bold hidden sm:inline">Sécurité & Traçabilité</span>
+      <div className="p-4 md:p-5 glass-panel rounded-2xl border border-amber-200 bg-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-[10px] bg-rose-600 text-white font-extrabold px-2.5 py-0.5 rounded shadow-sm uppercase tracking-wider">SECTION 25 CDC</span>
+            <span className="text-xs text-slate-500 font-bold hidden sm:inline">Sécurité & Traçabilité</span>
+          </div>
+          <h2 className="text-base md:text-xl font-extrabold text-slate-900 font-display">Journal d'Audit des Opérations Sensibles</h2>
         </div>
-        <h2 className="text-base md:text-xl font-extrabold text-slate-900 font-display">Journal d'Audit des Opérations Sensibles</h2>
+        <button
+          type="button"
+          onClick={() => exportAuditRegisterPdf(filteredLogs, "Journal d'Audit des Opérations Sensibles", '#BE123C')}
+          className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer self-start sm:self-auto"
+          title="Exporter le registre d'audit complet en PDF A4"
+        >
+          <Printer className="w-3.5 h-3.5 text-amber-400" />
+          <span>Imprimer Registre A4</span>
+        </button>
       </div>
 
       {/* Filter Bar Mobile Optimized */}
@@ -125,17 +137,29 @@ export const AuditLogModule: React.FC<AuditLogModuleProps> = ({ auditLogs }) => 
                   {log.entite}
                 </span>
 
-                <span className="text-[10px] font-mono text-slate-400 ml-auto">
-                  {new Date(log.timestamp).toLocaleString('fr-FR')}
+                <span className="text-[10px] font-mono text-slate-500 ml-auto flex items-center gap-1">
+                  <Clock className="w-2.5 h-2.5 text-slate-400" />
+                  {new Date(log.timestamp).toLocaleDateString('fr-FR')} {new Date(log.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                 </span>
               </div>
 
               <div className="text-xs space-y-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-extrabold text-slate-900">{log.userNom}</span>
-                  <span className="text-[9px] bg-amber-50 text-amber-800 border border-amber-200 px-1.5 rounded font-mono font-bold">
-                    {log.userRole}
-                  </span>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-extrabold text-slate-900">{log.userNom}</span>
+                    <span className="text-[9px] bg-amber-50 text-amber-800 border border-amber-200 px-1.5 rounded font-mono font-bold">
+                      {log.userRole}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => exportAuditLogPdf(log, '#BE123C')}
+                    className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 font-bold text-[10px] flex items-center gap-1 border border-rose-200"
+                    title="Imprimer cette fiche d'audit A4"
+                  >
+                    <Printer className="w-3 h-3 text-rose-600" />
+                    <span>Fiche A4</span>
+                  </button>
                 </div>
 
                 <p className="text-slate-700 font-medium text-[11px] leading-relaxed">
@@ -160,21 +184,30 @@ export const AuditLogModule: React.FC<AuditLogModuleProps> = ({ auditLogs }) => 
 
         {/* ── DESKTOP VIEW: Full Table ─────────────────────────────────── */}
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs min-w-[700px]">
+          <table className="w-full text-left border-collapse text-xs min-w-[750px]">
             <thead>
               <tr className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                <th className="p-3">Horodatage</th>
+                <th className="p-3">Horodatage (Date & Heure)</th>
                 <th className="p-3">Utilisateur (Rôle)</th>
                 <th className="p-3">Action</th>
                 <th className="p-3">Entité</th>
                 <th className="p-3">Description Opérationnelle</th>
                 <th className="p-3">Valeur / Diff</th>
+                <th className="p-3 text-right">Impression</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredLogs.map(log => (
                 <tr key={log.id} className="hover:bg-slate-50/60">
-                  <td className="p-3 font-mono text-[11px] text-slate-500 font-medium">{new Date(log.timestamp).toLocaleString('fr-FR')}</td>
+                  <td className="p-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                    <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                      <Clock className="w-3 h-3 text-rose-500" />
+                      <span>{new Date(log.timestamp).toLocaleDateString('fr-FR')}</span>
+                    </div>
+                    <span className="text-[10px] text-slate-400">
+                      à {new Date(log.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                    </span>
+                  </td>
                   <td className="p-3">
                     <span className="font-extrabold text-slate-900 block">{log.userNom}</span>
                     <span className="text-[9px] bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.2 rounded font-mono font-bold">
@@ -194,11 +227,22 @@ export const AuditLogModule: React.FC<AuditLogModuleProps> = ({ auditLogs }) => 
                   <td className="p-3 font-bold text-slate-700">{log.entite}</td>
                   <td className="p-3 text-slate-800 font-medium">{log.description}</td>
                   <td className="p-3 text-slate-600 font-mono text-[11px] font-medium">{log.nouvelleValeur || '-'}</td>
+                  <td className="p-3 text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => exportAuditLogPdf(log, '#BE123C')}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] inline-flex items-center gap-1 transition-all border border-slate-200 cursor-pointer shadow-xs"
+                      title="Imprimer cette fiche d'audit en A4"
+                    >
+                      <Printer className="w-3 h-3 text-slate-600" />
+                      <span>Fiche A4</span>
+                    </button>
+                  </td>
                 </tr>
               ))}
               {filteredLogs.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-slate-400 text-xs">Aucun événement d'audit ne correspond aux filtres sélectionnés.</td>
+                  <td colSpan={7} className="p-8 text-center text-slate-400 text-xs">Aucun événement d'audit ne correspond aux filtres sélectionnés.</td>
                 </tr>
               )}
             </tbody>

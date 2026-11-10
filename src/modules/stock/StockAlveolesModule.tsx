@@ -115,7 +115,7 @@ export const StockAlveolesModule: React.FC = () => {
     comptePaiement: 'Wave Business' as 'Wave Business' | 'Orange Money Pro' | 'Banque Principale' | 'Caisse Usine',
     // Production (si sortie)
     ligneProduction: 'Ligne 1 - Mouleuse Rotative 4 Faces',
-    shiftConsommation: 'MATIN_06H_14H',
+    shiftConsommation: 'SHIFT_UNIQUE_JOURNEE',
     observations: ''
   };
 
@@ -214,9 +214,9 @@ export const StockAlveolesModule: React.FC = () => {
   const [demandeSortieForm, setDemandeSortieForm] = useState({
     mpId: 'mp-occ-01',
     quantiteKgDemandee: 500,
-    shift: 'MATIN_06H_14H' as ShiftType,
+    shift: 'SHIFT_UNIQUE_JOURNEE' as ShiftType,
     ligneProduction: 'Ligne 1 - Mouleuse Rotative 4 Faces',
-    demandeurNom: 'Amadou Bâ (Chef de Quart)',
+    demandeurNom: 'Amadou Bâ (Responsable de Production)',
     motifBesoins: 'Alimentation du pulpeur pour lot alvéoles 30 standard',
     observations: 'Prévoir également 15 kg de CMC pour dosage liant.'
   });
@@ -247,10 +247,10 @@ export const StockAlveolesModule: React.FC = () => {
   const [sortieProdForm, setSortieProdForm] = useState({
     mpId: 'mp-occ-01',
     quantiteKg: 400,
-    shift: 'MATIN_06H_14H',
-    responsableProduction: 'Amadou Bâ (Chef de Quart)',
+    shift: 'SHIFT_UNIQUE_JOURNEE',
+    responsableProduction: 'Amadou Bâ (Responsable de Production)',
     magasinierNom: 'Modou Faye (Magasinier)',
-    motif: 'Alimentation pulpeur quart matin - Production alvéoles 30'
+    motif: 'Alimentation pulpeur - Shift Unique Journalier - Production alvéoles 30'
   });
 
   // ─── Formulaire Session d'Inventaire Périodique (CDC 6.8) ────────────────
@@ -630,10 +630,10 @@ export const StockAlveolesModule: React.FC = () => {
       stockActuel: Math.max(0, targetMP.stockActuel - demande.quantiteKgDemandee)
     });
 
-    // 2. Mettre à jour la demande comme approuvée avec Bon officiel
+    // 2. Mettre à jour la demande comme approuvée avec Bon officiel (Validation Chef d'Entreprise)
     await db.materialExitRequests.update(demande.id, {
       statut: 'APPROUVEE_DESTOCKEE',
-      autorisePar: 'Modou Faye (Magasinier Principal)',
+      autorisePar: 'Babacar Samb (Chef de l’Entreprise)',
       dateAutorisation: today,
       numeroBonSortieGenere: bonSortieId
     });
@@ -648,8 +648,8 @@ export const StockAlveolesModule: React.FC = () => {
       articleNom: targetMP.nom,
       quantite: demande.quantiteKgDemandee,
       unite: targetMP.unite,
-      responsable: 'Modou Faye (Magasinier Principal)',
-      motif: `Bon de sortie matière ${bonSortieId} (Demande ${demande.numeroDemande}) pour ${demande.demandeurNom} (${demande.shift}) : ${demande.motifBesoins}`
+      responsable: 'Babacar Samb (Chef de l’Entreprise)',
+      motif: `Bon de sortie matière ${bonSortieId} validé par la Direction pour demande ${demande.numeroDemande} émise par ${demande.demandeurNom} (${demande.shift}) : ${demande.motifBesoins}`
     });
   };
 
@@ -2775,11 +2775,9 @@ export const StockAlveolesModule: React.FC = () => {
                     <select
                       value={intrantMvtForm.shiftConsommation}
                       onChange={e => setIntrantMvtForm(f => ({ ...f, shiftConsommation: e.target.value }))}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
+                      className="w-full text-xs p-2.5 rounded-xl border border-slate-300 font-bold bg-amber-50/50"
                     >
-                      <option value="MATIN_06H_14H">Quart Matin (06h - 14h)</option>
-                      <option value="SOIR_14H_22H">Quart Soir (14h - 22h)</option>
-                      <option value="NUIT_22H_06H">Quart Nuit (22h - 06h)</option>
+                      <option value="SHIFT_UNIQUE_JOURNEE">Shift Unique Journalier (08h00 – 17h00 • Pause 1h)</option>
                     </select>
                   </div>
                   <div>
@@ -3322,10 +3320,11 @@ export const StockAlveolesModule: React.FC = () => {
                         <div className="flex items-center justify-center gap-1.5">
                           <button
                             onClick={() => handleApprouverDemandeSortie(req)}
-                            className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] shadow-sm flex items-center gap-1 active:scale-95"
+                            title="Validation réservée au Chef d'Entreprise (Babacar Samb)"
+                            className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[10px] shadow-sm flex items-center gap-1 active:scale-95"
                           >
                             <Check className="w-3.5 h-3.5" />
-                            Autoriser & Déstocker
+                            Visa Direction : Valider Sortie
                           </button>
                           <button
                             onClick={() => handleRefuserDemandeSortie(req.id)}
@@ -4277,18 +4276,16 @@ export const StockAlveolesModule: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Quart / Équipe (Shift)</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Régime Shift (Unique)</label>
                   <select
                     value={demandeSortieForm.shift}
                     onChange={e => {
                       setDemandeSortieForm({ ...demandeSortieForm, shift: e.target.value as ShiftType });
                       setSortieProdForm({ ...sortieProdForm, shift: e.target.value });
                     }}
-                    className="w-full text-xs p-2.5 rounded-xl border border-slate-300 font-medium"
+                    className="w-full text-xs p-2.5 rounded-xl border border-slate-300 font-bold bg-amber-50/50"
                   >
-                    <option value="MATIN_06H_14H">Quart Matin (06h - 14h)</option>
-                    <option value="SOIR_14H_22H">Quart Soir (14h - 22h)</option>
-                    <option value="NUIT_22H_06H">Quart Nuit (22h - 06h)</option>
+                    <option value="SHIFT_UNIQUE_JOURNEE">Shift Unique Journalier (08h00 – 17h00 • Pause 1h)</option>
                   </select>
                 </div>
               </div>

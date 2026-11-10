@@ -5,7 +5,11 @@
  */
 
 import jsPDF from 'jspdf';
-import { Invoice, ProductionShiftRecord } from '../types';
+import { 
+  Invoice, ProductionShiftRecord, WaterRecyclingCycleRecord, AuditLog, 
+  DailyOperationalSheetRecord, DeliveryNote, CommercialExitVoucher, 
+  CommercialReturnVoucher, CommercialContract 
+} from '../types';
 
 // ── Types ────────────────────────────────────────────────────────────
 export interface PdfTableColumn {
@@ -28,6 +32,31 @@ export interface PdfReportConfig {
 }
 
 // ── Utilitaires ──────────────────────────────────────────────────────
+let cachedLogoDataUrl: string | null = null;
+
+export async function getLogoBase64(): Promise<string | null> {
+  if (cachedLogoDataUrl) return cachedLogoDataUrl;
+  if (typeof window === 'undefined') return null;
+  try {
+    const resp = await fetch('/logo-bs-alveoles.png');
+    if (resp.ok) {
+      const blob = await resp.blob();
+      cachedLogoDataUrl = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result as string);
+        reader.readAsDataURL(blob);
+      });
+      return cachedLogoDataUrl;
+    }
+  } catch (_) {}
+  return null;
+}
+
+// Pré-chargement automatique au runtime
+if (typeof window !== 'undefined') {
+  getLogoBase64().catch(() => {});
+}
+
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
   const r = parseInt(clean.slice(0, 2), 16);
@@ -36,11 +65,53 @@ function hexToRgb(hex: string): [number, number, number] {
   return [r, g, b];
 }
 
-function formatDate(): string {
-  return new Date().toLocaleDateString('fr-FR', {
-    day: '2-digit', month: 'long', year: 'numeric',
-    hour: '2-digit', minute: '2-digit'
+export function formatDateTimeFull(d?: Date | string): string {
+  const dt = d ? new Date(d) : new Date();
+  if (isNaN(dt.getTime())) return String(d || '');
+  return dt.toLocaleDateString('fr-FR', {
+    day: '2-digit', month: '2-digit', year: 'numeric'
+  }) + ' à ' + dt.toLocaleTimeString('fr-FR', {
+    hour: '2-digit', minute: '2-digit', second: '2-digit'
   });
+}
+
+function formatDate(): string {
+  return formatDateTimeFull();
+}
+
+/**
+ * Tronque proprement un texte avec '…' pour qu'il ne dépasse JAMAIS maxWidth.
+ * Évite tout débordement ou chevauchement dans les cellules ou colonnes adjacentes.
+ */
+export function fitText(pdf: jsPDF, text: string | number | null | undefined, maxWidth: number): string {
+  if (text === null || text === undefined) return '';
+  const str = String(text).replace(/[\r\n]+/g, ' ').trim();
+  if (maxWidth <= 0) return '';
+  if (pdf.getTextWidth(str) <= maxWidth) return str;
+  let s = str;
+  while (s.length > 2 && pdf.getTextWidth(s + '…') > maxWidth) {
+    s = s.slice(0, -1);
+  }
+  return s + '…';
+}
+
+/**
+ * Dessine un texte multiligne sans dépasser la largeur maximale et retourne le nouveau Y.
+ */
+export function drawWrappedText(
+  pdf: jsPDF,
+  text: string | null | undefined,
+  x: number,
+  y: number,
+  maxWidth: number,
+  lineHeight: number = 4.5
+): number {
+  if (!text) return y;
+  const lines = pdf.splitTextToSize(String(text).trim(), maxWidth);
+  lines.forEach((line: string, i: number) => {
+    pdf.text(line, x, y + (i * lineHeight));
+  });
+  return y + (lines.length * lineHeight);
 }
 
 
@@ -66,24 +137,36 @@ export function generatePdfReport(config: PdfReportConfig): void {
 
   const [pr, pg, pb] = hexToRgb(themeHex);
 
-  // ── HEADER BANDEAU ────────────────────────────────────────────────
+  // ── HEADER BANDEAU A4 AVEC LOGO ET HORODATAGE COMPLET ──────────────
   pdf.setFillColor(pr, pg, pb);
-  pdf.rect(0, 0, pageW, 28, 'F');
+  pdf.rect(0, 0, pageW, 30, 'F');
+  // Liseré or/ambre
+  pdf.setFillColor(217, 119, 6);
+  pdf.rect(0, 28.5, pageW, 1.5, 'F');
 
-  // Logo / titre usine
+  // Logo entreprise si déjà chargé
+  let textX = marginL;
+  if (cachedLogoDataUrl) {
+    try {
+      pdf.addImage(cachedLogoDataUrl, 'PNG', marginL, 3, 24, 24);
+      textX = marginL + 27;
+    } catch (_) {}
+  }
+
+  // Titre usine
   pdf.setTextColor(255, 255, 255);
-  pdf.setFontSize(14);
+  pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('BS ALVÉOLES SUARL', marginL, 11);
+  pdf.text('BS ALVÉOLES SUARL', textX, 11);
 
-  pdf.setFontSize(8);
+  pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.text('Unité de Production d\'Alvéoles · Dakar, Sénégal', marginL, 17);
-  pdf.text(`Module : ${module}`, marginL, 22);
+  pdf.text('Fabrication Industrielle d\'Alvéoles en Pâte Moulée 100% Recyclée', textX, 17);
+  pdf.text(`Module Officiel : ${module}  •  Axe Diass - Sindia - Mbour / Dakar, Sénégal`, textX, 23);
 
-  // Date à droite
+  // Date et heure complètes à droite
   pdf.setFontSize(7);
-  pdf.text(`Généré le ${formatDate()}`, pageW - marginR, 22, { align: 'right' });
+  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 23, { align: 'right' });
 
   // ── TITRE DU RAPPORT ──────────────────────────────────────────────
   let y = 38;
@@ -151,8 +234,8 @@ export function generatePdfReport(config: PdfReportConfig): void {
   columns.forEach((col, i) => {
     const align = col.align ?? 'left';
     const tx = align === 'right' ? cx + colWidths[i] - 2
-             : align === 'center' ? cx + colWidths[i] / 2
-             : cx + 2;
+      : align === 'center' ? cx + colWidths[i] / 2
+        : cx + 2;
     pdf.text(col.header, tx, y + 5, { align: align === 'left' ? 'left' : align });
     cx += colWidths[i];
   });
@@ -187,11 +270,13 @@ export function generatePdfReport(config: PdfReportConfig): void {
       const raw = row[col.key] ?? '';
       const val = col.format ? col.format(raw) : String(raw);
       const align = col.align ?? 'left';
-      const tx = align === 'right' ? cx + colWidths[i] - 2
-               : align === 'center' ? cx + colWidths[i] / 2
-               : cx + 2;
-      pdf.text(val, tx, y + 5, { align: align === 'left' ? 'left' : align });
-      cx += colWidths[i];
+      const colW = colWidths[i];
+      const safeVal = fitText(pdf, val, colW - 4);
+      const tx = align === 'right' ? cx + colW - 2
+        : align === 'center' ? cx + colW / 2
+          : cx + 2;
+      pdf.text(safeVal, tx, y + 4.8, { align: align === 'left' ? 'left' : align });
+      cx += colW;
     });
 
     y += ROW_H;
@@ -379,276 +464,365 @@ export function exportInventairePdf(themeHex: string, sessionTitle?: string, dat
 }
 
 /**
- * Générateur officiel de Facture & Bon de Livraison (PDF A4)
- * Conforme à la section 7.6 du Cahier des Charges
+ * Générateur officiel de Facture Commerciale & Bon de Livraison (PDF A4)
+ * Conforme à la section 7.6 du Cahier des Charges & Charte Graphique Officielle
+ * Garanti 100% sans chevauchement ni débordement
  */
 export async function exportInvoicePdf(invoice: Invoice, themeHex: string = '#1E3A5F'): Promise<void> {
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = pdf.internal.pageSize.getWidth();
   const pageH = pdf.internal.pageSize.getHeight();
-  const marginL = 15;
-  const marginR = 15;
-  const contentW = pageW - marginL - marginR;
+  const marginL = 14;
+  const marginR = 14;
+  const contentW = pageW - marginL - marginR; // 182 mm
 
   const [pr, pg, pb] = hexToRgb(themeHex);
+  const logoUrl = await getLogoBase64();
 
-  // ── Charger le logo en base64 ─────────────────────────────────────
-  let logoDataUrl: string | null = null;
-  try {
-    const resp = await fetch('/logo-bs-alveoles.png');
-    if (resp.ok) {
-      const blob = await resp.blob();
-      logoDataUrl = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result as string);
-        reader.readAsDataURL(blob);
-      });
-    }
-  } catch (_) { /* logo non dispo, fallback texte */ }
-
-  // ── 1. BANDEAU SUPÉRIEUR avec logo ───────────────────────────────
+  // ── 1. BANDEAU SUPÉRIEUR HAUTE DÉFINITION AVEC LOGO ───────────────
   pdf.setFillColor(pr, pg, pb);
-  pdf.rect(0, 0, pageW, 36, 'F');
-  // Bande dorée fine en bas du bandeau
-  pdf.setFillColor(196, 155, 102);
-  pdf.rect(0, 34, pageW, 2, 'F');
+  pdf.rect(0, 0, pageW, 32, 'F');
+  // Liseré or officiel BS Alvéoles
+  pdf.setFillColor(217, 119, 6);
+  pdf.rect(0, 30.5, pageW, 1.5, 'F');
 
-  if (logoDataUrl) {
-    // Logo réel à gauche
-    try { pdf.addImage(logoDataUrl, 'PNG', marginL, 3, 28, 28); } catch (_) {}
-    pdf.setTextColor(255, 255, 255);
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(13);
-    pdf.text('BS ALVÉOLES SUARL', marginL + 31, 12);
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(7.5);
-    pdf.text('Fabrication d\'Alvéoles en Pâte Moulée 100% Recyclée', marginL + 31, 19);
-    pdf.text('Dakar & Thiès, Sénégal  •  +221 76 622 59 79 / +221 77 792 40 65', marginL + 31, 25);
-  } else {
-    pdf.setTextColor(255, 255, 255);
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(15);
-    pdf.text('BS ALVÉOLES SUARL', marginL, 13);
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(7.5);
-    pdf.text('Fabrication d\'Alvéoles en Pâte Moulée 100% Recyclée', marginL, 20);
-    pdf.text('Dakar & Thiès, Sénégal  •  +221 76 622 59 79 / +221 77 792 40 65', marginL, 26);
+  let textX = marginL;
+  if (logoUrl) {
+    try {
+      pdf.addImage(logoUrl, 'PNG', marginL, 3.5, 24, 24);
+      textX = marginL + 27;
+    } catch (_) {}
   }
 
+  // Identité usine à gauche
   pdf.setTextColor(255, 255, 255);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(13);
-  pdf.text('FACTURE COMMERCIALE', pageW - marginR, 12, { align: 'right' });
-  pdf.setFontSize(8.5);
-  pdf.setFont('helvetica', 'normal');
-  pdf.text(`N° ${invoice.numero}`, pageW - marginR, 19, { align: 'right' });
-  if (invoice.numeroBL) {
-    pdf.text(`BL associé : ${invoice.numeroBL}`, pageW - marginR, 25, { align: 'right' });
-  }
-  pdf.setFontSize(6.5);
-  pdf.setTextColor(253, 230, 138);
-  pdf.text('⚠ Vente par paquet de 100 alvéoles — 3 500 FCFA/paquet', pageW - marginR, 31, { align: 'right' });
-
-  // ── 2. BLOCS INFOS CLIENT & FACTURE ──────────────────────────────
-  let y = 38;
-
-  // Cadre gauche : Client
-  pdf.setFillColor(248, 250, 252);
-  pdf.setDrawColor(226, 232, 240);
-  pdf.roundedRect(marginL, y, (contentW / 2) - 4, 34, 3, 3, 'FD');
-
-  pdf.setTextColor(100, 116, 139);
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(8);
-  pdf.text('FACTURÉ À :', marginL + 5, y + 6);
-
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(11);
-  pdf.text(invoice.clientNom, marginL + 5, y + 13);
+  pdf.text('BS ALVÉOLES SUARL', textX, 10.5);
 
   pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(8);
-  pdf.setTextColor(71, 85, 105);
-  pdf.text(`Région : ${invoice.clientRegion}, Sénégal`, marginL + 5, y + 19);
-  if (invoice.chauffeurNom) {
-    pdf.text(`Livraison par : ${invoice.chauffeurNom} (${invoice.camionImmatriculation || 'Camion usine'})`, marginL + 5, y + 25);
-  }
-  if (invoice.notesLivraison) {
-    pdf.text(`Note : ${invoice.notesLivraison.slice(0, 45)}`, marginL + 5, y + 30);
-  }
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(241, 245, 249);
+  pdf.text('Fabrication Industrielle d\'Alvéoles en Pâte Moulée 100% Recyclée', textX, 16);
+  pdf.setFontSize(6.8);
+  pdf.setTextColor(203, 213, 225);
+  pdf.text('Zone Industrielle Diass - Sindia - Mbour / Siège : Dakar, Sénégal', textX, 21.5);
+  pdf.text('Tél : +221 76 622 59 79 / +221 77 792 40 65  •  RC : SN-DKR-2026', textX, 26.5);
 
-  // Cadre droit : Détails Facture
-  const rightX = marginL + (contentW / 2) + 4;
-  pdf.setFillColor(248, 250, 252);
-  pdf.roundedRect(rightX, y, (contentW / 2) - 4, 34, 3, 3, 'FD');
-
-  pdf.setTextColor(100, 116, 139);
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(8);
-  pdf.text('DÉTAILS DU RÈGLEMENT :', rightX + 5, y + 6);
-
-  pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(8);
-  pdf.setTextColor(71, 85, 105);
-  pdf.text(`Date d'émission : ${invoice.date}`, rightX + 5, y + 13);
-  pdf.text(`Date d'échéance : ${invoice.dateEcheance || invoice.date}`, rightX + 5, y + 19);
-  pdf.text(`Mode de paiement : ${invoice.modePaiementPrefere}`, rightX + 5, y + 25);
-  
-  pdf.setFont('helvetica', 'bold');
-  const statutCouleur = invoice.statutPaiement === 'PAYE' ? [16, 185, 129] : invoice.statutPaiement === 'ACOMPTE' ? [245, 158, 11] : [239, 68, 68];
-  pdf.setTextColor(statutCouleur[0], statutCouleur[1], statutCouleur[2]);
-  pdf.text(`Statut : ${invoice.statutPaiement} • Commande ${invoice.statutCommande}`, rightX + 5, y + 30);
-
-  // ── 3. TABLEAU DES ARTICLES COMMANDÉS ─────────────────────────────
-  y = 78;
-
-  // En-tête tableau
-  pdf.setFillColor(pr, pg, pb);
-  pdf.rect(marginL, y, contentW, 8, 'F');
+  // Bloc Document à droite (aligné à droite avec marge de sécurité)
   pdf.setTextColor(255, 255, 255);
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(8);
+  pdf.setFontSize(11);
+  pdf.text('FACTURE COMMERCIALE', pageW - marginR, 10.5, { align: 'right' });
 
-  pdf.text('DÉSIGNATION DU PRODUIT', marginL + 4, y + 5.5);
-  pdf.text('QUANTITÉ (PAQUETS DE 100)', marginL + 115, y + 5.5, { align: 'right' });
-  pdf.text('PRIX / PAQUET', marginL + 145, y + 5.5, { align: 'right' });
-  pdf.text('MONTANT TOTAL (FCFA)', pageW - marginR - 4, y + 5.5, { align: 'right' });
+  pdf.setFontSize(8.5);
+  pdf.setTextColor(253, 230, 138); // Doré clair
+  pdf.text(`N° ${invoice.numero}`, pageW - marginR, 16, { align: 'right' });
 
-  y += 8;
-
-  // Lignes articles
-  invoice.articles.forEach((art, index) => {
-    const isEven = index % 2 === 0;
-    if (isEven) {
-      pdf.setFillColor(255, 255, 255);
-    } else {
-      pdf.setFillColor(248, 250, 252);
-    }
-    pdf.rect(marginL, y, contentW, 8, 'F');
-    pdf.setDrawColor(241, 245, 249);
-    pdf.line(marginL, y + 8, pageW - marginR, y + 8);
-
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(8);
-    pdf.setTextColor(15, 23, 42);
-    pdf.text(art.designation || `Plateau ${art.format}`, marginL + 4, y + 5.5);
-
-    pdf.setFont('helvetica', 'bold');
-    pdf.setTextColor(79, 70, 229);
-    pdf.text(`${art.fardeaux} paquet${art.fardeaux > 1 ? 's' : ''}`, marginL + 115, y + 5.5, { align: 'right' });
-
-    pdf.setFont('helvetica', 'normal');
-    pdf.setTextColor(51, 65, 85);
-    pdf.text('3 500 FCFA', marginL + 145, y + 5.5, { align: 'right' });
-
-    pdf.setFont('helvetica', 'bold');
-    pdf.setTextColor(15, 23, 42);
-    pdf.text(`${art.totalLigneFCFA.toLocaleString('fr-FR')} FCFA`, pageW - marginR - 4, y + 5.5, { align: 'right' });
-
-    y += 8;
-  });
-
-  // ── 4. TOTAUX & SOLDE FINANCIER ───────────────────────────────────
-  y += 6;
-  const totauxBoxW = 75;
-  const totauxBoxX = pageW - marginR - totauxBoxW;
-
-  pdf.setFillColor(248, 250, 252);
-  pdf.setDrawColor(203, 213, 225);
-  pdf.roundedRect(totauxBoxX, y, totauxBoxW, 36, 3, 3, 'FD');
-
-  pdf.setFontSize(8);
-  pdf.setTextColor(71, 85, 105);
   pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.8);
+  pdf.setTextColor(226, 232, 240);
+  pdf.text(`Date d'émission : ${invoice.date}`, pageW - marginR, 21.5, { align: 'right' });
 
-  pdf.text('Total Brut HT :', totauxBoxX + 5, y + 7);
-  pdf.text(`${invoice.totalHT.toLocaleString('fr-FR')} FCFA`, pageW - marginR - 5, y + 7, { align: 'right' });
+  if (invoice.numeroBL) {
+    pdf.text(`BL Associé : ${invoice.numeroBL}`, pageW - marginR, 26.5, { align: 'right' });
+  } else {
+    pdf.text(`Imprimé le ${formatDateTimeFull()}`, pageW - marginR, 26.5, { align: 'right' });
+  }
 
-  pdf.text('TVA (Exonération agri/0%) :', totauxBoxX + 5, y + 13);
-  pdf.text('0 FCFA', pageW - marginR - 5, y + 13, { align: 'right' });
+  // ── 2. CADRES D'INFORMATIONS CLIENT & RÈGLEMENT (88 mm chacun, gap 6 mm) ──
+  let y = 37;
+  const boxW = (contentW - 6) / 2; // 88 mm
 
+  // Cadre gauche : Client & Livraison
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, boxW, 35, 2.5, 2.5, 'FD');
+
+  pdf.setTextColor(100, 116, 139);
   pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.text('FACTURÉ À / CLIENT :', marginL + 4, y + 6);
+
   pdf.setTextColor(15, 23, 42);
-  pdf.text('Total Net TTC :', totauxBoxX + 5, y + 20);
-  pdf.text(`${invoice.totalTTC.toLocaleString('fr-FR')} FCFA`, pageW - marginR - 5, y + 20, { align: 'right' });
-
-  pdf.setTextColor(16, 185, 129);
-  pdf.text('Acompte encaissé :', totauxBoxX + 5, y + 26);
-  pdf.text(`${invoice.acompteVerse.toLocaleString('fr-FR')} FCFA`, pageW - marginR - 5, y + 26, { align: 'right' });
-
-  pdf.setDrawColor(pr, pg, pb);
-  pdf.line(totauxBoxX + 5, y + 28, pageW - marginR - 5, y + 28);
-
-  pdf.setFontSize(9);
-  pdf.setFont('helvetica', 'bold');
-  pdf.setTextColor(invoice.soldeRestant > 0 ? 220 : 16, invoice.soldeRestant > 0 ? 38 : 185, invoice.soldeRestant > 0 ? 38 : 129);
-  pdf.text('Solde restant dû :', totauxBoxX + 5, y + 33);
-  pdf.text(`${invoice.soldeRestant.toLocaleString('fr-FR')} FCFA`, pageW - marginR - 5, y + 33, { align: 'right' });
-
-  // ── 5. MENTIONS BANCAIRES & PAIEMENTS MOBILES ────────────────────
-  const mentW = (contentW - totauxBoxW) - 8;
-  pdf.setFillColor(241, 245, 249);
-  pdf.roundedRect(marginL, y, mentW, 36, 3, 3, 'F');
-
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(8);
-  pdf.setTextColor(15, 23, 42);
-  pdf.text('MODALITÉS DE RÈGLEMENT OFFICIELLES :', marginL + 5, y + 7);
+  pdf.setFontSize(9.5);
+  pdf.text(fitText(pdf, invoice.clientNom, boxW - 8), marginL + 4, y + 12.5);
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
   pdf.setTextColor(71, 85, 105);
-  pdf.text('• Wave Business Sénégal : +221 76 622 59 79 (BS Alvéoles SUARL)', marginL + 5, y + 14);
-  pdf.text('• Orange Money Pro : +221 77 792 40 65 (BS Alvéoles)', marginL + 5, y + 20);
-  pdf.text('• Virement Bancaire : CBAO Groupe Attijariwafa Bank (RIB sur demande)', marginL + 5, y + 26);
-  pdf.text('• Unité commerciale légale : Lot standard de 100 plateaux ou boîtes.', marginL + 5, y + 32);
+  pdf.text(fitText(pdf, `Région : ${invoice.clientRegion || 'Dakar'} • Sénégal`, boxW - 8), marginL + 4, y + 18);
 
-  // ── 6. SIGNATURES & VISAS ─────────────────────────────────────────
-  y += 44;
-  const sigBoxW = (contentW / 2) - 6;
+  const livrText = invoice.chauffeurNom 
+    ? `Livraison : ${invoice.chauffeurNom} (${invoice.camionImmatriculation || 'Camion usine'})`
+    : 'Livraison : Retrait direct à l\'usine';
+  pdf.text(fitText(pdf, livrText, boxW - 8), marginL + 4, y + 23.5);
 
-  pdf.setDrawColor(203, 213, 225);
-  pdf.rect(marginL, y, sigBoxW, 25, 'D');
+  const noteText = invoice.notesLivraison 
+    ? `Note : ${invoice.notesLivraison}` 
+    : 'Spécification : Alvéoles certifiées CDC (Vente par 100u)';
+  pdf.setTextColor(100, 116, 139);
+  pdf.setFontSize(7);
+  pdf.text(fitText(pdf, noteText, boxW - 8), marginL + 4, y + 29);
+
+  // Cadre droit : Conditions & Règlement
+  const rightX = marginL + boxW + 6;
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(rightX, y, boxW, 35, 2.5, 2.5, 'FD');
+
+  pdf.setTextColor(100, 116, 139);
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(8);
+  pdf.setFontSize(7.5);
+  pdf.text('DÉTAILS COMMANDE & RÈGLEMENT :', rightX + 4, y + 6);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
   pdf.setTextColor(71, 85, 105);
-  pdf.text('POUR L\'USINE — BS ALVÉOLES SUARL', marginL + 5, y + 6);
+  pdf.text(fitText(pdf, `Date d'émission : ${invoice.date}`, boxW - 8), rightX + 4, y + 12.5);
+  pdf.text(fitText(pdf, `Date d'échéance : ${invoice.dateEcheance || invoice.date}`, boxW - 8), rightX + 4, y + 18);
+  pdf.text(fitText(pdf, `Mode de règlement : ${invoice.modePaiementPrefere || 'Wave Business'}`, boxW - 8), rightX + 4, y + 23.5);
+
+  // Badge Statut
+  const statutCouleur = invoice.statutPaiement === 'PAYE' ? [16, 185, 129] : invoice.statutPaiement === 'ACOMPTE' ? [217, 119, 6] : [220, 38, 38];
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(statutCouleur[0], statutCouleur[1], statutCouleur[2]);
+  pdf.text(`Statut : ${invoice.statutPaiement} • Commande ${invoice.statutCommande || 'LIVREE'}`, rightX + 4, y + 29);
+
+  // ── 3. TABLEAU DES ARTICLES COMMANDÉS ─────────────────────────────
+  y = 77;
+
+  // Colonnes définies au millimètre près pour totaliser exactement 182 mm
+  // 14 + 80 + 22 + 22 + 20 + 24 = 182 mm
+  const colRefW = 14;
+  const colDesigW = 80;
+  const colFormatW = 22;
+  const colQteW = 22;
+  const colPuW = 20;
+  const colTotW = 24;
+
+  const colRefX = marginL;
+  const colDesigX = colRefX + colRefW;
+  const colFormatX = colDesigX + colDesigW;
+  const colQteX = colFormatX + colFormatW;
+  const colPuX = colQteX + colQteW;
+  const colTotX = colPuX + colPuW;
+
+  // En-tête tableau
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(marginL, y, contentW, 7.5, 'F');
+  pdf.setTextColor(255, 255, 255);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+
+  pdf.text('N°', colRefX + colRefW / 2, y + 5, { align: 'center' });
+  pdf.text('DÉSIGNATION DU PRODUIT', colDesigX + 3, y + 5);
+  pdf.text('FORMAT', colFormatX + colFormatW / 2, y + 5, { align: 'center' });
+  pdf.text('QUANTITÉ', colQteX + colQteW - 2, y + 5, { align: 'right' });
+  pdf.text('P.U. (FCFA)', colPuX + colPuW - 2, y + 5, { align: 'right' });
+  pdf.text('TOTAL (FCFA)', colTotX + colTotW - 2, y + 5, { align: 'right' });
+
+  y += 7.5;
+
+  // Lignes des articles
+  const ROW_H = 7.5;
+  const articlesList = invoice.articles && invoice.articles.length > 0 ? invoice.articles : [
+    {
+      produitId: 'p-default',
+      reference: 'ALV-30',
+      designation: 'Plateau 30 Œufs Standard (Pâte Moulée 100% Recyclée)',
+      format: '30_OEUFS' as any,
+      fardeaux: 10,
+      quantiteUnites: 1000,
+      prixUnitaireFCFA: 3500,
+      totalLigneFCFA: 35000
+    }
+  ];
+
+  articlesList.forEach((art, index) => {
+    // Vérification saut de page
+    if (y + ROW_H > pageH - 80) {
+      pdf.addPage();
+      y = 20;
+      // Re-tracer l'en-tête du tableau sur la page suivante
+      pdf.setFillColor(pr, pg, pb);
+      pdf.rect(marginL, y, contentW, 7.5, 'F');
+      pdf.setTextColor(255, 255, 255);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(7.5);
+      pdf.text('N°', colRefX + colRefW / 2, y + 5, { align: 'center' });
+      pdf.text('DÉSIGNATION DU PRODUIT', colDesigX + 3, y + 5);
+      pdf.text('FORMAT', colFormatX + colFormatW / 2, y + 5, { align: 'center' });
+      pdf.text('QUANTITÉ', colQteX + colQteW - 2, y + 5, { align: 'right' });
+      pdf.text('P.U. (FCFA)', colPuX + colPuW - 2, y + 5, { align: 'right' });
+      pdf.text('TOTAL (FCFA)', colTotX + colTotW - 2, y + 5, { align: 'right' });
+      y += 7.5;
+    }
+
+    const isEven = index % 2 === 0;
+    pdf.setFillColor(isEven ? 255 : 248, isEven ? 255 : 250, isEven ? 255 : 252);
+    pdf.rect(marginL, y, contentW, ROW_H, 'F');
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(marginL, y + ROW_H, pageW - marginR, y + ROW_H);
+
+    // N°
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(100, 116, 139);
+    pdf.text(`${index + 1}`, colRefX + colRefW / 2, y + 5, { align: 'center' });
+
+    // Désignation
+    pdf.setTextColor(15, 23, 42);
+    const desigText = fitText(pdf, art.designation || `Plateau ${art.format || 'Standard'}`, colDesigW - 5);
+    pdf.text(desigText, colDesigX + 3, y + 5);
+
+    // Format
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    const formatClean = String(art.format || '30').replace(/_/g, ' ');
+    pdf.text(fitText(pdf, formatClean, colFormatW - 4), colFormatX + colFormatW / 2, y + 5, { align: 'center' });
+
+    // Quantité (paquets de 100)
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(pr, pg, pb);
+    const qteStr = `${art.fardeaux} pqt${art.fardeaux > 1 ? 's' : ''}`;
+    pdf.text(fitText(pdf, qteStr, colQteW - 3), colQteX + colQteW - 2, y + 5, { align: 'right' });
+
+    // P.U.
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    const puVal = art.prixUnitaireFCFA || 3500;
+    pdf.text(`${puVal.toLocaleString('fr-FR')} F`, colPuX + colPuW - 2, y + 5, { align: 'right' });
+
+    // Total ligne
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    const totLigne = art.totalLigneFCFA || (art.fardeaux * puVal);
+    pdf.text(`${totLigne.toLocaleString('fr-FR')} F`, colTotX + colTotW - 2, y + 5, { align: 'right' });
+
+    y += ROW_H;
+  });
+
+  // ── 4. BLOCS TOTAUX FINANCIERS & MODALITÉS OFFICIELLES ─────────────
+  y += 5;
+  const totauxBoxW = 82;
+  const mentBoxW = contentW - totauxBoxW - 6; // 94 mm
+  const boxHeight = 36;
+
+  // Cadre gauche : Modalités de règlement
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, mentBoxW, boxHeight, 2.5, 2.5, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('MODALITÉS DE RÈGLEMENT OFFICIELLES :', marginL + 4, y + 6);
+
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7);
+  pdf.setTextColor(71, 85, 105);
+  pdf.text(fitText(pdf, '• Wave Business : +221 76 622 59 79 (BS Alvéoles SUARL)', mentBoxW - 8), marginL + 4, y + 13);
+  pdf.text(fitText(pdf, '• Orange Money Pro : +221 77 792 40 65 (BS Alvéoles)', mentBoxW - 8), marginL + 4, y + 19);
+  pdf.text(fitText(pdf, '• Virement Bancaire : CBAO Groupe Attijariwafa Bank (RIB sur demande)', mentBoxW - 8), marginL + 4, y + 25);
+  pdf.text(fitText(pdf, '• Unité officielle : Vente par paquet de 100 plateaux conforme CDC', mentBoxW - 8), marginL + 4, y + 31);
+
+  // Cadre droit : Totaux Financiers
+  const totauxBoxX = marginL + mentBoxW + 6;
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(203, 213, 225);
+  pdf.roundedRect(totauxBoxX, y, totauxBoxW, boxHeight, 2.5, 2.5, 'FD');
+
+  const rightValX = totauxBoxX + totauxBoxW - 4;
+  pdf.setFontSize(7.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(100, 116, 139);
+
+  // Total Brut HT
+  pdf.text('Total Brut HT :', totauxBoxX + 4, y + 6.5);
+  pdf.text(`${invoice.totalHT.toLocaleString('fr-FR')} FCFA`, rightValX, y + 6.5, { align: 'right' });
+
+  // TVA Exonérée
+  pdf.text('TVA (Exonération agri/0%) :', totauxBoxX + 4, y + 12.5);
+  pdf.text('0 FCFA', rightValX, y + 12.5, { align: 'right' });
+
+  // Total Net TTC
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('Total Net TTC :', totauxBoxX + 4, y + 18.5);
+  pdf.text(`${invoice.totalTTC.toLocaleString('fr-FR')} FCFA`, rightValX, y + 18.5, { align: 'right' });
+
+  // Acompte encaissé
+  pdf.setTextColor(16, 185, 129);
+  pdf.text('Acompte encaissé :', totauxBoxX + 4, y + 24.5);
+  pdf.text(`${invoice.acompteVerse.toLocaleString('fr-FR')} FCFA`, rightValX, y + 24.5, { align: 'right' });
+
+  // Ligne de solde
+  pdf.setDrawColor(pr, pg, pb);
+  pdf.setLineWidth(0.3);
+  pdf.line(totauxBoxX + 4, y + 26.5, rightValX, y + 26.5);
+
+  // Solde restant dû
+  const soldeDu = invoice.soldeRestant;
+  pdf.setFontSize(8.5);
+  pdf.setTextColor(soldeDu > 0 ? 220 : 16, soldeDu > 0 ? 38 : 185, soldeDu > 0 ? 38 : 129);
+  pdf.text('Solde restant dû :', totauxBoxX + 4, y + 32);
+  pdf.text(`${soldeDu.toLocaleString('fr-FR')} FCFA`, rightValX, y + 32, { align: 'right' });
+
+  // ── 5. CADRE SIGNATURES & VISAS (88 mm chacun, hauteur 24 mm) ──────
+  y += boxHeight + 6;
+  const sigBoxW = (contentW - 6) / 2;
+
+  // Signature Usine
+  pdf.setDrawColor(203, 213, 225);
+  pdf.roundedRect(marginL, y, sigBoxW, 23, 2, 2, 'D');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('POUR L\'USINE — BS ALVÉOLES SUARL', marginL + 4, y + 5.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
-  pdf.text('Signature & Cachet de la Direction', marginL + 5, y + 11);
+  pdf.text('Signature & Cachet de la Direction', marginL + 4, y + 10.5);
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(pr, pg, pb);
-  pdf.text('DIRECTION GÉNÉRALE DAKAR', marginL + 5, y + 21);
+  pdf.text('DIRECTION GÉNÉRALE DAKAR', marginL + 4, y + 19);
 
-  pdf.rect(rightX, y, sigBoxW, 25, 'D');
+  // Signature Client
+  const sigRightX = marginL + sigBoxW + 6;
+  pdf.roundedRect(sigRightX, y, sigBoxW, 23, 2, 2, 'D');
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(8);
-  pdf.setTextColor(71, 85, 105);
-  pdf.text('VISA DU CLIENT OU DU TRANSPORTEUR', rightX + 5, y + 6);
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('VISA DU CLIENT OU DU TRANSPORTEUR', sigRightX + 4, y + 5.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(7);
+  pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
-  pdf.text('Mention manuscrite « Bon pour réception conforme »', rightX + 5, y + 11);
+  pdf.text('Mention manuscrite « Bon pour réception conforme »', sigRightX + 4, y + 10.5);
 
-  // ── 7. PIED DE PAGE ───────────────────────────────────────────────
-  pdf.setFontSize(7);
-  pdf.setFont('helvetica', 'normal');
-  pdf.setTextColor(148, 163, 184);
-  pdf.text(
-    'BS DISTRIBUTION SUARL (BS Alvéoles) — RC : SN-DKR-2026 • NINEA en cours • Logiciel certifié conforme CDC v1.0',
-    pageW / 2,
-    pageH - 8,
-    { align: 'center' }
-  );
+  // ── 6. PIED DE PAGE SUR TOUTES LES PAGES ───────────────────────────
+  const pageCount = pdf.getNumberOfPages();
+  for (let i = 1; i <= pageCount; i++) {
+    pdf.setPage(i);
+    pdf.setFontSize(6.5);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(148, 163, 184);
+    pdf.text(
+      `BS ALVÉOLES SUARL — Diass - Sindia - Mbour / Dakar  •  Page ${i} sur ${pageCount}  •  Certifié conforme CDC v1.0`,
+      pageW / 2,
+      pageH - 6,
+      { align: 'center' }
+    );
+  }
 
-  // Télécharger le PDF
-  const cleanNomClient = invoice.clientNom.replace(/[^a-zA-Z0-9]/g, '_');
+  // Téléchargement sécurisé
+  const cleanNomClient = (invoice.clientNom || 'Client').replace(/[^a-zA-Z0-9]/g, '_');
   pdf.save(`FACTURE_${invoice.numero}_${cleanNomClient}.pdf`);
 }
 
 // ── Export Bon de Réception Matière Première (Section 1.1) ───────────
-export function exportReceptionPdf(rec: any, themeHex: string = '#059669'): void {
+export async function exportReceptionPdf(rec: any, themeHex: string = '#059669'): Promise<void> {
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const [pr, pg, pb] = hexToRgb(themeHex);
   const pageW = pdf.internal.pageSize.getWidth();
@@ -656,31 +830,45 @@ export function exportReceptionPdf(rec: any, themeHex: string = '#059669'): void
   const marginL = 14;
   const contentW = pageW - marginL * 2;
 
-  // En-tête
+  const logoUrl = await getLogoBase64();
+
+  // En-tête avec Logo et Horodatage complet A4
   pdf.setFillColor(15, 23, 42);
-  pdf.rect(0, 0, pageW, 26, 'F');
+  pdf.rect(0, 0, pageW, 28, 'F');
   pdf.setFillColor(pr, pg, pb);
-  pdf.rect(0, 24, pageW, 2, 'F');
+  pdf.rect(0, 26, pageW, 2, 'F');
+
+  let textX = marginL;
+  if (logoUrl) {
+    try {
+      pdf.addImage(logoUrl, 'PNG', marginL, 3, 22, 22);
+      textX = marginL + 25;
+    } catch (_) {}
+  }
 
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(14);
+  pdf.setFontSize(13);
   pdf.setTextColor(255, 255, 255);
-  pdf.text('BS ALVÉOLES SUARL', marginL, 12);
-  pdf.setFontSize(8);
+  pdf.text('BS ALVÉOLES SUARL', textX, 11);
+  pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de Pâte Moulée • Zone Industrielle Dakar / Mbao', marginL, 18);
+  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 17);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23);
 
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(10);
   pdf.setTextColor(pr, pg, pb);
-  pdf.text('BON DE RÉCEPTION SUR QUAI', pageW - marginL, 12, { align: 'right' });
+  pdf.text('BON DE RÉCEPTION SUR QUAI', pageW - marginL, 11, { align: 'right' });
   pdf.setFontSize(8);
   pdf.setTextColor(255, 255, 255);
-  pdf.text(`N° ${rec.numeroBon || 'REC-2026-001'}`, pageW - marginL, 18, { align: 'right' });
+  pdf.text(`N° ${rec.numeroBon || 'REC-2026-001'}`, pageW - marginL, 17, { align: 'right' });
+  pdf.setFontSize(7);
+  pdf.setTextColor(203, 213, 225);
+  pdf.text(`Date & Heure : ${rec.date} à ${rec.heure || '10:00'}`, pageW - marginL, 23, { align: 'right' });
 
   // Informations générales
-  let y = 35;
+  let y = 37;
   pdf.setFontSize(10);
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(15, 23, 42);
@@ -694,16 +882,17 @@ export function exportReceptionPdf(rec: any, themeHex: string = '#059669'): void
   pdf.setFontSize(8);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(71, 85, 105);
-  pdf.text(`Date & Heure : ${rec.date} à ${rec.heure || '10:00'}`, marginL + 5, y + 7);
-  pdf.text(`Mode : ${rec.modeApprovisionnement === 'FOURNISSEUR_LIVRAISON' ? 'Livraison Fournisseur' : 'Collecte Usine'}`, marginL + 5, y + 14);
-  pdf.text(`Fournisseur / Source : ${rec.fournisseurNom}`, marginL + 5, y + 21);
-  pdf.text(`N° Facture Fournisseur : ${rec.numeroFactureFournisseur || 'N/A'}`, marginL + 5, y + 28);
+  const halfW = (contentW / 2) - 8;
+  pdf.text(fitText(pdf, `Date & Heure : ${rec.date} à ${rec.heure || '10:00'}`, halfW), marginL + 5, y + 7);
+  pdf.text(fitText(pdf, `Mode : ${rec.modeApprovisionnement === 'FOURNISSEUR_LIVRAISON' ? 'Livraison Fournisseur' : 'Collecte Usine'}`, halfW), marginL + 5, y + 14);
+  pdf.text(fitText(pdf, `Fournisseur / Source : ${rec.fournisseurNom || 'Fournisseur Agréé'}`, halfW), marginL + 5, y + 21);
+  pdf.text(fitText(pdf, `N° Facture Fournisseur : ${rec.numeroFactureFournisseur || 'N/A'}`, halfW), marginL + 5, y + 28);
 
   const col2X = marginL + contentW / 2;
-  pdf.text(`Transporteur : ${rec.transporteur || 'Non précisé'}`, col2X, y + 7);
-  pdf.text(`Chauffeur : ${rec.chauffeurNom || 'N/A'} (${rec.chauffeurTel || ''})`, col2X, y + 14);
-  pdf.text(`Immatriculation Véhicule : ${rec.vehiculeImmatriculation || 'DK-N/A'}`, col2X, y + 21);
-  pdf.text(`N° Bon de Pesée : ${rec.numeroBonPesee || 'N/A'}`, col2X, y + 28);
+  pdf.text(fitText(pdf, `Transporteur : ${rec.transporteur || 'Non précisé'}`, halfW), col2X, y + 7);
+  pdf.text(fitText(pdf, `Chauffeur : ${rec.chauffeurNom || 'N/A'} (${rec.chauffeurTel || ''})`, halfW), col2X, y + 14);
+  pdf.text(fitText(pdf, `Immatriculation Véhicule : ${rec.vehiculeImmatriculation || 'DK-N/A'}`, halfW), col2X, y + 21);
+  pdf.text(fitText(pdf, `N° Bon de Pesée : ${rec.numeroBonPesee || 'N/A'}`, halfW), col2X, y + 28);
 
   // Caractéristiques Matière
   y += 44;
@@ -731,7 +920,7 @@ export function exportReceptionPdf(rec: any, themeHex: string = '#059669'): void
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(8);
   pdf.setTextColor(15, 23, 42);
-  pdf.text(rec.mpNom || rec.typePapierCarton || 'Balles Cartons Recyclés', marginL + 4, y + 7);
+  pdf.text(fitText(pdf, rec.mpNom || rec.typePapierCarton || 'Balles Cartons Recyclés', 64), marginL + 4, y + 7);
   pdf.setFont('helvetica', 'normal');
   pdf.text(`${(rec.quantiteDeclareeKg || rec.quantiteBruteReceptionneeKg).toLocaleString()} kg`, marginL + 70, y + 7);
   pdf.setFont('helvetica', 'bold');
@@ -793,7 +982,7 @@ export function exportReceptionPdf(rec: any, themeHex: string = '#059669'): void
  * Exporte un Bon de Sortie de Matière / Intrant pour la Production
  * Conforme au schéma officiel : Demande d'expression de besoin du Responsable Prod + Validation Assistant + Attestation réception
  */
-export function exportBonSortieProductionPdf(sortie: {
+export async function exportBonSortieProductionPdf(sortie: {
   numeroDemande: string;
   date: string;
   heure?: string;
@@ -808,7 +997,7 @@ export function exportBonSortieProductionPdf(sortie: {
   autorisePar?: string;
   dateAutorisation?: string;
   statut?: string;
-}, themeHex = '#dc2626'): void {
+}, themeHex = '#dc2626'): Promise<void> {
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = pdf.internal.pageSize.getWidth();
   const pageH = pdf.internal.pageSize.getHeight();
@@ -817,36 +1006,61 @@ export function exportBonSortieProductionPdf(sortie: {
   const contentW = pageW - marginL - marginR;
 
   const [pr, pg, pb] = hexToRgb(themeHex);
+  const logoUrl = await getLogoBase64();
 
-  // HEADER BANDEAU
+  const isAdditif = sortie.motifBesoins?.toLowerCase().includes('additif') ||
+    sortie.mpNom?.toLowerCase().includes('amidon') ||
+    sortie.mpNom?.toLowerCase().includes('akd') ||
+    sortie.mpNom?.toLowerCase().includes('cmc') ||
+    sortie.mpNom?.toLowerCase().includes('talc') ||
+    sortie.mpNom?.toLowerCase().includes('anti-mousse') ||
+    sortie.mpNom?.toLowerCase().includes('eau') ||
+    sortie.unite === 'Litre' || sortie.unite === 'Bidon';
+
+  const docTitle = isAdditif 
+    ? "BON D'EXPRESSION DES BESOINS ADDITIFS & SORTIE STOCK" 
+    : "BON DE SORTIE DE STOCK POUR LA PRODUCTION";
+
+  // HEADER BANDEAU A4 AVEC LOGO
   pdf.setFillColor(pr, pg, pb);
   pdf.rect(0, 0, pageW, 28, 'F');
+  pdf.setFillColor(217, 119, 6);
+  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+
+  let textX = marginL;
+  if (logoUrl) {
+    try {
+      pdf.addImage(logoUrl, 'PNG', marginL, 3, 22, 22);
+      textX = marginL + 25;
+    } catch (_) {}
+  }
 
   pdf.setTextColor(255, 255, 255);
-  pdf.setFontSize(14);
+  pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('BS ALVÉOLES SUARL', marginL, 11);
+  pdf.text('BS ALVÉOLES SUARL', textX, 10.5);
 
-  pdf.setFontSize(8);
+  pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.text('Unité Industrielle de Fabrication d\'Alvéoles · Dakar, Sénégal', marginL, 17);
-  pdf.text('GESTION DES STOCKS — APPROVISIONNEMENT PRODUCTION', marginL, 22);
+  pdf.text('Fabrication Industrielle d\'Alvéoles en Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16);
+  pdf.text(isAdditif ? 'CIRCUIT INTRANTS & ADDITIFS CHIMIQUES' : 'APPROVISIONNEMENT MATIÈRE PREMIÈRE PULPEUR', textX, 22);
 
-  pdf.setFontSize(8);
-  pdf.text(`Émis le ${sortie.date} ${sortie.heure || ''}`, pageW - marginR, 22, { align: 'right' });
+  pdf.setFontSize(7);
+  pdf.text(`Émis le ${sortie.date} ${sortie.heure ? `à ${sortie.heure}` : ''}`, pageW - marginR, 17, { align: 'right' });
+  pdf.text(`Imprimé le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
 
   // TITRE DU BON
   let y = 38;
   pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(15);
+  pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('BON DE SORTIE DE STOCK POUR LA PRODUCTION', marginL, y);
-  y += 6;
+  pdf.text(docTitle, marginL, y);
+  y += 5.5;
 
-  pdf.setFontSize(9);
+  pdf.setFontSize(8.5);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(100, 116, 139);
-  pdf.text(`Réf. Bon de Sortie : ${sortie.numeroDemande} • Conforme au circuit officiel d'approvisionnement`, marginL, y);
+  pdf.text(`Réf. Bon officiel : ${sortie.numeroDemande} • ${isAdditif ? "Expression des besoins additifs validée" : "Conforme au circuit d'approvisionnement pulpeur"}`, marginL, y);
 
   y += 8;
 
@@ -866,16 +1080,18 @@ export function exportBonSortieProductionPdf(sortie: {
   pdf.setTextColor(71, 85, 105);
 
   // Colonne gauche : Demandeur Production
-  pdf.text(`Demandeur : ${sortie.demandeurNom}`, marginL + 5, y + 14);
-  pdf.text(`Poste : ${sortie.demandeurPoste || 'Responsable de Production'}`, marginL + 5, y + 20);
-  pdf.text(`Shift / Quart : ${sortie.shift || 'Matin (06h - 14h)'}`, marginL + 5, y + 26);
-  pdf.text(`Destination : ${sortie.ligneProduction || 'Ligne Moulage Shuliy'}`, marginL + 5, y + 32);
+  const colHalfW = (contentW / 2) - 8;
+  pdf.text(fitText(pdf, `Demandeur : ${sortie.demandeurNom}`, colHalfW), marginL + 5, y + 14);
+  pdf.text(fitText(pdf, `Poste : ${sortie.demandeurPoste || 'Responsable de Production'}`, colHalfW), marginL + 5, y + 20);
+  pdf.text(fitText(pdf, `Shift / Quart : ${sortie.shift || 'Shift Unique (08h - 17h)'}`, colHalfW), marginL + 5, y + 26);
+  pdf.text(fitText(pdf, `Destination : ${sortie.ligneProduction || 'Ligne Moulage Shuliy'}`, colHalfW), marginL + 5, y + 32);
 
   // Colonne droite : Validateur Assistant
-  pdf.text(`Assistant Magasin : ${sortie.autorisePar || 'Assistant de Gestion des Stocks'}`, marginL + contentW / 2 + 5, y + 14);
-  pdf.text(`Date Validation : ${sortie.dateAutorisation || sortie.date}`, marginL + contentW / 2 + 5, y + 20);
-  pdf.text(`Statut : SORTIE VALIDÉE & DÉSTOCKÉE`, marginL + contentW / 2 + 5, y + 26);
-  pdf.text(`Enregistrement Stock : EFFECTUÉ DANS L'ERP`, marginL + contentW / 2 + 5, y + 32);
+  const col2Bx = marginL + contentW / 2 + 5;
+  pdf.text(fitText(pdf, `Assistant Magasin : ${sortie.autorisePar || 'Assistant de Gestion des Stocks'}`, colHalfW), col2Bx, y + 14);
+  pdf.text(fitText(pdf, `Date Validation : ${sortie.dateAutorisation || sortie.date}`, colHalfW), col2Bx, y + 20);
+  pdf.text(fitText(pdf, `Statut : SORTIE VALIDÉE & DÉSTOCKÉE`, colHalfW), col2Bx, y + 26);
+  pdf.text(fitText(pdf, `Enregistrement Stock : EFFECTUÉ DANS L'ERP`, colHalfW), col2Bx, y + 32);
 
   y += 44;
 
@@ -898,12 +1114,12 @@ export function exportBonSortieProductionPdf(sortie: {
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(9);
   pdf.setTextColor(15, 23, 42);
-  pdf.text(sortie.mpNom, marginL + 5, y + 8);
+  pdf.text(fitText(pdf, sortie.mpNom, 75), marginL + 5, y + 8);
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(8);
-  pdf.text(sortie.ligneProduction || 'Ligne Shuliy (Pulpeur)', marginL + 85, y + 8);
-  pdf.text(sortie.unite || 'Kg', marginL + 125, y + 8);
+  pdf.text(fitText(pdf, sortie.ligneProduction || 'Ligne Shuliy (Cuve)', 35), marginL + 85, y + 8);
+  pdf.text(fitText(pdf, sortie.unite || 'Kg', 15), marginL + 125, y + 8);
 
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(11);
@@ -984,10 +1200,10 @@ export function exportBonSortieProductionPdf(sortie: {
 // EXPORT FICHE OFFICIELLE DE PRODUCTION JOURNALIÈRE (ATELIER SUIVIS / QUALITÉ)
 // Modèle industriel : 1 Seul Shift (8h • Pause 1h) • 6 jours / semaine • Ligne Shuliy
 // ══════════════════════════════════════════════════════════════════════════
-export function exportFicheJournalierePdf(
+export async function exportFicheJournalierePdf(
   shift: ProductionShiftRecord,
   themeHex: string = '#0f172a'
-): void {
+): Promise<void> {
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = pdf.internal.pageSize.getWidth();
   const pageH = pdf.internal.pageSize.getHeight();
@@ -996,26 +1212,37 @@ export function exportFicheJournalierePdf(
   const contentW = pageW - marginL - marginR;
 
   const [pr, pg, pb] = hexToRgb(themeHex);
+  const logoUrl = await getLogoBase64();
 
-  // HEADER BANDEAU
+  // HEADER BANDEAU A4 AVEC LOGO ET BORDURE AMBRE
   pdf.setFillColor(pr, pg, pb);
-  pdf.rect(0, 0, pageW, 26, 'F');
+  pdf.rect(0, 0, pageW, 28, 'F');
+  pdf.setFillColor(217, 119, 6);
+  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+
+  let textX = marginL;
+  if (logoUrl) {
+    try {
+      pdf.addImage(logoUrl, 'PNG', marginL, 3, 22, 22);
+      textX = marginL + 25;
+    } catch (_) {}
+  }
 
   pdf.setTextColor(255, 255, 255);
   pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('BS ALVÉOLES SUARL', marginL, 10);
+  pdf.text('BS ALVÉOLES SUARL', textX, 10.5);
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.text("Unité Industrielle de Fabrication d'Alvéoles en Pâte Moulée — Dakar / Thiès, Sénégal", marginL, 15);
-  pdf.text("Organisation usine : Shift Unique 8h (Pause 1h) • 6 jours/semaine (Lundi au Samedi) • 1 Seule Équipe", marginL, 20);
+  pdf.text("Fabrication Industrielle d'Alvéoles en Pâte Moulée — Diass / Sindia / Mbour", textX, 16);
+  pdf.text("Shift Unique Journalier 8h (08h00 - 17h00 • Pause 1h) • Cadence nominale 2 000 alv/h", textX, 21.5);
 
   pdf.setFontSize(7);
-  pdf.text(`Généré le ${formatDate()}`, pageW - marginR, 20, { align: 'right' });
+  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 21.5, { align: 'right' });
 
   // TITRE DU DOCUMENT
-  let y = 33;
+  let y = 35;
   pdf.setTextColor(15, 23, 42);
   pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
@@ -1051,23 +1278,23 @@ export function exportFicheJournalierePdf(
 
   const colW1 = contentW / 3;
   // Col 1
-  pdf.text(`Équipe : Équipe Unique (08h00 - 16h00)`, marginL + 3, y + 11);
-  pdf.text(`Responsable : ${shift.responsableShift || 'Chef de Quart'}`, marginL + 3, y + 16);
-  pdf.text(`Ligne : ${shift.ligneProduction || 'Ligne Shuliy 4 Faces'}`, marginL + 3, y + 21);
+  pdf.text(fitText(pdf, `Équipe : Shift Unique (08h-17h • Pause 1h)`, colW1 - 4), marginL + 3, y + 11);
+  pdf.text(fitText(pdf, `Responsable : ${shift.responsableShift || 'Responsable de Production'}`, colW1 - 4), marginL + 3, y + 16);
+  pdf.text(fitText(pdf, `Ligne : ${shift.ligneProduction || 'Ligne Shuliy 4 Faces'}`, colW1 - 4), marginL + 3, y + 21);
 
   // Col 2
-  pdf.text(`Démarrage : ${shift.heureDemarrage || '08:00'}  |  Arrêt : ${shift.heureArret || '16:00'}`, marginL + colW1, y + 11);
-  pdf.text(`Présence totale : ${shift.heuresPlanifiees || 8}h planifiées`, marginL + colW1, y + 16);
-  pdf.text(`Pause obligatoire : ${shift.heuresPause ?? 1}h (repas & repos)`, marginL + colW1, y + 21);
+  pdf.text(fitText(pdf, `Démarrage : ${shift.heureDemarrage || '08:00'} | Fin : ${shift.heureArret || '17:00'}`, colW1 - 4), marginL + colW1 + 2, y + 11);
+  pdf.text(fitText(pdf, `Présence : ${shift.heuresPlanifiees || 8}h planifiées`, colW1 - 4), marginL + colW1 + 2, y + 16);
+  pdf.text(fitText(pdf, `Pause obligatoire : ${shift.heuresPause ?? 1}h (repas & repos)`, colW1 - 4), marginL + colW1 + 2, y + 21);
 
   // Col 3
   pdf.setFont('helvetica', 'bold');
-  pdf.text(`Arrêts non planifiés : ${shift.heuresArret || 0}h`, marginL + 2 * colW1, y + 11);
+  pdf.text(fitText(pdf, `Arrêts : ${shift.heuresArret || 0}h non planifiées`, colW1 - 4), marginL + 2 * colW1 + 2, y + 11);
   pdf.setTextColor(16, 185, 129);
-  pdf.text(`Temps effectif net : ${shift.heuresFonctionnement}h nettes`, marginL + 2 * colW1, y + 16);
+  pdf.text(fitText(pdf, `Temps net : ${shift.heuresFonctionnement}h effectives`, colW1 - 4), marginL + 2 * colW1 + 2, y + 16);
   pdf.setTextColor(100, 116, 139);
   pdf.setFont('helvetica', 'normal');
-  pdf.text(`Motif arrêt : ${(shift.motifArret || 'Aucun arrêt').slice(0, 32)}`, marginL + 2 * colW1, y + 21);
+  pdf.text(fitText(pdf, `Motif arrêt : ${shift.motifArret || 'Aucun arrêt'}`, colW1 - 4), marginL + 2 * colW1 + 2, y + 21);
 
   y += 28;
 
@@ -1213,17 +1440,17 @@ export function exportFicheJournalierePdf(
   // CADRE 5 : VISAS OFFICIELS ET SIGNATURES D'ATELIER
   const sigBoxW = contentW / 2 - 4;
 
-  // Signataire 1 : Chef de quart / Responsable Production
+  // Signataire 1 : Responsable de Production
   pdf.setDrawColor(203, 213, 225);
   pdf.roundedRect(marginL, y, sigBoxW, 32, 2, 2, 'D');
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7.5);
   pdf.setTextColor(15, 23, 42);
-  pdf.text('1. CHEF DE QUART / RESPONSABLE PROD', marginL + 3, y + 5);
+  pdf.text('1. RESPONSABLE DE PRODUCTION', marginL + 3, y + 5);
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(100, 116, 139);
-  pdf.text(`Nom : ${shift.responsableShift || 'Chef de Quart'}`, marginL + 3, y + 10);
+  pdf.text(`Nom : ${shift.responsableShift || 'Responsable de Production'}`, marginL + 3, y + 10);
   pdf.text('Mention : « Certifié conforme aux relevés compteurs atelier »', marginL + 3, y + 14);
   pdf.text('Signature & Date :', marginL + 3, y + 26);
 
@@ -1247,4 +1474,1581 @@ export function exportFicheJournalierePdf(
   pdf.text("BS DISTRIBUTION SUARL — Document Officiel d'Atelier Scellé & Auditable • Logiciel ERP/MES v1.0", pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`FICHE_PRODUCTION_${shift.numeroRapport || shift.id}.pdf`);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// EXPORT FICHE CIRCUIT FERMÉ & RECYCLAGE DE L'EAU DE PROCÉDÉ (A4 OFFICIEL)
+// ══════════════════════════════════════════════════════════════════════════
+export async function exportWaterRecyclingCyclePdf(
+  cycle: WaterRecyclingCycleRecord,
+  themeHex: string = '#0284c7'
+): Promise<void> {
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = pdf.internal.pageSize.getWidth();
+  const pageH = pdf.internal.pageSize.getHeight();
+  const marginL = 15;
+  const marginR = 15;
+  const contentW = pageW - marginL - marginR;
+
+  const [pr, pg, pb] = hexToRgb(themeHex);
+  const logoUrl = await getLogoBase64();
+
+  // BANDEAU SUPÉRIEUR AVEC LOGO & DATE/HEURE
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 0, pageW, 28, 'F');
+  pdf.setFillColor(217, 119, 6);
+  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+
+  let textX = marginL;
+  if (logoUrl) {
+    try {
+      pdf.addImage(logoUrl, 'PNG', marginL, 3, 22, 22);
+      textX = marginL + 25;
+    } catch (_) {}
+  }
+
+  pdf.setTextColor(255, 255, 255);
+  pdf.setFontSize(13);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text('BS ALVÉOLES SUARL', textX, 10.5);
+
+  pdf.setFontSize(7.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.text('Fabrication Industrielle d\'Alvéoles en Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16);
+  pdf.text('CIRCUIT FERMÉ DE RECYCLAGE DE L\'EAU DE PROCÉDÉ (ADDITIF N°1)', textX, 21.5);
+
+  pdf.setFontSize(7);
+  pdf.text(`Cycle N° ${cycle.numeroCycle}`, pageW - marginR, 12, { align: 'right' });
+  pdf.text(`Date & Heure : ${cycle.date} à ${cycle.heure || '10:00'}`, pageW - marginR, 17, { align: 'right' });
+  pdf.text(`Imprimé le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
+
+  let y = 36;
+  pdf.setTextColor(15, 23, 42);
+  pdf.setFontSize(13);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text('FICHE OFFICIELLE — RECYCLAGE DE L\'EAU DE PROCÉDÉ', marginL, y);
+  y += 5.5;
+
+  pdf.setFontSize(8.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(`Réf. Cycle : ${cycle.numeroCycle} • Ligne : ${cycle.ligneProduction || 'Ligne 1 - Mouleuse Rotative Shuliy 4 Faces'}`, marginL, y);
+  y += 7;
+
+  // CADRE 1 : PARAMÈTRES DU CYCLE ET OPÉRATEUR
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, contentW, 26, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('1. PARAMÈTRES OPÉRATIONNELS DU RUN', marginL + 3, y + 5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(51, 65, 85);
+  const colW1 = contentW / 3;
+  pdf.text(fitText(pdf, `Date d'exécution : ${cycle.date}`, colW1 - 4), marginL + 3, y + 11);
+  pdf.text(fitText(pdf, `Heure de mesure : ${cycle.heure || '08:00'}`, colW1 - 4), marginL + 3, y + 16);
+  pdf.text(fitText(pdf, `Régime : Shift Unique (08h-17h)`, colW1 - 4), marginL + 3, y + 21);
+
+  pdf.text(fitText(pdf, `Responsable : ${cycle.responsableNom}`, colW1 - 4), marginL + colW1 + 2, y + 11);
+  pdf.text(fitText(pdf, `Ligne : ${cycle.ligneProduction || 'Ligne 1 Shuliy'}`, colW1 - 4), marginL + colW1 + 2, y + 16);
+  pdf.text(fitText(pdf, `Statut : ${cycle.statut || 'VALIDÉ'}`, colW1 - 4), marginL + colW1 + 2, y + 21);
+
+  pdf.text(fitText(pdf, `Niveau Bâche : ${cycle.niveauActuelBacheM3 ?? cycle.volumeRecupereM3} m³`, colW1 - 4), marginL + colW1 * 2 + 2, y + 11);
+  pdf.text(fitText(pdf, `Seuil Alerte Bâche : 20 m³`, colW1 - 4), marginL + colW1 * 2 + 2, y + 16);
+  pdf.text(fitText(pdf, `Seuil Min Recyclage : 60 %`, colW1 - 4), marginL + colW1 * 2 + 2, y + 21);
+
+  y += 30;
+
+  // CADRE 2 : BILAN VOLUMÉTRIQUE DE L'EAU (4 BLOCS)
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('2. BILAN VOLUMÉTRIQUE DU CIRCUIT FERMÉ', marginL, y);
+  y += 4;
+
+  const bW = (contentW - 9) / 4;
+  const boxes = [
+    { label: "1. EAU INJECTÉE", val: `${cycle.volumeInitialInjecteM3} m³`, sub: "Au pulpeur initial", r: 14, g: 116, b: 144 },
+    { label: "2. EAU RÉCUPÉRÉE", val: `+${cycle.volumeRecupereM3} m³`, sub: "Sous vide & pressage", r: 5, g: 150, b: 105 },
+    { label: "3. EAU ÉVAPORÉE", val: `-${cycle.volumeConsommeM3} m³`, sub: "Séchage des alvéoles", r: 217, g: 119, b: 6 },
+    { label: "4. APPOINT REQUIS", val: `+${cycle.volumeAppointNecessaireM3} m³`, sub: "Pour prochain cycle", r: 109, g: 40, b: 217 },
+  ];
+
+  boxes.forEach((b, idx) => {
+    const bx = marginL + idx * (bW + 3);
+    pdf.setFillColor(248, 250, 252);
+    pdf.setDrawColor(b.r, b.g, b.b);
+    pdf.setLineWidth(0.5);
+    pdf.roundedRect(bx, y, bW, 24, 2, 2, 'FD');
+
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(6.5);
+    pdf.setTextColor(b.r, b.g, b.b);
+    pdf.text(b.label, bx + 2.5, y + 5);
+
+    pdf.setFontSize(10);
+    pdf.text(b.val, bx + 2.5, y + 13);
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(6);
+    pdf.setTextColor(100, 116, 139);
+    pdf.text(b.sub, bx + 2.5, y + 19);
+  });
+
+  y += 28;
+
+  // CADRE 3 : INDICATEURS DE CONFORMITÉ & PERFORMANCE
+  pdf.setFillColor(241, 245, 249);
+  pdf.setDrawColor(203, 213, 225);
+  pdf.roundedRect(marginL, y, contentW, 22, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('3. INDICATEURS DE PERFORMANCE PROCÉDÉ', marginL + 3, y + 5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(51, 65, 85);
+  const halfW = (contentW / 2) - 4;
+  pdf.text(fitText(pdf, `Taux de Recyclage Réalisé : ${cycle.tauxRecyclagePourcent} % (Objectif ≥ 60%)`, halfW), marginL + 3, y + 11);
+  pdf.text(fitText(pdf, `Conformité Bâche : ${(cycle.niveauActuelBacheM3 ?? cycle.volumeRecupereM3) >= 20 ? 'CONFORME (Niveau suffisant)' : 'ATTENTION : Appoint d\'urgence'}`, halfW), marginL + 3, y + 16);
+
+  const col2X = marginL + (contentW / 2) + 2;
+  pdf.text(fitText(pdf, `Économie d'eau estimée : ${(cycle.volumeRecupereM3 * 650).toLocaleString()} FCFA sur ce run`, halfW), col2X, y + 11);
+  pdf.text(fitText(pdf, `Discipline procédé : Circuit fermé étanche respecté`, halfW), col2X, y + 16);
+
+  y += 26;
+
+  // CADRE 4 : OBSERVATIONS QUALITÉ & REPRISE
+  pdf.setFillColor(255, 255, 255);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, contentW, 20, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('4. OBSERVATIONS DU RESPONSABLE DE PRODUCTION', marginL + 3, y + 5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(71, 85, 105);
+  const obsText = cycle.observations || 'Cycle conforme, eau de reprise clarifiée réinjectée dans la cuve pour le run suivant.';
+  pdf.text(pdf.splitTextToSize(obsText, contentW - 6), marginL + 3, y + 11);
+
+  y += 24;
+
+  // CADRE 5 : VISAS OFFICIELS ET SIGNATURES D'ATELIER
+  const sigBoxW = contentW / 2 - 4;
+
+  pdf.setDrawColor(203, 213, 225);
+  pdf.roundedRect(marginL, y, sigBoxW, 30, 2, 2, 'D');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('1. RESPONSABLE DE PRODUCTION', marginL + 3, y + 5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(`Nom : ${cycle.responsableNom}`, marginL + 3, y + 10);
+  pdf.text('Mention : « Certifié conforme aux compteurs et jauges bâche »', marginL + 3, y + 14);
+  pdf.text('Signature & Date :', marginL + 3, y + 25);
+
+  const sigRightX = marginL + sigBoxW + 8;
+  pdf.roundedRect(sigRightX, y, sigBoxW, 30, 2, 2, 'D');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text("2. DIRECTION D'USINE / VALIDATION", sigRightX + 3, y + 5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text("Validé par : Babacar Samb (Directeur Général)", sigRightX + 3, y + 10);
+  pdf.text('Mention : « Validé — Appoint autorisé et consigné »', sigRightX + 3, y + 14);
+  pdf.text('Signature & Date :', sigRightX + 3, y + 25);
+
+  // FOOTER A4
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(148, 163, 184);
+  pdf.text(`BS ALVÉOLES SUARL — Fiche Officielle Circuit Fermé A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+
+  pdf.save(`FICHE_RECYCLAGE_EAU_${cycle.numeroCycle}.pdf`);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// EXPORT FICHE OFFICIELLE D'AUDIT OPÉRATIONNEL INDIVIDUEL (A4 OFFICIEL)
+// ══════════════════════════════════════════════════════════════════════════
+export async function exportAuditLogPdf(
+  log: AuditLog,
+  themeHex: string = '#0f172a'
+): Promise<void> {
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = pdf.internal.pageSize.getWidth();
+  const pageH = pdf.internal.pageSize.getHeight();
+  const marginL = 15;
+  const marginR = 15;
+  const contentW = pageW - marginL - marginR;
+
+  const [pr, pg, pb] = hexToRgb(themeHex);
+  const logoUrl = await getLogoBase64();
+
+  // HEADER BANDEAU A4
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 0, pageW, 28, 'F');
+  pdf.setFillColor(217, 119, 6);
+  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+
+  let textX = marginL;
+  if (logoUrl) {
+    try {
+      pdf.addImage(logoUrl, 'PNG', marginL, 3, 22, 22);
+      textX = marginL + 25;
+    } catch (_) {}
+  }
+
+  pdf.setTextColor(255, 255, 255);
+  pdf.setFontSize(13);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text('BS ALVÉOLES SUARL', textX, 10.5);
+
+  pdf.setFontSize(7.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.text('Système de Contrôle & Registre Légal de Traçabilité • Article 25 CDC', textX, 16);
+  pdf.text('Zone Industrielle Diass - Sindia - Mbour / Dakar, Sénégal', textX, 21.5);
+
+  pdf.setFontSize(7);
+  pdf.text(`Audit ID : ${log.id}`, pageW - marginR, 12, { align: 'right' });
+  pdf.text(`Horodatage : ${formatDateTimeFull(log.timestamp)}`, pageW - marginR, 17, { align: 'right' });
+  pdf.text(`Imprimé le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
+
+  let y = 37;
+  pdf.setTextColor(15, 23, 42);
+  pdf.setFontSize(13);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text('CERTIFICAT OFFICIEL D\'AUDIT OPÉRATIONNEL', marginL, y);
+  y += 5.5;
+
+  pdf.setFontSize(8.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(`Preuve de traçabilité immuable scellée par le logiciel de pilotage industriel`, marginL, y);
+  y += 7;
+
+  // CADRE DÉTAIL AUDIT
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, contentW, 40, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('1. INFORMATIONS SUR L\'ÉVÉNEMENT ENREGISTRÉ', marginL + 3, y + 5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(51, 65, 85);
+
+  pdf.text(`Date & Heure d'Enregistrement : ${formatDateTimeFull(log.timestamp)}`, marginL + 3, y + 12);
+  pdf.text(`Utilisateur / Auteur : ${log.userNom}`, marginL + 3, y + 18);
+  pdf.text(`Rôle / Fonction : ${log.userRole || 'Opérateur Usine'}`, marginL + 3, y + 24);
+  pdf.text(`Action Système : ${log.action}`, marginL + 3, y + 30);
+
+  const col2X = marginL + contentW / 2;
+  pdf.text(`Identifiant Unique : ${log.id}`, col2X, y + 12);
+  pdf.text(`Entité Concernée : ${log.entite}`, col2X, y + 18);
+  pdf.text(`Statut Sécurité : SCELLÉ & VALIDÉ`, col2X, y + 24);
+  pdf.text(`Certification : Conforme Article 25 CDC`, col2X, y + 30);
+
+  y += 45;
+
+  // CADRE DESCRIPTION DE L'OPÉRATION
+  pdf.setFillColor(255, 255, 255);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, contentW, 40, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('2. DESCRIPTION OPÉRATIONNELLE DÉTAILLÉE', marginL + 3, y + 5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  const descLines = pdf.splitTextToSize(log.description || 'Aucune description fournie.', contentW - 8);
+  pdf.text(descLines, marginL + 3, y + 13);
+
+  if (log.nouvelleValeur) {
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(79, 70, 229);
+    pdf.text(`Valeur / Différentiel consigné : ${log.nouvelleValeur}`, marginL + 3, y + 32);
+  }
+
+  y += 46;
+
+  // CADRE 3 : MENTION LÉGALE & CADRE DE VALIDATION
+  pdf.setFillColor(241, 245, 249);
+  pdf.setDrawColor(203, 213, 225);
+  pdf.roundedRect(marginL, y, contentW, 20, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('3. CLAUSE D\'INTÉGRITÉ & CONTRÔLE INTERNE', marginL + 3, y + 5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(71, 85, 105);
+  pdf.text('Cet enregistrement est certifié authentique et horodaté par le système de gestion de l\'usine BS ALVÉOLES.', marginL + 3, y + 10);
+  pdf.text('Toute modification ultérieure non autorisée constitue une altération des registres officiels d\'exploitation.', marginL + 3, y + 14);
+
+  y += 25;
+
+  // CADRE SIGNATURES
+  const sigBoxW = contentW / 2 - 4;
+  pdf.setDrawColor(203, 213, 225);
+  pdf.roundedRect(marginL, y, sigBoxW, 30, 2, 2, 'D');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('1. OPÉRATEUR / INTERVENANT', marginL + 3, y + 5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(`Nom : ${log.userNom} (${log.userRole})`, marginL + 3, y + 10);
+  pdf.text('Mention : « Déclaré exact sous ma responsabilité »', marginL + 3, y + 14);
+  pdf.text('Signature & Date :', marginL + 3, y + 25);
+
+  const sigRightX = marginL + sigBoxW + 8;
+  pdf.roundedRect(sigRightX, y, sigBoxW, 30, 2, 2, 'D');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text("2. AUDIT INTERNE & DIRECTION", sigRightX + 3, y + 5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text("Direction Générale BS ALVÉOLES", sigRightX + 3, y + 10);
+  pdf.text('Mention : « Enregistrement d\'audit vérifié et conforme »', sigRightX + 3, y + 14);
+  pdf.text('Signature & Date :', sigRightX + 3, y + 25);
+
+  // FOOTER A4
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(148, 163, 184);
+  pdf.text(`BS ALVÉOLES SUARL — Certificat d'Audit Officiel A4 • Imprimé le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+
+  pdf.save(`AUDIT_${log.id}.pdf`);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// EXPORT REGISTRE OFFICIEL D'AUDIT MULTI-PAGES (TABLEAU A4 COMPLET)
+// ══════════════════════════════════════════════════════════════════════════
+export async function exportAuditRegisterPdf(
+  logs: AuditLog[],
+  title: string = "REGISTRE OFFICIEL D'AUDIT & TRAÇABILITÉ",
+  themeHex: string = '#0f172a'
+): Promise<void> {
+  const logoUrl = await getLogoBase64();
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = pdf.internal.pageSize.getWidth();
+  const pageH = pdf.internal.pageSize.getHeight();
+  const marginL = 14;
+  const marginR = 14;
+  const contentW = pageW - marginL - marginR;
+  const [pr, pg, pb] = hexToRgb(themeHex);
+
+  // HEADER BANDEAU A4
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 0, pageW, 28, 'F');
+  pdf.setFillColor(217, 119, 6);
+  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+
+  let textX = marginL;
+  if (logoUrl) {
+    try {
+      pdf.addImage(logoUrl, 'PNG', marginL, 3, 22, 22);
+      textX = marginL + 25;
+    } catch (_) {}
+  }
+
+  pdf.setTextColor(255, 255, 255);
+  pdf.setFontSize(13);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text('BS ALVÉOLES SUARL', textX, 10.5);
+
+  pdf.setFontSize(7.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.text('Registre Légal de Sécurité & Traçabilité Industrielle (Article 25 CDC)', textX, 16);
+  pdf.text('Unité de Production d\'Alvéoles • Diass / Sindia / Mbour / Dakar', textX, 21.5);
+
+  pdf.setFontSize(7);
+  pdf.text(`Total : ${logs.length} événement(s)`, pageW - marginR, 12, { align: 'right' });
+  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 20, { align: 'right' });
+
+  let y = 35;
+  pdf.setTextColor(15, 23, 42);
+  pdf.setFontSize(12);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text(title, marginL, y);
+  y += 5;
+
+  pdf.setFontSize(7.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(`Journal horodaté des opérations sensibles, mouvements de stock et validations d'atelier`, marginL, y);
+  y += 6;
+
+  // TABLE HEADER
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(marginL, y, contentW, 6.5, 'F');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('Date & Heure', marginL + 2, y + 4.5);
+  pdf.text('Utilisateur (Rôle)', marginL + 34, y + 4.5);
+  pdf.text('Action', marginL + 76, y + 4.5);
+  pdf.text('Entité', marginL + 104, y + 4.5);
+  pdf.text('Description Opérationnelle', marginL + 130, y + 4.5);
+  y += 6.5;
+
+  // TABLE ROWS
+  logs.forEach((log, idx) => {
+    if (y > pageH - 20) {
+      pdf.addPage();
+      y = 15;
+      pdf.setFillColor(pr, pg, pb);
+      pdf.rect(marginL, y, contentW, 6.5, 'F');
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(6.5);
+      pdf.setTextColor(255, 255, 255);
+      pdf.text('Date & Heure', marginL + 2, y + 4.5);
+      pdf.text('Utilisateur (Rôle)', marginL + 34, y + 4.5);
+      pdf.text('Action', marginL + 76, y + 4.5);
+      pdf.text('Entité', marginL + 104, y + 4.5);
+      pdf.text('Description Opérationnelle', marginL + 130, y + 4.5);
+      y += 6.5;
+    }
+
+    pdf.setFillColor(idx % 2 === 0 ? 255 : 248, idx % 2 === 0 ? 255 : 250, idx % 2 === 0 ? 255 : 252);
+    pdf.rect(marginL, y, contentW, 8.5, 'F');
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(marginL, y + 8.5, pageW - marginR, y + 8.5);
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(6);
+    pdf.setTextColor(51, 65, 85);
+    pdf.text(formatDateTimeFull(log.timestamp), marginL + 2, y + 5);
+
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    const userText = `${log.userNom} (${log.userRole || 'Opérateur'})`;
+    pdf.text(userText.length > 24 ? userText.slice(0, 22) + '...' : userText, marginL + 34, y + 5);
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(79, 70, 229);
+    pdf.text(log.action.length > 16 ? log.action.slice(0, 15) + '..' : log.action, marginL + 76, y + 5);
+
+    pdf.setTextColor(5, 150, 105);
+    pdf.text(log.entite.length > 14 ? log.entite.slice(0, 13) + '..' : log.entite, marginL + 104, y + 5);
+
+    pdf.setTextColor(71, 85, 105);
+    const desc = (log.description || '—').replace(/\n/g, ' ');
+    pdf.text(desc.length > 46 ? desc.slice(0, 44) + '...' : desc, marginL + 130, y + 5);
+
+    y += 8.5;
+  });
+
+  // FOOTER ON EACH PAGE
+  const pageCount = pdf.getNumberOfPages();
+  for (let i = 1; i <= pageCount; i++) {
+    pdf.setPage(i);
+    pdf.setFontSize(6.5);
+    pdf.setTextColor(148, 163, 184);
+    pdf.text(`BS ALVÉOLES SUARL — Registre d'Audit Officiel • Page ${i} / ${pageCount} • Imprimé le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  }
+
+  pdf.save(`REGISTRE_AUDIT_${new Date().toISOString().split('T')[0]}.pdf`);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// EXPORT FICHE OPÉRATIONNELLE D'ATELIER (FICHES 1 À 6 • A4 OFFICIEL)
+// ══════════════════════════════════════════════════════════════════════════
+export async function exportFicheOperationnellePdf(
+  fiche: DailyOperationalSheetRecord,
+  themeHex: string = '#1e3a8a'
+): Promise<void> {
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = pdf.internal.pageSize.getWidth();
+  const pageH = pdf.internal.pageSize.getHeight();
+  const marginL = 15;
+  const marginR = 15;
+  const contentW = pageW - marginL - marginR;
+
+  const [pr, pg, pb] = hexToRgb(themeHex);
+  const logoUrl = await getLogoBase64();
+
+  // TITRES DES FICHES
+  const ficheLabels: Record<string, string> = {
+    FICHE_1_RECEPTION_TRI: "FICHE N°1 : RÉCEPTION & CONTRÔLE TRI DU PAPIER",
+    FICHE_2_PULPAGE: "FICHE N°2 : PRÉPARATION PÂTE & ALIMENTATION PULPEUR",
+    FICHE_3_MOULAGE: "FICHE N°3 : MOULAGE ROTATIF & CADENCE MACHINE SHULIY",
+    FICHE_4_SECHAGE_QC: "FICHE N°4 : SÉCHAGE TUNNEL & CONTRÔLE QUALITÉ ALVÉOLES",
+    FICHE_5_CONDITIONNEMENT: "FICHE N°5 : CONDITIONNEMENT FARDEAUX (100 UNITÉS)",
+    FICHE_6_NETTOYAGE_CLOTURE: "FICHE N°6 : NETTOYAGE LIGNE, SÉCURITÉ & CLÔTURE SHIFT",
+  };
+
+  const ficheTitre = ficheLabels[fiche.typeFiche] || `FICHE OPÉRATIONNELLE ${fiche.numeroFiche}`;
+
+  // HEADER BANDEAU A4
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 0, pageW, 28, 'F');
+  pdf.setFillColor(217, 119, 6);
+  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+
+  let textX = marginL;
+  if (logoUrl) {
+    try {
+      pdf.addImage(logoUrl, 'PNG', marginL, 3, 22, 22);
+      textX = marginL + 25;
+    } catch (_) {}
+  }
+
+  pdf.setTextColor(255, 255, 255);
+  pdf.setFontSize(13);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text('BS ALVÉOLES SUARL', textX, 10.5);
+
+  pdf.setFontSize(7.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.text('Unité Industrielle de Fabrication d\'Alvéoles • Diass / Sindia / Mbour / Dakar', textX, 16);
+  pdf.text('PROCÉDURES OPÉRATIONNELLES D\'ATELIER CERTIFIÉES', textX, 21.5);
+
+  pdf.setFontSize(7);
+  pdf.text(`Fiche N° ${fiche.numeroFiche}`, pageW - marginR, 12, { align: 'right' });
+  pdf.text(`Date & Heure : ${fiche.date} à ${fiche.heure || '08:00'}`, pageW - marginR, 17, { align: 'right' });
+  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
+
+  let y = 36;
+  pdf.setTextColor(15, 23, 42);
+  pdf.setFontSize(13);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text(ficheTitre, marginL, y);
+  y += 5.5;
+
+  pdf.setFontSize(8.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(`Traçabilité officielle du process de fabrication • Shift Unique Journalier (08h00 - 17h00 • Pause 1h)`, marginL, y);
+  y += 7;
+
+  // CADRE 1 : EN-TÊTE ÉQUIPE & OPÉRATEUR
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, contentW, 24, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('1. HORODATAGE & INTERVENANTS', marginL + 3, y + 5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(51, 65, 85);
+  const colW1 = contentW / 3;
+  pdf.text(`Date : ${fiche.date}`, marginL + 3, y + 11);
+  pdf.text(`Heure : ${fiche.heure}`, marginL + 3, y + 16);
+  pdf.text(`Statut : ${fiche.statutValidation}`, marginL + 3, y + 21);
+
+  pdf.text(`Opérateur : ${fiche.agentResponsable}`, marginL + colW1, y + 11);
+  pdf.text(`Responsable Prod : ${fiche.chefEquipe}`, marginL + colW1, y + 16);
+  pdf.text(`Shift : Shift Unique 8h`, marginL + colW1, y + 21);
+
+  pdf.text(`Validation : ${fiche.dateValidation || fiche.date} à ${fiche.heureValidation || fiche.heure}`, marginL + colW1 * 2, y + 11);
+  pdf.text(`Visa Chef : ${fiche.signatureChefEquipe || 'Signé'}`, marginL + colW1 * 2, y + 16);
+
+  y += 28;
+
+  // CADRE 2 : RELEVÉS TECHNIQUES & DONNÉES DE LA FICHE
+  const validEntries = Object.entries(fiche.donnees || {}).filter(
+    ([_, val]) => typeof val !== 'object' || val === null
+  );
+  const halfColW = contentW / 2;
+  const numRows = Math.max(1, Math.ceil(validEntries.length / 2));
+  const rowH = 6.5;
+  const cadre2H = 10 + numRows * rowH + 4;
+
+  pdf.setFillColor(255, 255, 255);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, contentW, cadre2H, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('2. RELEVÉS TECHNIQUES & DONNÉES DE FABRICATION', marginL + 3, y + 5);
+
+  const startItemY = y + 11;
+  validEntries.forEach(([key, val], idx) => {
+    const colIndex = idx % 2;
+    const rowIndex = Math.floor(idx / 2);
+    const itemX = marginL + 3 + colIndex * halfColW;
+    const itemY = startItemY + rowIndex * rowH;
+
+    const formattedKey = key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
+    const valStr = typeof val === 'boolean' ? (val ? 'OUI / CONFORME' : 'NON') : String(val ?? '—');
+
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(30, 41, 59);
+    const keyLabel = fitText(pdf, `${formattedKey} :`, 42);
+    pdf.text(keyLabel, itemX, itemY);
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(51, 65, 85);
+    const valClamped = fitText(pdf, valStr, halfColW - 48);
+    pdf.text(valClamped, itemX + 44, itemY);
+  });
+
+  y += cadre2H + 4;
+
+  // CADRE 3 : OBSERVATIONS & REMARQUES QUALITÉ
+  const obs = fiche.observations || 'Fiche d\'étape vérifiée, relevés conformes aux spécifications de fabrication.';
+  const obsLines = pdf.splitTextToSize(obs, contentW - 8);
+  const cadre3H = Math.max(20, 10 + obsLines.length * 4.5);
+
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, contentW, cadre3H, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('3. OBSERVATIONS DU RESPONSABLE DE PRODUCTION', marginL + 3, y + 5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(71, 85, 105);
+  pdf.text(obsLines, marginL + 3, y + 10.5);
+
+  y += cadre3H + 4;
+
+  // CADRE 4 : VISAS OFFICIELS ET SIGNATURES D'ATELIER
+  const sigBoxW = (contentW - 6) / 2;
+  const sigBoxH = 28;
+
+  pdf.setDrawColor(203, 213, 225);
+  pdf.roundedRect(marginL, y, sigBoxW, sigBoxH, 2, 2, 'D');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('1. OPÉRATEUR D\'ÉTAPE', marginL + 3, y + 5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(fitText(pdf, `Nom : ${fiche.agentResponsable}`, sigBoxW - 6), marginL + 3, y + 10);
+  pdf.text('Mention : « Relevés physiques effectués avec exactitude »', marginL + 3, y + 14);
+  pdf.text('Signature & Date :', marginL + 3, y + 23);
+
+  const sigRightX = marginL + sigBoxW + 6;
+  pdf.roundedRect(sigRightX, y, sigBoxW, sigBoxH, 2, 2, 'D');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text("2. RESPONSABLE DE PRODUCTION", sigRightX + 3, y + 5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(fitText(pdf, `Validé par : ${fiche.chefEquipe || 'Amadou Bâ (Responsable Prod)'}`, sigBoxW - 6), sigRightX + 3, y + 10);
+  pdf.text(fitText(pdf, `Mention : « Validé le ${fiche.dateValidation || fiche.date} à ${fiche.heureValidation || fiche.heure} »`, sigBoxW - 6), sigRightX + 3, y + 14);
+  pdf.text('Signature & Date :', sigRightX + 3, y + 23);
+
+  // FOOTER A4
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(148, 163, 184);
+  pdf.text(`BS ALVÉOLES SUARL — Fiche Opérationnelle A4 Certifiée • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+
+  pdf.save(`FICHE_OP_${fiche.numeroFiche}.pdf`);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// EXPORT BON DE LIVRAISON COMMERCIAL (BL OFFICIEL A4)
+// ══════════════════════════════════════════════════════════════════════════
+export async function exportDeliveryNotePdf(
+  bl: DeliveryNote,
+  themeHex: string = '#1e3a8a'
+): Promise<void> {
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = pdf.internal.pageSize.getWidth();
+  const pageH = pdf.internal.pageSize.getHeight();
+  const marginL = 14;
+  const marginR = 14;
+  const contentW = pageW - marginL - marginR; // 182 mm
+  const cardW = (contentW - 6) / 2; // 88 mm
+
+  const [pr, pg, pb] = hexToRgb(themeHex);
+  const logoUrl = await getLogoBase64();
+
+  // BANDEAU EN-TÊTE
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 0, pageW, 28, 'F');
+  pdf.setFillColor(217, 119, 6);
+  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+
+  let textX = marginL;
+  if (logoUrl) {
+    try {
+      pdf.addImage(logoUrl, 'PNG', marginL, 3, 22, 22);
+      textX = marginL + 25;
+    } catch (_) {}
+  }
+
+  pdf.setTextColor(255, 255, 255);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(13);
+  pdf.text('BS ALVÉOLES SUARL', textX, 10.5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.text("Unité Industrielle de Fabrication d'Alvéoles • Diass / Sindia / Mbour / Dakar", textX, 16);
+  pdf.text("BON DE LIVRAISON OFFICIEL & BORDEREAU DE DÉCHARGE CLIENT", textX, 21.5);
+
+  pdf.setFontSize(7.5);
+  pdf.text(`RÉF : ${bl.numeroBL}`, pageW - marginR, 11, { align: 'right' });
+  pdf.text(`Date : ${bl.dateLivraisonEffective || bl.dateLivraisonPrevue || bl.date}`, pageW - marginR, 16.5, { align: 'right' });
+  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
+
+  let y = 35;
+  pdf.setTextColor(15, 23, 42);
+  pdf.setFontSize(13);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text(`BON DE LIVRAISON N° ${bl.numeroBL}`, marginL, y);
+
+  y += 5.5;
+  pdf.setFontSize(8);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(100, 116, 139);
+  pdf.text('Transfert de propriété et décharge de réception marchandises • Section 7.7 CDC', marginL, y);
+
+  // 2 CARTES SYMETRIQUES (CLIENT / LOGISTIQUE)
+  y += 6;
+  const cardH = 34;
+  const card2X = marginL + cardW + 6;
+
+  // Carte Client
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, cardW, cardH, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('DESTINATAIRE / CLIENT', marginL + 4, y + 6);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(51, 65, 85);
+  pdf.text(fitText(pdf, `Client : ${bl.clientNom}`, cardW - 8), marginL + 4, y + 13);
+  pdf.text(fitText(pdf, `Facture liée : ${bl.factureNumero || 'Vente directe au comptant'}`, cardW - 8), marginL + 4, y + 19);
+  pdf.text(fitText(pdf, `Statut BL : ${bl.statut}`, cardW - 8), marginL + 4, y + 25);
+  pdf.text(fitText(pdf, `Date livraison : ${bl.dateLivraisonEffective || bl.dateLivraisonPrevue || bl.date}`, cardW - 8), marginL + 4, y + 31);
+
+  // Carte Logistique
+  pdf.setFillColor(248, 250, 252);
+  pdf.roundedRect(card2X, y, cardW, cardH, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('EXPÉDITION & LOGISTIQUE USINE', card2X + 4, y + 6);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(51, 65, 85);
+  pdf.text(fitText(pdf, `Responsable : ${bl.responsableLivraison || 'Chef Logistique Usine'}`, cardW - 8), card2X + 4, y + 13);
+  pdf.text(fitText(pdf, `Chauffeur : ${bl.chauffeurNom || 'Flotte interne BS Alvéoles'}`, cardW - 8), card2X + 4, y + 19);
+  pdf.text(fitText(pdf, `Véhicule / Camion : ${bl.camionImmatriculation || 'Véhicule Usine Diass'}`, cardW - 8), card2X + 4, y + 25);
+  pdf.text(fitText(pdf, `Sortie stock officielle : ${bl.stockSortiOfficiel ? 'OUI (Décompté du stock)' : 'En attente décompte'}`, cardW - 8), card2X + 4, y + 31);
+
+  y += cardH + 7;
+
+  // TABLEAU DES ARTICLES LIVRÉS
+  // Colonnes : N° (12mm), Désignation (80mm), Format (25mm), Qté Fardeaux (30mm), Total Unités (35mm) = 182mm
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(marginL, y, contentW, 7.5, 'F');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('N°', marginL + 3, y + 5);
+  pdf.text('DÉSIGNATION DU PRODUIT', marginL + 15, y + 5);
+  pdf.text('FORMAT', marginL + 95, y + 5, { align: 'center' });
+  pdf.text('QTÉ FARDEAUX', marginL + 122, y + 5, { align: 'right' });
+  pdf.text('TOTAL ALVÉOLES', marginL + 179, y + 5, { align: 'right' });
+
+  y += 7.5;
+
+  const articles = bl.articles && bl.articles.length > 0 ? bl.articles : [
+    {
+      articleId: 'ALV-STD-30',
+      designation: 'Alvéoles standard 30 œufs en cellulose moulée recyclée',
+      format: '30 Œufs (Paquet 100u)',
+      quantiteFardeaux: bl.quantitelivreeFardeaux || bl.quantitePrevueFardeaux || 1,
+      quantiteUnites: (bl.quantitelivreeFardeaux || bl.quantitePrevueFardeaux || 1) * 100,
+      prixUnitaire: 35,
+      prixTotal: 0
+    }
+  ];
+
+  let totalFard = 0;
+  let totalUnites = 0;
+
+  articles.forEach((art, idx) => {
+    const rowH = 7.5;
+    if (idx % 2 === 1) {
+      pdf.setFillColor(248, 250, 252);
+      pdf.rect(marginL, y, contentW, rowH, 'F');
+    }
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(marginL, y + rowH, marginL + contentW, y + rowH);
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(30, 41, 59);
+
+    pdf.text(String(idx + 1), marginL + 3, y + 5);
+    pdf.text(fitText(pdf, art.designation, 78), marginL + 15, y + 5);
+    pdf.text(fitText(pdf, art.format || '30 Œufs', 22), marginL + 95, y + 5, { align: 'center' });
+    
+    const fardVal = (art as any).fardeaux ?? (art as any).quantiteFardeaux ?? 0;
+    const unitVal = art.quantiteUnites || (fardVal * 100);
+    totalFard += fardVal;
+    totalUnites += unitVal;
+
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`${fardVal.toLocaleString('fr-FR')} fard.`, marginL + 122, y + 5, { align: 'right' });
+    pdf.text(`${unitVal.toLocaleString('fr-FR')} unités`, marginL + 179, y + 5, { align: 'right' });
+
+    y += rowH;
+  });
+
+  // LIGNE DE TOTALISATION LIVRAISON
+  pdf.setFillColor(241, 245, 249);
+  pdf.rect(marginL, y, contentW, 8, 'F');
+  pdf.setDrawColor(203, 213, 225);
+  pdf.line(marginL, y + 8, marginL + contentW, y + 8);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('TOTAL MARCHANDISES REMISES :', marginL + 15, y + 5.5);
+  pdf.text(`${totalFard.toLocaleString('fr-FR')} fardeaux`, marginL + 122, y + 5.5, { align: 'right' });
+  pdf.text(`${totalUnites.toLocaleString('fr-FR')} alvéoles`, marginL + 179, y + 5.5, { align: 'right' });
+
+  y += 12;
+
+  // CADRE RÉSERVES ET OBSERVATIONS
+  const obsH = 22;
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, contentW, obsH, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('RÉSERVES DU CLIENT & OBSERVATIONS DE LIVRAISON', marginL + 4, y + 5.5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7);
+  pdf.setTextColor(71, 85, 105);
+  const reservesText = bl.reservesClient 
+    ? `Réserves émises : ${bl.reservesClient}` 
+    : 'Aucune réserve formulée par le client. Marchandise réceptionnée en quantité et qualité conformes.';
+  pdf.text(fitText(pdf, reservesText, contentW - 8), marginL + 4, y + 11.5);
+  const obsText = bl.observations ? `Remarques : ${bl.observations}` : 'Fardeaux intacts de 100 unités emballés sous film étirable et cerclés conformément aux standards de l\'usine.';
+  pdf.text(fitText(pdf, obsText, contentW - 8), marginL + 4, y + 17);
+
+  y += obsH + 6;
+
+  // VISAS ET SIGNATURES OFFICIELLES
+  const sigBoxH = 34;
+  pdf.setDrawColor(203, 213, 225);
+  pdf.roundedRect(marginL, y, cardW, sigBoxH, 2, 2, 'D');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text("POUR L'EXPÉDITEUR (BS ALVÉOLES)", marginL + 4, y + 5.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(fitText(pdf, `Nom : ${bl.responsableLivraison || 'Amadou Bâ (Logistique)'}`, cardW - 8), marginL + 4, y + 11);
+  pdf.text('Mention : « Marchandises contrôlées au départ usine »', marginL + 4, y + 15);
+  pdf.text('Signature & Cachet Usine :', marginL + 4, y + 27);
+
+  pdf.roundedRect(card2X, y, cardW, sigBoxH, 2, 2, 'D');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('POUR LE CLIENT / RÉCEPTIONNAIRE', card2X + 4, y + 5.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(fitText(pdf, `Nom : ${bl.chauffeurNom || bl.clientNom}`, cardW - 8), card2X + 4, y + 11);
+  pdf.text('Mention : « Reçu les marchandises en bon état »', card2X + 4, y + 15);
+  pdf.text('Date, Signature & Cachet Client :', card2X + 4, y + 27);
+
+  // FOOTER A4
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(148, 163, 184);
+  pdf.text(`BS ALVÉOLES SUARL — Bon de Livraison Officiel A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+
+  pdf.save(`BL_${bl.numeroBL}.pdf`);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// EXPORT BON DE SORTIE COMMERCIALE (BSC OFFICIEL A4)
+// ══════════════════════════════════════════════════════════════════════════
+export async function exportCommercialExitVoucherPdf(
+  v: CommercialExitVoucher,
+  themeHex: string = '#d97706'
+): Promise<void> {
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = pdf.internal.pageSize.getWidth();
+  const pageH = pdf.internal.pageSize.getHeight();
+  const marginL = 14;
+  const marginR = 14;
+  const contentW = pageW - marginL - marginR;
+  const cardW = (contentW - 6) / 2;
+
+  const [pr, pg, pb] = hexToRgb(themeHex);
+  const logoUrl = await getLogoBase64();
+
+  // BANDEAU EN-TÊTE
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 0, pageW, 28, 'F');
+  pdf.setFillColor(30, 58, 138);
+  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+
+  let textX = marginL;
+  if (logoUrl) {
+    try {
+      pdf.addImage(logoUrl, 'PNG', marginL, 3, 22, 22);
+      textX = marginL + 25;
+    } catch (_) {}
+  }
+
+  pdf.setTextColor(255, 255, 255);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(13);
+  pdf.text('BS ALVÉOLES SUARL', textX, 10.5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.text("Unité Industrielle de Fabrication d'Alvéoles • Diass / Sindia / Mbour / Dakar", textX, 16);
+  pdf.text("BON DE SORTIE COMMERCIALE (PRISE EN CHARGE DE TOURNÉE)", textX, 21.5);
+
+  pdf.setFontSize(7.5);
+  pdf.text(`RÉF : ${v.numeroBon}`, pageW - marginR, 11, { align: 'right' });
+  pdf.text(`Date : ${v.date} ${v.heure ? 'à ' + v.heure : ''}`, pageW - marginR, 16.5, { align: 'right' });
+  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
+
+  let y = 35;
+  pdf.setTextColor(15, 23, 42);
+  pdf.setFontSize(13);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text(`BON DE SORTIE COMMERCIALE N° ${v.numeroBon}`, marginL, y);
+
+  y += 5.5;
+  pdf.setFontSize(8);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(100, 116, 139);
+  pdf.text('Mise à disposition de produits finis pour tournée commerciale • CDC Section 7.8', marginL, y);
+
+  // 2 CARTES SYMETRIQUES (COMMERCIAL / MAGASIN)
+  y += 6;
+  const cardH = 34;
+  const card2X = marginL + cardW + 6;
+
+  // Carte Commercial
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, cardW, cardH, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('AGENT COMMERCIAL & TOURNÉE', marginL + 4, y + 6);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(51, 65, 85);
+  pdf.text(fitText(pdf, `Commercial : ${v.commercialNom}`, cardW - 8), marginL + 4, y + 13);
+  pdf.text(fitText(pdf, `Zone de tournée : ${v.destinationZone || 'Zone Dakar & Mbour'}`, cardW - 8), marginL + 4, y + 19);
+  pdf.text(fitText(pdf, `Véhicule : ${v.vehiculeImmatriculation || 'Véhicule de livraison usine'}`, cardW - 8), marginL + 4, y + 25);
+  pdf.text(fitText(pdf, `Demandeur : ${v.demandeurNom || v.commercialNom} (${v.demandeurRole || 'Commercial'})`, cardW - 8), marginL + 4, y + 31);
+
+  // Carte Magasin
+  pdf.setFillColor(248, 250, 252);
+  pdf.roundedRect(card2X, y, cardW, cardH, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('VALIDATION & MAGASIN PRODUITS FINIS', card2X + 4, y + 6);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(51, 65, 85);
+  pdf.text(fitText(pdf, `Magasinier : ${v.magasinierNom}`, cardW - 8), card2X + 4, y + 13);
+  pdf.text(fitText(pdf, `Validation Direction : ${v.valideParDirection || 'Validé Direction Usine'}`, cardW - 8), card2X + 4, y + 19);
+  pdf.text(fitText(pdf, `Statut Bon : ${v.statut}`, cardW - 8), card2X + 4, y + 25);
+  pdf.text(fitText(pdf, `Date validation : ${v.dateValidationDirection || v.date}`, cardW - 8), card2X + 4, y + 31);
+
+  y += cardH + 7;
+
+  // TABLEAU RÉCAPITULATIF PRODUIT CONFIÉ
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(marginL, y, contentW, 7.5, 'F');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('PRODUIT CONFIÉ', marginL + 4, y + 5);
+  pdf.text('FORMAT FARDEAU', marginL + 80, y + 5);
+  pdf.text('QTÉ LOTS/FARDEAUX', marginL + 130, y + 5, { align: 'right' });
+  pdf.text('TOTAL PIÈCES ALVÉOLES', marginL + 178, y + 5, { align: 'right' });
+
+  y += 7.5;
+  const rowH = 9;
+  pdf.setFillColor(255, 255, 255);
+  pdf.rect(marginL, y, contentW, rowH, 'F');
+  pdf.setDrawColor(226, 232, 240);
+  pdf.line(marginL, y + rowH, marginL + contentW, y + rowH);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text(fitText(pdf, v.produitNom, 72), marginL + 4, y + 5.5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(71, 85, 105);
+  pdf.text('Paquets de 100 unités', marginL + 80, y + 5.5);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(15, 23, 42);
+  pdf.text(`${v.quantiteLots.toLocaleString('fr-FR')} lots`, marginL + 130, y + 5.5, { align: 'right' });
+  const totalUnits = v.quantiteUnites || (v.quantiteLots * 100);
+  pdf.text(`${totalUnits.toLocaleString('fr-FR')} pcs`, marginL + 178, y + 5.5, { align: 'right' });
+
+  y += rowH + 6;
+
+  // IMPACT STOCKS
+  if (v.stockUsineAvant !== undefined || v.stockUsineApres !== undefined) {
+    pdf.setFillColor(241, 245, 249);
+    pdf.roundedRect(marginL, y, contentW, 14, 2, 2, 'F');
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(30, 41, 59);
+    pdf.text('IMPACT INVENTAIRE USINE :', marginL + 4, y + 5.5);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7);
+    pdf.setTextColor(71, 85, 105);
+    const stockAv = v.stockUsineAvant !== undefined ? `${v.stockUsineAvant.toLocaleString('fr-FR')} fardeaux` : '—';
+    const stockAp = v.stockUsineApres !== undefined ? `${v.stockUsineApres.toLocaleString('fr-FR')} fardeaux` : '—';
+    pdf.text(`Stock avant sortie : ${stockAv}   |   Décompte sortie : -${v.quantiteLots.toLocaleString('fr-FR')} fardeaux   |   Stock restant usine : ${stockAp}`, marginL + 4, y + 10.5);
+    y += 18;
+  }
+
+  // CONDITIONS & ENGAGEMENT DU COMMERCIAL
+  const condH = 26;
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, contentW, condH, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('CONDITIONS ET ENGAGEMENT DE TOURNÉE COMMERCIALE', marginL + 4, y + 5.5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.8);
+  pdf.setTextColor(71, 85, 105);
+  pdf.text("1. L'agent commercial reconnaît avoir réceptionné l'intégralité des fardeaux mentionnés ci-dessus en parfait état.", marginL + 4, y + 10.5);
+  pdf.text("2. Les marchandises demeurent sous son entière garde et responsabilité jusqu'à la vente encaissée ou retour usine.", marginL + 4, y + 15);
+  pdf.text("3. Tout invendu doit être réintégré au magasin sous 48h via un Bon de Retour d'Invendus officiel (CDC Section 6.7).", marginL + 4, y + 19.5);
+  if (v.observations) {
+    pdf.text(fitText(pdf, `Remarque : ${v.observations}`, contentW - 8), marginL + 4, y + 24);
+  }
+
+  y += condH + 6;
+
+  // VISAS ET SIGNATURES
+  const sigBoxH = 34;
+  pdf.setDrawColor(203, 213, 225);
+  pdf.roundedRect(marginL, y, cardW, sigBoxH, 2, 2, 'D');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('LE MAGASINIER USINE', marginL + 4, y + 5.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(fitText(pdf, `Nom : ${v.magasinierNom}`, cardW - 8), marginL + 4, y + 11);
+  pdf.text('Mention : « Colisage et conformité validés »', marginL + 4, y + 15);
+  pdf.text('Signature & Cachet Usine :', marginL + 4, y + 27);
+
+  pdf.roundedRect(card2X, y, cardW, sigBoxH, 2, 2, 'D');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('LE COMMERCIAL PRENANT EN CHARGE', card2X + 4, y + 5.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(fitText(pdf, `Nom : ${v.commercialNom}`, cardW - 8), card2X + 4, y + 11);
+  pdf.text('Mention : « Pris en charge pour tournée »', card2X + 4, y + 15);
+  pdf.text('Date & Signature du Commercial :', card2X + 4, y + 27);
+
+  // FOOTER A4
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(148, 163, 184);
+  pdf.text(`BS ALVÉOLES SUARL — Bon de Sortie Commerciale A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+
+  pdf.save(`BSC_${v.numeroBon}.pdf`);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// EXPORT BON DE RETOUR COMMERCIAL / INVENDUS (BRC OFFICIEL A4)
+// ══════════════════════════════════════════════════════════════════════════
+export async function exportCommercialReturnVoucherPdf(
+  r: CommercialReturnVoucher,
+  themeHex: string = '#7c3aed'
+): Promise<void> {
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = pdf.internal.pageSize.getWidth();
+  const pageH = pdf.internal.pageSize.getHeight();
+  const marginL = 14;
+  const marginR = 14;
+  const contentW = pageW - marginL - marginR;
+  const cardW = (contentW - 6) / 2;
+
+  const [pr, pg, pb] = hexToRgb(themeHex);
+  const logoUrl = await getLogoBase64();
+
+  // BANDEAU EN-TÊTE
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 0, pageW, 28, 'F');
+  pdf.setFillColor(217, 119, 6);
+  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+
+  let textX = marginL;
+  if (logoUrl) {
+    try {
+      pdf.addImage(logoUrl, 'PNG', marginL, 3, 22, 22);
+      textX = marginL + 25;
+    } catch (_) {}
+  }
+
+  pdf.setTextColor(255, 255, 255);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(13);
+  pdf.text('BS ALVÉOLES SUARL', textX, 10.5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.text("Unité Industrielle de Fabrication d'Alvéoles • Diass / Sindia / Mbour / Dakar", textX, 16);
+  pdf.text("BON DE RETOUR D'INVENDUS DE TOURNÉE & CONTRÔLE QUALITÉ", textX, 21.5);
+
+  pdf.setFontSize(7.5);
+  pdf.text(`RÉF : ${r.numeroRetour}`, pageW - marginR, 11, { align: 'right' });
+  pdf.text(`Date : ${r.date} ${r.heure ? 'à ' + r.heure : ''}`, pageW - marginR, 16.5, { align: 'right' });
+  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
+
+  let y = 35;
+  pdf.setTextColor(15, 23, 42);
+  pdf.setFontSize(13);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text(`BON DE RETOUR INVENDUS N° ${r.numeroRetour}`, marginL, y);
+
+  y += 5.5;
+  pdf.setFontSize(8);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(100, 116, 139);
+  pdf.text('Clôture de tournée, réintégration en stock ou recyclage pulpeur • CDC Section 6.7', marginL, y);
+
+  // 2 CARTES SYMETRIQUES (COMMERCIAL / QUALITÉ & MAGASIN)
+  y += 6;
+  const cardH = 34;
+  const card2X = marginL + cardW + 6;
+
+  // Carte Commercial
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, cardW, cardH, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('COMMERCIAL & MOTIF DE RETOUR', marginL + 4, y + 6);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(51, 65, 85);
+  pdf.text(fitText(pdf, `Commercial : ${r.commercialNom}`, cardW - 8), marginL + 4, y + 13);
+  pdf.text(fitText(pdf, `Motif : ${r.motif || 'Fin de tournée / Invendus de prospection'}`, cardW - 8), marginL + 4, y + 19);
+  pdf.text(fitText(pdf, `Statut : ${r.statut}`, cardW - 8), marginL + 4, y + 25);
+  pdf.text(fitText(pdf, `Date déclaration : ${r.date}`, cardW - 8), marginL + 4, y + 31);
+
+  // Carte Magasin & Qualité
+  pdf.setFillColor(248, 250, 252);
+  pdf.roundedRect(card2X, y, cardW, cardH, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('CONTRÔLE RÉCEPTION & DÉCISION', card2X + 4, y + 6);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(51, 65, 85);
+  pdf.text(fitText(pdf, `Contrôleur : ${r.magasinierNom || 'Responsable Contrôle Qualité'}`, cardW - 8), card2X + 4, y + 13);
+  pdf.text(fitText(pdf, `Décision : ${r.decision || r.statut}`, cardW - 8), card2X + 4, y + 19);
+  pdf.text(fitText(pdf, `Date validation : ${r.dateValidation || r.dateTraitement || r.date}`, cardW - 8), card2X + 4, y + 25);
+  pdf.text(fitText(pdf, `Procédure : Contrôle physique & hygrométrie`, cardW - 8), card2X + 4, y + 31);
+
+  y += cardH + 7;
+
+  // TABLEAU RÉCAPITULATIF DES MARCHANDISES RETOURNÉES
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(marginL, y, contentW, 7.5, 'F');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('PRODUIT RETOURNÉ', marginL + 4, y + 5);
+  pdf.text('DÉCISION QUALITÉ', marginL + 75, y + 5);
+  pdf.text('QTÉ LOTS/FARDEAUX', marginL + 130, y + 5, { align: 'right' });
+  pdf.text('TOTAL ALVÉOLES', marginL + 178, y + 5, { align: 'right' });
+
+  y += 7.5;
+  const rowH = 10;
+  pdf.setFillColor(255, 255, 255);
+  pdf.rect(marginL, y, contentW, rowH, 'F');
+  pdf.setDrawColor(226, 232, 240);
+  pdf.line(marginL, y + rowH, marginL + contentW, y + rowH);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text(fitText(pdf, r.produitNom, 68), marginL + 4, y + 6);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7);
+  const decisionLabel = r.statut === 'ACCEPTE_CONFORME'
+    ? '✓ Conforme (Réintégré au stock Usine)'
+    : r.statut === 'NON_CONFORME_RECYCLE'
+    ? '♻️ Non conforme (Recyclé au pulpeur)'
+    : r.statut;
+  pdf.setTextColor(r.statut === 'ACCEPTE_CONFORME' ? 16 : 180, r.statut === 'ACCEPTE_CONFORME' ? 120 : 83, 70);
+  pdf.text(fitText(pdf, decisionLabel, 50), marginL + 75, y + 6);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(15, 23, 42);
+  pdf.setFontSize(8);
+  pdf.text(`${r.quantiteLots.toLocaleString('fr-FR')} lots`, marginL + 130, y + 6, { align: 'right' });
+  const totalUnitsRet = r.quantiteUnites || (r.quantiteLots * 100);
+  pdf.text(`${totalUnitsRet.toLocaleString('fr-FR')} pcs`, marginL + 178, y + 6, { align: 'right' });
+
+  y += rowH + 6;
+
+  // CADRE OBSERVATIONS QUALITÉ
+  const obsH = 22;
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, contentW, obsH, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('RAPPORT DE CONTRÔLE QUALITÉ & OBSERVATIONS', marginL + 4, y + 5.5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7);
+  pdf.setTextColor(71, 85, 105);
+  const obsContent = r.observations || 'Fardeaux vérifiés à la réception physique. Examen visuel d\'absence de moisissure, propreté et déformation conforme.';
+  pdf.text(fitText(pdf, obsContent, contentW - 8), marginL + 4, y + 11.5);
+  const destMention = r.statut === 'ACCEPTE_CONFORME'
+    ? 'Orientation du lot : Réintégration validée dans le stock de produits finis disponibles pour vente.'
+    : 'Orientation du lot : Déclassement et acheminement vers le bac de pulpage pour recyclage intégral.';
+  pdf.text(fitText(pdf, destMention, contentW - 8), marginL + 4, y + 17);
+
+  y += obsH + 6;
+
+  // VISAS ET SIGNATURES
+  const sigBoxH = 34;
+  pdf.setDrawColor(203, 213, 225);
+  pdf.roundedRect(marginL, y, cardW, sigBoxH, 2, 2, 'D');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('LE COMMERCIAL DÉCLARANT', marginL + 4, y + 5.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(fitText(pdf, `Nom : ${r.commercialNom}`, cardW - 8), marginL + 4, y + 11);
+  pdf.text('Mention : « Restitution effectuée en fin de tournée »', marginL + 4, y + 15);
+  pdf.text('Date & Signature du Commercial :', marginL + 4, y + 27);
+
+  pdf.roundedRect(card2X, y, cardW, sigBoxH, 2, 2, 'D');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('LE CONTRÔLEUR QUALITÉ / MAGASIN', card2X + 4, y + 5.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(fitText(pdf, `Nom : ${r.magasinierNom || 'Responsable Réception Usine'}`, cardW - 8), card2X + 4, y + 11);
+  pdf.text('Mention : « Contrôle qualité effectué, stock mis à jour »', card2X + 4, y + 15);
+  pdf.text('Signature & Cachet Usine :', card2X + 4, y + 27);
+
+  // FOOTER A4
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(148, 163, 184);
+  pdf.text(`BS ALVÉOLES SUARL — Bon de Retour Commercial A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+
+  pdf.save(`BRC_${r.numeroRetour}.pdf`);
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// EXPORT CONTRAT COMMERCIAL B2B (CONTRAT CADRE OFFICIEL A4)
+// ══════════════════════════════════════════════════════════════════════════
+export async function exportContractPdf(
+  ctr: CommercialContract,
+  themeHex: string = '#059669'
+): Promise<void> {
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = pdf.internal.pageSize.getWidth();
+  const pageH = pdf.internal.pageSize.getHeight();
+  const marginL = 14;
+  const marginR = 14;
+  const contentW = pageW - marginL - marginR;
+  const cardW = (contentW - 6) / 2;
+
+  const [pr, pg, pb] = hexToRgb(themeHex);
+  const logoUrl = await getLogoBase64();
+
+  // BANDEAU EN-TÊTE
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 0, pageW, 28, 'F');
+  pdf.setFillColor(217, 119, 6);
+  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+
+  let textX = marginL;
+  if (logoUrl) {
+    try {
+      pdf.addImage(logoUrl, 'PNG', marginL, 3, 22, 22);
+      textX = marginL + 25;
+    } catch (_) {}
+  }
+
+  pdf.setTextColor(255, 255, 255);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(13);
+  pdf.text('BS ALVÉOLES SUARL', textX, 10.5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.text("Unité Industrielle de Fabrication d'Alvéoles • Diass / Sindia / Mbour / Dakar", textX, 16);
+  pdf.text("CONTRAT CADRE B2B D'APPROVISIONNEMENT EN ALVÉOLES STANDARD", textX, 21.5);
+
+  pdf.setFontSize(7.5);
+  pdf.text(`CONTRAT : ${ctr.numeroContrat}`, pageW - marginR, 11, { align: 'right' });
+  pdf.text(`Signature : ${ctr.dateSignature || ctr.dateDebut}`, pageW - marginR, 16.5, { align: 'right' });
+  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
+
+  let y = 35;
+  pdf.setTextColor(15, 23, 42);
+  pdf.setFontSize(13);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text(`CONTRAT COMMERCIAL B2B N° ${ctr.numeroContrat}`, marginL, y);
+
+  y += 5.5;
+  pdf.setFontSize(8);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(100, 116, 139);
+  pdf.text('Partenariat de fourniture régulière d\'alvéoles avicoles • Section 7.2 CDC', marginL, y);
+
+  // 2 CARTES SYMETRIQUES (CLIENT / ENGAGEMENTS)
+  y += 6;
+  const cardH = 36;
+  const card2X = marginL + cardW + 6;
+
+  // Carte Client
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, cardW, cardH, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('CLIENT CONTRACTUEL PARTENAIRE', marginL + 4, y + 6);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(51, 65, 85);
+  pdf.text(fitText(pdf, `Raison Sociale : ${ctr.clientNom}`, cardW - 8), marginL + 4, y + 13);
+  pdf.text(fitText(pdf, `Statut Contrat : ${ctr.statut}`, cardW - 8), marginL + 4, y + 19);
+  pdf.text(fitText(pdf, `Fréquence livraisons : ${ctr.frequenceLivraison}`, cardW - 8), marginL + 4, y + 25);
+  pdf.text(fitText(pdf, `Conditions règlement : ${ctr.conditionsPaiement}`, cardW - 8), marginL + 4, y + 31);
+
+  // Carte Engagements
+  pdf.setFillColor(248, 250, 252);
+  pdf.roundedRect(card2X, y, cardW, cardH, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('PÉRIODE ET CONDITIONS TARIFAIRES', card2X + 4, y + 6);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(51, 65, 85);
+  pdf.text(fitText(pdf, `Durée de l'engagement : ${ctr.dureeMois} mois`, cardW - 8), card2X + 4, y + 13);
+  pdf.text(fitText(pdf, `Période active : Du ${ctr.dateDebut} au ${ctr.dateFin}`, cardW - 8), card2X + 4, y + 19);
+  pdf.text(fitText(pdf, `Prix alvéole : ${ctr.prixContractuelAlveole} FCFA / unité`, cardW - 8), card2X + 4, y + 25);
+  pdf.text(fitText(pdf, `Prix fardeau : ${ctr.prixContractuelLot.toLocaleString('fr-FR')} FCFA / lot de 100`, cardW - 8), card2X + 4, y + 31);
+
+  y += cardH + 7;
+
+  // TABLEAU RÉCAPITULATIF DES VOLUMES & COUVERTURE
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(marginL, y, contentW, 7.5, 'F');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('ÉLÉMENT DU CONTRAT', marginL + 4, y + 5);
+  pdf.text('VOL. FARDEAUX (100u)', marginL + 90, y + 5, { align: 'right' });
+  pdf.text('VOL. ALVÉOLES', marginL + 135, y + 5, { align: 'right' });
+  pdf.text('TAUX D\'EXÉCUTION', marginL + 178, y + 5, { align: 'right' });
+
+  y += 7.5;
+
+  const couvPct = ctr.volumeTotalContractuelLots > 0
+    ? Math.round((ctr.volumeLivreLots / ctr.volumeTotalContractuelLots) * 100)
+    : 0;
+
+  const rows = [
+    {
+      label: 'Volume mensuel minimum garanti',
+      fard: ctr.volumeMensuelLots,
+      unites: ctr.volumeMensuelLots * 100,
+      extra: 'Cadence mensuelle'
+    },
+    {
+      label: 'Volume total contractuel sur la durée',
+      fard: ctr.volumeTotalContractuelLots,
+      unites: ctr.volumeTotalContractuelLots * 100,
+      extra: '100% de la commande'
+    },
+    {
+      label: 'Volume cumulé déjà livré à ce jour',
+      fard: ctr.volumeLivreLots,
+      unites: ctr.volumeLivreLots * 100,
+      extra: `${couvPct}% exécuté`
+    },
+    {
+      label: 'Solde contractuel restant à livrer',
+      fard: ctr.volumeRestantLots,
+      unites: ctr.volumeRestantLots * 100,
+      extra: `${100 - couvPct}% restant`
+    }
+  ];
+
+  rows.forEach((rw, idx) => {
+    const rowH = 7.5;
+    if (idx % 2 === 1) {
+      pdf.setFillColor(248, 250, 252);
+      pdf.rect(marginL, y, contentW, rowH, 'F');
+    }
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(marginL, y + rowH, marginL + contentW, y + rowH);
+
+    pdf.setFont('helvetica', idx >= 2 ? 'bold' : 'normal');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(15, 23, 42);
+    pdf.text(fitText(pdf, rw.label, 65), marginL + 4, y + 5);
+
+    pdf.text(`${rw.fard.toLocaleString('fr-FR')} fard.`, marginL + 90, y + 5, { align: 'right' });
+    pdf.text(`${rw.unites.toLocaleString('fr-FR')} pcs`, marginL + 135, y + 5, { align: 'right' });
+
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(idx === 2 ? 16 : idx === 3 ? 180 : 30, idx === 2 ? 120 : idx === 3 ? 83 : 41, 59);
+    pdf.text(rw.extra, marginL + 178, y + 5, { align: 'right' });
+
+    y += rowH;
+  });
+
+  y += 6;
+
+  // CLAUSES ET MENTIONS LÉGALES
+  const clauseH = 24;
+  pdf.setFillColor(248, 250, 252);
+  pdf.setDrawColor(226, 232, 240);
+  pdf.roundedRect(marginL, y, contentW, clauseH, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('CLAUSES CONTRACTUELLES ET DISPOSITIONS GÉNÉRALES', marginL + 4, y + 5.5);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.8);
+  pdf.setTextColor(71, 85, 105);
+  pdf.text("1. Exonération TVA : Produits destinés à l'élevage avicole sénégalais, exonérés de TVA conformément au CGI du Sénégal.", marginL + 4, y + 10.5);
+  pdf.text("2. Qualité : Alvéoles fabriquées en fibres 100% recyclées avec adjuvants hydrofuges, garantissant une protection maximale contre la casse.", marginL + 4, y + 14.5);
+  pdf.text("3. Priorité logistique : Le client contractuel bénéficie d'une priorité de planification d'approvisionnement en cas de forte tension matière.", marginL + 4, y + 18.5);
+
+  y += clauseH + 6;
+
+  // VISAS ET SIGNATURES
+  const sigBoxH = 34;
+  pdf.setDrawColor(203, 213, 225);
+  pdf.roundedRect(marginL, y, cardW, sigBoxH, 2, 2, 'D');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('POUR LE FOURNISSEUR (BS ALVÉOLES)', marginL + 4, y + 5.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text('Représenté par : La Direction Commerciale Usine', marginL + 4, y + 11);
+  pdf.text('Mention : « Bon pour accord et engagement d\'approvisionnement »', marginL + 4, y + 15);
+  pdf.text('Date, Signature & Cachet Entreprise :', marginL + 4, y + 27);
+
+  pdf.roundedRect(card2X, y, cardW, sigBoxH, 2, 2, 'D');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('POUR LE CLIENT CONTRACTUEL', card2X + 4, y + 5.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(100, 116, 139);
+  pdf.text(fitText(pdf, `Représenté par : ${ctr.clientNom}`, cardW - 8), card2X + 4, y + 11);
+  pdf.text('Mention : « Lu et approuvé, bon pour accord commercial »', card2X + 4, y + 15);
+  pdf.text('Date, Signature & Cachet Client :', card2X + 4, y + 27);
+
+  // FOOTER A4
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(148, 163, 184);
+  pdf.text(`BS ALVÉOLES SUARL — Contrat Commercial Cadre A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+
+  pdf.save(`CONTRAT_${ctr.numeroContrat}.pdf`);
 }

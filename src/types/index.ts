@@ -228,8 +228,27 @@ export interface IntrantStockMovement {
   photosUrls?: string[];             // Photos de la réception (URLs)
 }
 
-// Relevés de Shifts & Indicateurs de Productivité Industriels (CDC Section 5.1 & 5.2)
-export type ShiftType = 'MATIN_06H_14H' | 'SOIR_14H_22H' | 'NUIT_22H_06H';
+// Relevés de Shifts & Indicateurs de Productivité Industriels (CDC Section 5.1 & 5.2 - Organisation en Shift Unique)
+export type ShiftType = 'SHIFT_UNIQUE_JOURNEE' | 'MATIN_06H_14H' | 'SOIR_14H_22H' | 'NUIT_22H_06H';
+
+// Cycle de Recyclage & Circuit Fermé de l'Eau de Procédé (Moulage -> Récupération -> Réutilisation)
+export interface WaterRecyclingCycleRecord {
+  id: string; // Ex: REC-EAU-20261107-001
+  numeroCycle: string;
+  date: string;
+  heure: string;
+  shift: ShiftType;
+  ligneProduction: string;
+  responsableNom: string; // Responsable de Production
+  volumeInitialInjecteM3: number; // Volume total d'eau introduit au pulpeur / cuve (ex: 100 m³)
+  volumeRecupereM3: number; // Volume d'eau aspiré sous vide / pressé et réinjecté en bâche (ex: 75 m³)
+  volumeConsommeM3: number; // Eau évaporée dans les alvéoles au séchage (Initial - Récupéré, ex: 25 m³)
+  volumeAppointNecessaireM3: number; // Eau fraîche d'appoint à ajouter pour la prochaine production (ex: 25 m³)
+  tauxRecyclagePourcent: number; // (volumeRecupereM3 / volumeInitialInjecteM3) * 100 (ex: 75%)
+  niveauActuelBacheM3: number; // Niveau d'eau disponible dans la bâche pour la production suivante
+  observations?: string;
+  statut: 'VALIDE';
+}
 
 export type ShiftValidationStatus = 'BROUILLON' | 'SOUMIS_VALIDATION' | 'VALIDE' | 'REJETE';
 
@@ -518,13 +537,32 @@ export interface MaterialExitRequest {
   quantiteKgDemandee: number;
   shift: ShiftType;
   ligneProduction: string;
-  demandeurNom: string; // Responsable Production / Chef de quart
+  demandeurNom: string; // Responsable Production (Émetteur de la demande)
   motifBesoins: string; // Alimentation pulpeur, dosage intrants CMC/amidon...
   statut: 'EN_ATTENTE_AUTORISATION' | 'APPROUVEE_DESTOCKEE' | 'REJETEE';
-  autorisePar?: string; // Magasinier / Responsable Stock
+  autorisePar?: string; // Chef de l'Entreprise / Direction Générale
   dateAutorisation?: string;
   numeroBonSortieGenere?: string;
   motifRefus?: string;
+  observations?: string;
+}
+
+// ─── Historique Achats par Période Client ────────────────────────────────────
+export interface ClientAchatPeriode {
+  id: string;
+  clientId: string;
+  periode: string;              // Ex: "Octobre 2026", "T4-2026"
+  typePeriode: 'MENSUEL' | 'TRIMESTRIEL' | 'SEMESTRIEL';
+  dateDebut: string;
+  dateFin: string;
+  quantiteLotsAchetes: number;  // Nb fardeaux de 100 alvéoles achetés
+  quantiteAlveolesAchetees: number;
+  prixUnitaireLotFCFA: number;  // Prix du lot appliqué sur cette période
+  remisePeriodePourcent?: number; // % remise accordée pour cette période
+  montantBrutFCFA: number;
+  montantRemiseFCFA?: number;
+  montantNetFCFA: number;
+  statut: 'CONFIRME' | 'FACTURE' | 'PAYE' | 'EN_ATTENTE';
   observations?: string;
 }
 
@@ -545,6 +583,7 @@ export interface Client {
   latitude?: number;
   longitude?: number;
   coordonneesGPS?: { latitude: number; longitude: number };
+  distanceUsineKm?: number; // Distance calculée par rapport à l'usine BS-DISTRIBUTION (14.525421, -17.009453)
   capaciteFermePoules?: number;
   consommationMensuelleEstimeeAlveoles?: number;
   potentielCommercialLotsMois?: number;  // Potentiel commercial estimé (CDC 7.1)
@@ -557,6 +596,23 @@ export interface Client {
   notes?: string;
   dateCreation?: string;
   derniereActivite?: string;             // Date de la dernière transaction
+
+  // ─── Type de Relation Client & Conditions Commerciales Spécifiques ───────
+  typeRelationClient?: 'CLIENT_SOUS_CONTRAT' | 'CLIENT_PONCTUEL'; // Contrat B2B ou achat au comptoir
+  frequenceAchat?: 'HEBDOMADAIRE' | 'MENSUEL' | 'BIMENSUEL' | 'PONCTUEL_A_LA_DEMANDE'; // Période d'approvisionnement
+  volumePrevisionnelLots?: number;       // Volume prévisionnel par période (lots de 100)
+  numeroContratRef?: string;             // Référence du contrat B2B signé le cas échéant
+  remiseAccordeesPourcent?: number;      // % de remise accordée à ce client (hors catalogue)
+  tauxRemisePersonnalisePourcent?: number; // Taux de remise personnalisé négocié (si différent du standard)
+  prixSpecifiqueLotFCFA?: number;        // Prix lot spécial négocié avec ce client (si ≠ 3 500 FCFA)
+  prixSpecifiqueAlveoleFCFA?: number;    // Prix alv. spécial négocié avec ce client (si ≠ 35 FCFA)
+  conditionsPaiementNegociees?: string;  // Conditions spécifiques négociées (ex: "30 jours fin de mois")
+
+  // ─── Historique des Achats par Période ───────────────────────────────────
+  achatsPeriodes?: ClientAchatPeriode[];  // Tableau des achats par trimestre/mois
+  volumeMoyenMensuelLotsReel?: number;    // Volume moyen mensuel réel constaté (calculé)
+  totalFardeauxAchetesHistorique?: number; // Total fardeaux achetés depuis création
+  totalMontantAchatsHistoriqueFCFA?: number; // Montant total historique des achats
 }
 
 // Commandes & Factures
@@ -739,7 +795,13 @@ export interface CommercialExitVoucher {
   destinationZone?: string;
   vehiculeImmatriculation?: string;
   magasinierNom: string;
-  statut: 'REMIS' | 'CONFIRME_PAR_COMMERCIAL' | 'VALIDE';
+  demandeurNom?: string;
+  demandeurRole?: string;
+  statut: 'EN_ATTENTE_VALIDATION_DIRECTION' | 'VALIDE' | 'REJETE' | 'REMIS' | 'CONFIRME_PAR_COMMERCIAL';
+  valideParDirection?: string;
+  dateValidationDirection?: string;
+  heureValidationDirection?: string;
+  motifRefusDirection?: string;
   observations?: string;
 }
 
@@ -903,6 +965,31 @@ export interface FactorySystemParameters {
   seuilAlerteEcheanceContratJours?: number; // Alerte avant échéance contrat B2B (ex: 30 j)
   seuilAlerteEcartInventaireValeurFCFA?: number; // Tolérance écart financier inventaire (ex: 50 000 FCFA)
 
+  // ─── Normes des pourcentages de seuil industriels, qualité & primes ─────────
+  seuilDisponibiliteMachineMinPourcent?: number; // Disponibilité machine min contractuelle (ex: 90.0 %)
+  seuilHumiditeResiduelleMinPourcent?: number; // Humidité résiduelle min séchage (ex: 7.0 %)
+  seuilHumiditeResiduelleMaxPourcent?: number; // Humidité résiduelle max tolérée séchage (ex: 9.0 %)
+  seuilPerteTriPapierMaxPourcent?: number; // Taux de rejet/perte max admissible au tri (ex: 5.0 %)
+  primePourcentEconomieMaintenance?: number; // Part redistribuée économie maintenance (ex: 30.0 %)
+  primePourcentValeurMatiereEconomisee?: number; // Part redistribuée rendement matière économisée (ex: 20.0 %)
+  primePourcentEconomieEau?: number; // Part redistribuée économie eau & process (ex: 25.0 %)
+  plafondMaxPrimesResultatBrutPourcent?: number; // Plafond total primes semestrielles en % du résultat brut (ex: 20.0 %)
+  seuilAlerteStockSecuriteMatierePourcent?: number; // Seuil stock de sécurité matière en % stock max (ex: 20.0 %)
+  seuilAlerteCritiqueIntrantsPourcent?: number; // Seuil alerte critique réapprovisionnement intrants (ex: 15.0 %)
+  seuilEcartInventaireTolerePourcent?: number; // Tolérance d'écart inventaire physique vs théorique (ex: 2.0 %)
+
+  // ─── Paramètres Eau Industrielle & Recyclage (Circuit Fermé) ─────────────
+  seuilAlerteVolumeEauBacheMinM3?: number;    // Seuil d'alerte niveau bâche min (ex: 20 m³)
+  seuilAlerteTauxRecyclageEauMinPourcent?: number; // Taux de recyclage eau min acceptable (ex: 60%)
+  volumeEauCycleStandardM3?: number;          // Volume eau standard injecté par cycle de production (ex: 100 m³)
+  seuilEcartVolumeEauTolerePourcent?: number; // Tolérance écart volume eau (ex: 10%)
+
+  // ─── Localisation Géographique Officielle de l'Usine BS-DISTRIBUTION ─────────
+  usineLatitude?: number; // 14.525421
+  usineLongitude?: number; // -17.009453
+  usineZone?: string; // Sindia / Diass / Mbour (Thiès / Dakar)
+  usineMapsUrl?: string; // https://maps.google.com/?q=14.525421,-17.009453
+
   derniereModification?: string;
   modifiePar?: string;
   motifDerniereModification?: string;
@@ -956,5 +1043,105 @@ export interface ShiftAttendanceRecord {
   tachesHoraires: ShiftTaskLog[];
   observations?: string;
 }
+
+// ─── Fiches Opérationnelles Journalières (Annexe Usine d'Alvéoles de Papier Recyclé) ─────
+export type DailyFicheType =
+  | 'FICHE_1_RECEPTION_TRI'
+  | 'FICHE_2_PULPAGE'
+  | 'FICHE_3_MOULAGE'
+  | 'FICHE_4_SECHAGE_QC'
+  | 'FICHE_5_CONDITIONNEMENT'
+  | 'FICHE_6_NETTOYAGE_CLOTURE';
+
+export interface DailyOperationalSheetRecord {
+  id: string; // ex: F1-20261106-001
+  numeroFiche: string;
+  typeFiche: DailyFicheType;
+  date: string; // YYYY-MM-DD
+  heure: string; // HH:mm
+  shift?: ShiftType;
+  agentResponsable: string;
+  chefEquipe: string;
+  statutValidation: 'BROUILLON' | 'VALIDE' | 'REJETE';
+  dateValidation?: string;
+  heureValidation?: string;
+  signatureChefEquipe?: string;
+  observations?: string;
+  donnees: Record<string, any>;
+  auditLogId?: string;
+}
+
+// ─── Checklist Démarrage de Ligne & Audit Horodaté (Procédure Obligatoire) ───
+export interface StartupChecklistRecord {
+  id: string; // ex: CHK-START-20261106
+  date: string; // YYYY-MM-DD
+  heureDebutChecklist: string; // HH:mm
+  heureValidation?: string; // HH:mm
+  shift: ShiftType;
+  ligneProduction: string;
+  chefEquipeNom: string;
+  chefEquipeSignature?: string;
+  statutValidation: 'EN_ATTENTE' | 'VALIDE' | 'REFUSE';
+  itemsVerifies: {
+    alimentationElectriqueTGBT: boolean; // Armoire TGBT 380V enclenchée
+    arriveeEauPression: boolean; // Arrivée d'eau ouverte & pression nominale
+    pulpeurPropreteCuve: boolean; // Hydrapulpeur vide, propre et pales libres
+    pompesSousPression: boolean; // Pompes à pâte & vide opérationnelles
+    compresseurAirDemoulage: boolean; // Compresseur d'air 6-8 bars calibré
+    moulesAluminiumPositionnes: boolean; // Moules propres et alignés
+    sechoirChambreThermique: boolean; // Séchoir propre et vide
+    circuitBoucleFermeeEau: boolean; // Circuit récupération d'eau actif
+    epiPortesPersonnel: boolean; // Gants, bottes, masques portés
+    autorisationChefEquipe: boolean; // Accord explicite chef d'équipe
+  };
+  remarques?: string;
+  dateCreation: string;
+  auditLogId?: string;
+}
+
+// ─── Stratégie de Performance & Primes Semestrielles (Document Contractuel) ─
+export interface PerformanceSemesterRecord {
+  id: string; // ex: PERF-2026-S1
+  semestre: 'S1_JAN_JUIN' | 'S2_JUIL_DEC';
+  annee: number;
+  periodeLabel: string; // ex: "Janvier - Juin 2026"
+  dateCalcul: string;
+  statutValidation: 'BROUILLON' | 'VALIDE_DIRECTION' | 'APPROUVE_ASSOCIES' | 'SUSPENDU';
+  validePar?: string;
+  dateValidation?: string;
+
+  // Données de base consolidées
+  totalAlveolesProduites: number;
+  moyenneMensuelleAlveoles: number;
+  heuresEffectivesTotal: number;
+  tauxRebutMoyenPourcent: number; // Cible <= 5%
+  rendementMatiereMoyen: number; // Cible >= 35 alv/kg
+  disponibiliteMachinePourcent: number; // Cible >= 90%
+  arretsMajeursEntretien: number; // Cible = 0
+
+  // Finances & Dépenses réelles
+  budgetMaintenanceRefFCFA: number; // 1 200 000 FCFA / semestre (200k/mois)
+  depensesMaintenanceReellesFCFA: number;
+  economieMaintenanceNetteFCFA: number;
+
+  budgetEauRefFCFA: number; // 1 080 000 FCFA / semestre (180k/mois)
+  facturesEauReellesFCFA: number;
+  economieEauNetteFCFA: number;
+
+  prixPapierUnitaireKgFCFA: number; // Réf 250 FCFA/kg
+  papierConsommeKgTotal: number;
+
+  // Primes Calculées (Selon pourcentages contractuels)
+  primeMaintenanceFCFA: number; // 30% économie nette
+  primeProductiviteFCFA: number; // Tranches de 10 000 alv excédentaires
+  primeRendementMatiereFCFA: number; // 20% valeur matière économisée si >= 36 alv/kg
+  primeDisciplineEauFCFA: number; // 25% économie eau si volume et qualité OK
+  totalPrimesDistribueesFCFA: number;
+
+  // Verrous & Clauses d'Exclusion
+  conditionsRemplies: boolean;
+  motifsExclusion: string[];
+}
+
 
 

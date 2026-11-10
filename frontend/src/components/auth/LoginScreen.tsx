@@ -56,16 +56,16 @@ const USERS: (User & { password: string; roleLabel: string })[] = [
 ];
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
-  const [email, setEmail]             = useState('');
-  const [password, setPassword]       = useState('');
-  const [showPwd, setShowPwd]         = useState(false);
-  const [error, setError]             = useState('');
-  const [loading, setLoading]         = useState(false);
-  
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPwd, setShowPwd] = useState(false);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
   // Forgot Password & Public Portal Modal State
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [showPublicModal, setShowPublicModal] = useState(false);
-  const [forgotEmail, setForgotEmail]         = useState('');
+  const [forgotEmail, setForgotEmail] = useState('');
   const [resetSuccessMsg, setResetSuccessMsg] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -115,9 +115,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
         {/* Brand Official Logo Display */}
         <div className="text-center">
           <div className="p-4 bg-slate-900/90 border border-amber-500/40 rounded-3xl backdrop-blur-xl shadow-2xl inline-block mb-3">
-            <img 
-              src="/logo.png" 
-              alt="BS DISTRIBUTION Logo Officiel" 
+            <img
+              src="/logo.png"
+              alt="BS DISTRIBUTION Logo Officiel"
               className="h-20 w-auto object-contain mx-auto"
             />
           </div>
@@ -234,11 +234,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
                   key={u.id}
                   type="button"
                   onClick={() => handleQuickSelectUser(u)}
-                  className={`p-2 rounded-xl text-left border transition-all ${
-                    email === u.email 
-                      ? 'bg-amber-500/20 border-amber-500 text-amber-300 font-extrabold' 
+                  className={`p-2 rounded-xl text-left border transition-all ${email === u.email
+                      ? 'bg-amber-500/20 border-amber-500 text-amber-300 font-extrabold'
                       : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700'
-                  }`}
+                    }`}
                 >
                   <p className="font-extrabold truncate">{u.name}</p>
                   <p className="text-[9px] text-slate-500 truncate">{u.role}</p>
@@ -271,10 +270,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
             <form onSubmit={handleForgotPasswordSubmit} className="space-y-3 text-xs">
               <p className="text-slate-400">Entrez votre adresse e-mail ou votre numéro de téléphone au Sénégal pour retrouver vos accès.</p>
-              
+
               <div>
                 <label className="block text-slate-300 font-semibold mb-1">E-mail ou Téléphone</label>
-                <input 
+                <input
                   type="text"
                   required
                   placeholder="ex: admin@bsdistribution.sn ou 76 622 59 79"

@@ -3,18 +3,27 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, syncOfficialAdditives } from '../../db/database';
 import { 
   RawMaterialStock, RawMaterialReceptionVoucher, RejectedRawMaterialRecord,
-  StockMovement, IntrantStockMovement, MaterialExitRequest, ShiftType
+  StockMovement, IntrantStockMovement, MaterialExitRequest, ShiftType, AuditLog,
+  WaterRecyclingCycleRecord
 } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { ExportPdfButton } from '../../components/common/ExportPdfButton';
-import { exportStockPdf, exportReceptionPdf, exportBonSortieProductionPdf } from '../../services/pdfExport';
+import { 
+  exportStockPdf, 
+  exportReceptionPdf, 
+  exportBonSortieProductionPdf,
+  exportWaterRecyclingCyclePdf,
+  exportAuditLogPdf,
+  exportAuditRegisterPdf
+} from '../../services/pdfExport';
 import { 
   Boxes, Plus, Minus, Search, Filter, Truck, CheckCircle2, 
   AlertTriangle, DollarSign, RotateCcw, Clock, Calendar, User, 
   Layers, Scale, Building, FileText, ChevronDown, Check, X, 
   ShieldAlert, Droplets, Sparkles, History, ArrowRight, CornerDownRight, 
   Scissors, Info, AlertOctagon, HelpCircle, Package, ArrowDownRight, ArrowUpRight,
-  MapPin, Phone, Car, Compass, Crosshair, ExternalLink, Printer, Download, CheckSquare
+  MapPin, Phone, Car, Compass, Crosshair, ExternalLink, Printer, Download, CheckSquare,
+  LayoutDashboard, ShieldCheck, Activity, BarChart3, Eye, ArrowUp, ArrowDown
 } from 'lucide-react';
 
 export const StockMatieresPremieresAdditifsModule: React.FC = () => {
@@ -32,14 +41,29 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
   const movements = useLiveQuery(() => db.stockMovements.orderBy('date').reverse().limit(150).toArray()) || [];
   const intrantMovements = useLiveQuery(() => db.intrantMovements.orderBy('date').reverse().limit(150).toArray()) || [];
   const materialExitRequests = useLiveQuery(() => db.materialExitRequests.orderBy('date').reverse().toArray()) || [];
+  const allAuditLogs = useLiveQuery(() => db.auditLogs.orderBy('timestamp').reverse().limit(300).toArray()) || [];
+  const factorySettings = useLiveQuery(() => db.factorySettings.toCollection().first());
 
-  // ─── Navigation Principale : Matière Première à gauche / Additifs à droite ─
-  type MainSectionType = 'MATIERE_PREMIERE' | 'ADDITIFS';
-  const [activeSection, setActiveSection] = useState<MainSectionType>('MATIERE_PREMIERE');
+  // ─── Navigation Principale : Vue d'ensemble Globale / Matière Première / Additifs ─
+  type MainSectionType = 'VUE_GLOBALE' | 'MATIERE_PREMIERE' | 'ADDITIFS';
+  const [activeSection, setActiveSection] = useState<MainSectionType>('VUE_GLOBALE');
 
-  // Sous-onglets Matière Première (4 onglets selon le schéma officiel)
-  type MpTabType = 'ETAT_ET_HISTORIQUE' | 'TRIAGE_EN_COURS' | 'COUT_ET_VALEUR' | 'SORTIES_PRODUCTION';
-  const [activeMpTab, setActiveMpTab] = useState<MpTabType>('ETAT_ET_HISTORIQUE');
+  // Sous-onglets Matière Première (5 onglets incluant Tableau de bord, Entrées/Sorties, Triage, Coûts, et Audits)
+  type MpTabType = 'DASHBOARD' | 'ETAT_ET_HISTORIQUE' | 'TRIAGE_EN_COURS' | 'COUT_ET_VALEUR' | 'SORTIES_PRODUCTION' | 'AUDITS';
+  const [activeMpTab, setActiveMpTab] = useState<MpTabType>('DASHBOARD');
+
+  // Sous-onglets Additifs (Tableau de bord, Entrées & Sorties, Audits)
+  type AdditifTabType = 'DASHBOARD' | 'JOURNAL_MOUVEMENTS' | 'AUDITS';
+  const [activeAdditifTab, setActiveAdditifTab] = useState<AdditifTabType>('DASHBOARD');
+
+  // Filtre et recherche pour les flux combinés globaux
+  const [fluxFilterType, setFluxFilterType] = useState<'TOUS' | 'ENTREE' | 'SORTIE'>('TOUS');
+  const [fluxFilterCategory, setFluxFilterCategory] = useState<'TOUS' | 'MATIERE_PREMIERE' | 'ADDITIFS'>('TOUS');
+  const [fluxSearchQuery, setFluxSearchQuery] = useState<string>('');
+
+  // Filtre et recherche pour l'audit consolidé
+  const [auditSearchQuery, setAuditSearchQuery] = useState<string>('');
+  const [auditActionFilter, setAuditActionFilter] = useState<string>('TOUTES');
 
   // ─── Modals Matière Première ──────────────────────────────────────────────
   const [showMpEntreeModal, setShowMpEntreeModal] = useState(false);
@@ -138,12 +162,12 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
     mpId: 'mp-occ-01',
     mpNom: 'Balles de Carton Récupéré (OCC)',
     quantiteKg: 400,
-    demandeurNom: 'Amadou Bâ',
-    demandeurPoste: 'Chef de Quart Production',
+    demandeurNom: 'Amadou Bâ (Responsable de Production)',
+    demandeurPoste: 'Responsable de Production',
     destinationLigne: 'Ligne Shuliy 4 faces - Hydrapulpeur N°1',
-    shift: 'MATIN_06H_14H' as ShiftType,
+    shift: 'SHIFT_UNIQUE_JOURNEE' as ShiftType,
     magasinierNom: 'Modou Faye (Magasinier)',
-    motifSortie: 'Alimentation continue hydrapulpeur - Quart de production'
+    motifSortie: 'Alimentation continue hydrapulpeur - Shift Unique Journalier (08h - 17h)'
   });
 
   // ─── Formulaire TRIAGE Matière Première ───────────────────────────────────
@@ -162,6 +186,29 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
   const [editingPriceAdditif, setEditingPriceAdditif] = useState<RawMaterialStock | null>(null);
   const [newPriceValue, setNewPriceValue] = useState<number>(650);
   const [motifPriceChange, setMotifPriceChange] = useState<string>('Ajustement coût officiel');
+
+  // ─── Modal GESTION / AJOUT / MODIFICATION D'UN ADDITIF ───────────────────
+  const [showManageAdditifModal, setShowManageAdditifModal] = useState(false);
+  const [manageAdditifMode, setManageAdditifMode] = useState<'CREER' | 'MODIFIER'>('CREER');
+  const [manageAdditifForm, setManageAdditifForm] = useState<{
+    id: string;
+    reference: string;
+    nom: string;
+    categorie: string;
+    unite: string;
+    seuilSecurite: number;
+    coutMoyenAchatFCFA: number;
+    stockActuel: number;
+  }>({
+    id: '',
+    reference: '',
+    nom: '',
+    categorie: 'LIANT_ADJUVANT',
+    unite: 'Kg',
+    seuilSecurite: 100,
+    coutMoyenAchatFCFA: 650,
+    stockActuel: 0
+  });
 
   // ─── Filtre par Bouton d'Additif pour le Journal des Entrées & Sorties ────
   const [selectedJournalAdditifId, setSelectedJournalAdditifId] = useState<string>('TOUS');
@@ -190,13 +237,26 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
   const [additifSortieForm, setAdditifSortieForm] = useState({
     date: todayStr,
     heure: currentTimeStr,
-    demandeurNom: 'Amadou Bâ',
-    demandeurPoste: 'Chef de Quart / Opérateur Dosage',
+    demandeurNom: 'Amadou Bâ (Responsable de Production)',
+    demandeurPoste: 'Responsable de Production',
     quantite: 25,
     destination: 'Cuve d\'Homogénéisation Shuliy (Concentration 2.0% - 3.0%)',
-    shift: 'MATIN_06H_14H' as ShiftType,
+    shift: 'SHIFT_UNIQUE_JOURNEE' as ShiftType,
     magasinierNom: 'Modou Faye (Magasinier)',
-    motifSortie: 'Dosage régulateur de pâte & résistance à l\'eau'
+    motifSortie: 'Expression de besoin additif pour pâte & résistance - Shift Unique Journalier (08h - 17h)'
+  });
+
+  // ─── Module Recyclage & Circuit Fermé de l'Eau de Procédé (Additif N°1 Eau) ─
+  const waterCycles = useLiveQuery(() => db.waterRecyclingCycles ? db.waterRecyclingCycles.orderBy('date').reverse().toArray() : []) || [];
+  const [showWaterRecyclingModal, setShowWaterRecyclingModal] = useState(false);
+  const [waterForm, setWaterForm] = useState({
+    date: todayStr,
+    heure: currentTimeStr,
+    ligneProduction: 'Ligne 1 - Mouleuse Rotative Shuliy 4 Faces',
+    responsableNom: 'Amadou Bâ (Responsable de Production)',
+    volumeInitialInjecteM3: 100,
+    volumeRecupereM3: 75,
+    observations: 'Récupération sous vide et essorage réinjectés en bâche pour le cycle suivant'
   });
 
   // ─── Calculs Matière Première & Stock Réel ────────────────────────────────
@@ -376,6 +436,145 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
       return true;
     });
   }, [intrantMovements, selectedJournalAdditifId, journalTypeFilter, journalSearchQuery]);
+
+  // ─── Données Combinées pour la Vue Globale et les Audits Consolidés ────────
+  // 1. Liste unifiée des flux (Matières Premières + Additifs)
+  const unifiedMovements = useMemo(() => {
+    const list: Array<{
+      id: string;
+      date: string;
+      heure?: string;
+      typeFlux: 'ENTREE' | 'SORTIE';
+      categorie: 'MATIERE_PREMIERE' | 'ADDITIF';
+      articleNom: string;
+      quantite: number;
+      unite: string;
+      intervenant: string;
+      tiers: string;
+      motif: string;
+      valeurFCFA?: number;
+      badgeColor: string;
+    }> = [];
+
+    // Mouvements Matière Première
+    movements.forEach(m => {
+      const isEntree = m.type === 'ENTREE_RECEPTION' || m.type === 'RECEPTION_BRUTE';
+      const coutUnit = m.coutUnitaire || 250;
+      list.push({
+        id: `mp-${m.id}`,
+        date: m.date,
+        typeFlux: isEntree ? 'ENTREE' : 'SORTIE',
+        categorie: 'MATIERE_PREMIERE',
+        articleNom: m.articleNom || 'Carton Récupéré (OCC)',
+        quantite: m.quantite,
+        unite: m.unite || 'Kg',
+        intervenant: m.responsable || 'Magasinier Usine',
+        tiers: isEntree ? 'Réception Quai' : 'Ligne Shuliy Pulpeur',
+        motif: m.motif || 'Flux de matière première',
+        valeurFCFA: m.quantite * coutUnit,
+        badgeColor: isEntree ? 'emerald' : 'red'
+      });
+    });
+
+    // Mouvements Intrants & Additifs
+    intrantMovements.forEach(m => {
+      const isEntree = m.type === 'ENTREE_ACHAT';
+      const prixUnit = m.prixUnitaireFCFA || 650;
+      list.push({
+        id: `add-${m.id}`,
+        date: m.date,
+        heure: m.heure,
+        typeFlux: isEntree ? 'ENTREE' : 'SORTIE',
+        categorie: 'ADDITIF',
+        articleNom: m.intrantNom,
+        quantite: m.quantite,
+        unite: m.unite || 'Kg',
+        intervenant: m.enregistrePar,
+        tiers: isEntree ? (m.fournisseurNom || 'Fournisseur') : (m.ligneProduction || 'Cuve Homogénéisation'),
+        motif: m.observations || (isEntree ? 'Réception et stockage additif' : 'Expression des besoins additifs production'),
+        valeurFCFA: m.quantite * prixUnit,
+        badgeColor: isEntree ? 'indigo' : 'amber'
+      });
+    });
+
+    // Tri par date décroissante
+    return list.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }, [movements, intrantMovements]);
+
+  // Filtrage des flux combinés
+  const filteredUnifiedMovements = useMemo(() => {
+    return unifiedMovements.filter(m => {
+      if (fluxFilterType !== 'TOUS' && m.typeFlux !== fluxFilterType) return false;
+      if (fluxFilterCategory === 'MATIERE_PREMIERE' && m.categorie !== 'MATIERE_PREMIERE') return false;
+      if (fluxFilterCategory === 'ADDITIFS' && m.categorie !== 'ADDITIF') return false;
+      if (fluxSearchQuery.trim()) {
+        const q = fluxSearchQuery.toLowerCase();
+        const matchNom = m.articleNom.toLowerCase().includes(q);
+        const matchIntervenant = m.intervenant.toLowerCase().includes(q);
+        const matchTiers = m.tiers.toLowerCase().includes(q);
+        const matchMotif = m.motif.toLowerCase().includes(q);
+        const matchDate = m.date.includes(q);
+        if (!matchNom && !matchIntervenant && !matchTiers && !matchMotif && !matchDate) return false;
+      }
+      return true;
+    });
+  }, [unifiedMovements, fluxFilterType, fluxFilterCategory, fluxSearchQuery]);
+
+  // 2. Registre des audits pertinents pour le Stock et les Matières
+  const stockAuditLogs = useMemo(() => {
+    return allAuditLogs.filter(log => {
+      const entite = (log.entite || '').toUpperCase();
+      const action = (log.action || '').toUpperCase();
+      return entite.includes('STOCK') || 
+             entite.includes('MATIERE') || 
+             action.includes('MATIERE') || 
+             action.includes('ADDITIF') || 
+             action.includes('STOCK') ||
+             action.includes('RECEPTION') ||
+             action.includes('TRIAGE');
+    });
+  }, [allAuditLogs]);
+
+  const filteredStockAudits = useMemo(() => {
+    return stockAuditLogs.filter(log => {
+      if (auditActionFilter !== 'TOUTES' && log.action !== auditActionFilter) return false;
+      if (auditSearchQuery.trim()) {
+        const q = auditSearchQuery.toLowerCase();
+        const matchUser = (log.userNom || '').toLowerCase().includes(q);
+        const matchRole = (log.userRole || '').toLowerCase().includes(q);
+        const matchDesc = (log.description || '').toLowerCase().includes(q);
+        const matchAction = (log.action || '').toLowerCase().includes(q);
+        const matchDate = (log.timestamp || '').includes(q);
+        if (!matchUser && !matchRole && !matchDesc && !matchAction && !matchDate) return false;
+      }
+      return true;
+    });
+  }, [stockAuditLogs, auditActionFilter, auditSearchQuery]);
+
+  // Liste des actions d'audit uniques disponibles
+  const availableAuditActions = useMemo(() => {
+    return Array.from(new Set(stockAuditLogs.map(l => l.action).filter(Boolean)));
+  }, [stockAuditLogs]);
+
+  // 3. Indicateurs consolidés d'alertes & seuils globaux
+  const additifsEnAlerte = useMemo(() => {
+    return listeAdditifs.filter(a => a.stockActuel <= a.seuilSecurite);
+  }, [listeAdditifs]);
+
+  const additifsEnVigilance = useMemo(() => {
+    return listeAdditifs.filter(a => {
+      const ratio = a.seuilSecurite > 0 ? (a.stockActuel / (a.seuilSecurite * 2)) : 1;
+      return a.stockActuel > a.seuilSecurite && ratio <= 0.40;
+    });
+  }, [listeAdditifs]);
+
+  const cartonEnAlerte = useMemo(() => {
+    const seuil = cartonExploitableStock?.seuilSecurite || 8000;
+    return stockActuelCartonKg <= seuil;
+  }, [cartonExploitableStock, stockActuelCartonKg]);
+
+  const totalAlertesCritiques = (cartonEnAlerte ? 1 : 0) + additifsEnAlerte.length;
+  const valeurTotaleConsolideeFCFA = valeurTotaleStockMatiereFCFA + valeurGlobaleTousAdditifsFCFA;
 
   // ─── Actions Métier Matière Première ───────────────────────────────────────
   
@@ -830,135 +1029,738 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
     setShowAdditifSortieModal(false);
   };
 
+  // 3. Enregistrement Cycle Recyclage Eau de Procédé en Circuit Fermé
+  const handleSaveWaterRecycling = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const volInjecte = Number(waterForm.volumeInitialInjecteM3) || 0;
+    const volRecup = Number(waterForm.volumeRecupereM3) || 0;
+    const volConso = Math.max(0, volInjecte - volRecup);
+    const volAppoint = volConso;
+    const taux = volInjecte > 0 ? Math.round((volRecup / volInjecte) * 1000) / 10 : 0;
+
+    const cycleId = `REC-EAU-${new Date().getFullYear()}-${(waterCycles.length + 1).toString().padStart(3, '0')}`;
+    const today = waterForm.date || todayStr;
+
+    await db.waterRecyclingCycles.add({
+      id: `rec-${Date.now()}`,
+      numeroCycle: cycleId,
+      date: today,
+      heure: waterForm.heure || currentTimeStr,
+      shift: 'SHIFT_UNIQUE_JOURNEE',
+      ligneProduction: waterForm.ligneProduction,
+      responsableNom: waterForm.responsableNom,
+      volumeInitialInjecteM3: volInjecte,
+      volumeRecupereM3: volRecup,
+      volumeConsommeM3: volConso,
+      volumeAppointNecessaireM3: volAppoint,
+      tauxRecyclagePourcent: taux,
+      niveauActuelBacheM3: volRecup,
+      observations: waterForm.observations,
+      statut: 'VALIDE'
+    });
+
+    // Mettre à jour le stock d'eau de procédé (mp-eau-08)
+    const eauStock = rawMaterials.find(m => m.id === 'mp-eau-08');
+    if (eauStock) {
+      await db.rawMaterials.update(eauStock.id, {
+        stockActuel: Math.max(0, eauStock.stockActuel - volConso)
+      });
+    }
+
+    // Traçabilité Audit Log
+    await db.auditLogs.add({
+      id: `audit-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      userNom: waterForm.responsableNom,
+      userRole: 'RESPONSABLE_PRODUCTION',
+      action: 'RECYCLAGE_EAU_CIRCUIT_FERME',
+      entite: 'STOCK_ADDITIF_EAU',
+      description: `Cycle ${cycleId} validé : ${volInjecte} m³ injectés, ${volRecup} m³ récupérés (${taux}% recyclé). Appoint nécessaire : +${volAppoint} m³ pour la prochaine production.`
+    });
+
+    setShowWaterRecyclingModal(false);
+    alert(`✅ Cycle de Recyclage Eau ${cycleId} validé avec succès !\n• Eau injectée : ${volInjecte} m³\n• Eau récupérée : ${volRecup} m³ (${taux}% recyclé)\n• Appoint nécessaire pour cycle suivant : +${volAppoint} m³`);
+  };
+
   return (
     <div className="space-y-6 animate-fadeIn pb-16">
 
-      {/* ── Sélecteur Haut de Gamme : Matière Première (Gauche) & Additifs (Droite) ── */}
-      <div className="bg-white p-2.5 sm:p-3.5 rounded-3xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
-        {/* Navigation Desktop (>= sm) */}
-        <div className="hidden sm:flex items-center gap-2">
+      {/* ── BANDEAU DE RETOUR ET ACTIONS RAPIDES (Uniquement visible dans Matière Première ou Additifs) ── */}
+      {activeSection !== 'VUE_GLOBALE' && (
+        <div className="bg-white p-3 sm:p-4 rounded-3xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          {/* Bouton Retour élégant vers le Tableau de Bord Global */}
           <button
             type="button"
-            onClick={() => setActiveSection('MATIERE_PREMIERE')}
-            className={`px-4 lg:px-5 py-2.5 lg:py-3 rounded-2xl font-black text-xs sm:text-sm flex items-center gap-2 transition-all ${
-              activeSection === 'MATIERE_PREMIERE'
-                ? 'bg-slate-900 text-white shadow-md'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
+            onClick={() => setActiveSection('VUE_GLOBALE')}
+            className="px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-black text-xs sm:text-sm flex items-center gap-2 transition-all self-start sm:self-auto cursor-pointer group shadow-xs"
           >
-            <Boxes className="w-4 h-4 lg:w-5 lg:h-5 text-amber-400 shrink-0" />
-            <span>1. Matière Première (Papiers & Cartons)</span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-400 text-slate-950 font-black shrink-0">
-              {stockActuelCartonKg.toLocaleString()} kg
-            </span>
+            <span className="text-base group-hover:-translate-x-1 transition-transform">←</span>
+            <span>Retour au Tableau de Bord Global</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveSection('ADDITIFS')}
-            className={`px-4 lg:px-5 py-2.5 lg:py-3 rounded-2xl font-black text-xs sm:text-sm flex items-center gap-2 transition-all ${
-              activeSection === 'ADDITIFS'
-                ? 'bg-indigo-600 text-white shadow-md'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            <Droplets className="w-4 h-4 lg:w-5 lg:h-5 text-sky-300 shrink-0" />
-            <span>2. Matières Additifs (Amidon, AKD...)</span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] bg-sky-300 text-slate-950 font-black shrink-0">
-              {listeAdditifs.length} additifs
-            </span>
-          </button>
+          {/* Titre contextuel & Indicateur de section */}
+          <div className="flex items-center gap-2">
+            {activeSection === 'MATIERE_PREMIERE' ? (
+              <span className="px-3.5 py-1.5 rounded-xl bg-amber-100 text-amber-950 font-black text-xs flex items-center gap-2 border border-amber-300">
+                <Boxes className="w-4 h-4 text-amber-700" />
+                <span>Matière Première (Papiers & Cartons)</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-slate-900 text-amber-400 text-[10px]">
+                  {stockActuelCartonKg.toLocaleString()} kg
+                </span>
+              </span>
+            ) : (
+              <span className="px-3.5 py-1.5 rounded-xl bg-indigo-100 text-indigo-950 font-black text-xs flex items-center gap-2 border border-indigo-300">
+                <Droplets className="w-4 h-4 text-indigo-700" />
+                <span>Matières Additifs Chimiques</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px]">
+                  {listeAdditifs.length} intrants
+                </span>
+              </span>
+            )}
+          </div>
+
+          {/* Boutons d'Action Rapide Dédiés (+ Entrée / - Sortie) */}
+          <div className="flex items-center gap-2 shrink-0">
+            {activeSection === 'MATIERE_PREMIERE' ? (
+              <div className="grid grid-cols-2 gap-2 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => setShowMpSortieModal(true)}
+                  className="px-3.5 py-2.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                >
+                  <Minus className="w-4 h-4 text-red-500 shrink-0" />
+                  <span>Sortie Pulpeur</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowMpEntreeModal(true)}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95"
+                >
+                  <Plus className="w-4 h-4 shrink-0" />
+                  <span>+ Réception Quai</span>
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => setShowAdditifSortieModal(true)}
+                  className="px-3.5 py-2.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                >
+                  <Minus className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>Expression des Besoins Additifs</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAdditifEntreeModal(true)}
+                  className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95"
+                >
+                  <Plus className="w-4 h-4 shrink-0" />
+                  <span>+ Achat Additif</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
+      )}
 
-        {/* Navigation Mobile (< sm) : Segmented Control Compact et Élégant */}
-        <div className="sm:hidden grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-2xl w-full">
-          <button
-            type="button"
-            onClick={() => setActiveSection('MATIERE_PREMIERE')}
-            className={`py-2 px-2 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition-all ${
-              activeSection === 'MATIERE_PREMIERE'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'text-slate-600'
-            }`}
-          >
-            <Boxes className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="truncate">Cartons</span>
-            <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-black shrink-0 ${
-              activeSection === 'MATIERE_PREMIERE' ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-700'
+      {/* ══════════════════════════════════════════════════════════════════════
+          VUE D'ACCUEIL GLOBALE (DÈS LE CLIC SUR LE MODULE STOCK & MATIÈRE)
+          TABLEAU DE BORD GLOBAL TOUT EN HAUT AVEC SEUILS D'ALERTE,
+          SUIVI DES BOUTONS MATIÈRE PREMIÈRE ET ADDITIFS,
+          SUIVI DE L'HISTORIQUE CONSOLIDÉ DES ENTRÉES/SORTIES ET DES AUDITS
+          ══════════════════════════════════════════════════════════════════════ */}
+      {activeSection === 'VUE_GLOBALE' && (
+        <div className="space-y-6">
+
+          {/* 1. TABLEAU DE BORD GLOBAL DES MATIÈRES PREMIÈRES ET ADDITIFS AVEC SEUILS D'ALERTE */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            
+            {/* Matière Première (Cartons & Papiers) */}
+            <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm flex flex-col justify-between">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Matière Première (OCC)
+                </span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                  cartonEnAlerte ? 'bg-red-100 text-red-700 animate-pulse' : 'bg-emerald-100 text-emerald-800'
+                }`}>
+                  {cartonEnAlerte ? '⚠️ Seuil Alerte' : '✓ Stock Conforme'}
+                </span>
+              </div>
+              <div>
+                <div className="text-2xl font-black text-slate-900">
+                  {stockActuelCartonKg.toLocaleString()} <span className="text-xs font-bold text-slate-500">kg</span>
+                </div>
+                <div className="mt-2 text-xs flex items-center justify-between text-slate-500">
+                  <span>Seuil de sécurité :</span>
+                  <strong className="text-slate-800">{cartonExploitableStock?.seuilSecurite || 8000} kg</strong>
+                </div>
+                <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden mt-1.5">
+                  <div 
+                    className={`h-full rounded-full ${cartonEnAlerte ? 'bg-red-500' : 'bg-amber-500'}`}
+                    style={{ width: `${Math.min(100, (stockActuelCartonKg / (cartonExploitableStock?.seuilSecurite || 8000)) * 50)}%` }}
+                  />
+                </div>
+                <span className="text-[11px] text-slate-400 block mt-1">
+                  Valeur : {valeurTotaleStockMatiereFCFA.toLocaleString()} FCFA
+                </span>
+              </div>
+            </div>
+
+            {/* Matières Additifs Chimiques */}
+            <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm flex flex-col justify-between">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Additifs Chimiques
+                </span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                  additifsEnAlerte.length > 0 ? 'bg-red-100 text-red-700' : 'bg-indigo-100 text-indigo-800'
+                }`}>
+                  {additifsEnAlerte.length > 0 ? `${additifsEnAlerte.length} sous le seuil` : '6 / 6 Opérationnels'}
+                </span>
+              </div>
+              <div>
+                <div className="text-2xl font-black text-indigo-950">
+                  {totalKgLitresTousAdditifs.toLocaleString()} <span className="text-xs font-bold text-slate-500">kg / L</span>
+                </div>
+                <div className="mt-2 text-xs flex items-center justify-between text-slate-500">
+                  <span>Additifs en vigilance :</span>
+                  <strong className="text-amber-700">{additifsEnVigilance.length}</strong>
+                </div>
+                <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden mt-1.5">
+                  <div 
+                    className="h-full rounded-full bg-indigo-500"
+                    style={{ width: `${Math.min(100, ((6 - additifsEnAlerte.length) / 6) * 100)}%` }}
+                  />
+                </div>
+                <span className="text-[11px] text-slate-400 block mt-1">
+                  Valeur : {valeurGlobaleTousAdditifsFCFA.toLocaleString()} FCFA
+                </span>
+              </div>
+            </div>
+
+            {/* Seuil d'Alerte et État Usine */}
+            <div className={`p-5 rounded-3xl border shadow-sm flex flex-col justify-between ${
+              totalAlertesCritiques > 0 ? 'bg-red-50/60 border-red-200' : 'bg-emerald-50/60 border-emerald-200'
             }`}>
-              {(stockActuelCartonKg / 1000).toFixed(1)}t
-            </span>
-          </button>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                  Statut Global des Alertes
+                </span>
+                <ShieldAlert className={`w-5 h-5 ${totalAlertesCritiques > 0 ? 'text-red-600' : 'text-emerald-600'}`} />
+              </div>
+              <div>
+                <div className={`text-2xl font-black ${totalAlertesCritiques > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                  {totalAlertesCritiques > 0 ? `${totalAlertesCritiques} Alerte${totalAlertesCritiques > 1 ? 's' : ''}` : '0 Alerte Critique'}
+                </div>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  {totalAlertesCritiques > 0 
+                    ? 'Attention : réapprovisionnement nécessaire pour éviter toute rupture sur ligne.'
+                    : 'Tous les stocks respectent les seuils minimaux de sécurité de production.'}
+                </p>
+                <div className="mt-2 text-[11px] font-bold text-slate-700">
+                  Couverture usine estimée : ~{(stockActuelCartonKg / 388.5).toFixed(1)} jours
+                </div>
+              </div>
+            </div>
 
-          <button
-            type="button"
-            onClick={() => setActiveSection('ADDITIFS')}
-            className={`py-2 px-2 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition-all ${
-              activeSection === 'ADDITIFS'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-600'
-            }`}
-          >
-            <Droplets className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-            <span className="truncate">Additifs</span>
-            <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-black shrink-0 ${
-              activeSection === 'ADDITIFS' ? 'bg-sky-300 text-slate-950' : 'bg-slate-200 text-slate-700'
-            }`}>
-              {listeAdditifs.length}
-            </span>
-          </button>
+            {/* Valeur Totale Consolidée du Stock */}
+            <div className="bg-gradient-to-br from-slate-900 to-indigo-950 p-5 rounded-3xl text-white shadow-md flex flex-col justify-between">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wider">
+                  Valorisation Totale
+                </span>
+                <DollarSign className="w-5 h-5 text-amber-400" />
+              </div>
+              <div>
+                <div className="text-2xl font-black text-white">
+                  {valeurTotaleConsolideeFCFA.toLocaleString()} <span className="text-xs font-bold text-slate-400">FCFA</span>
+                </div>
+                <div className="mt-2 pt-2 border-t border-white/10 text-xs text-slate-300 space-y-0.5">
+                  <div className="flex justify-between">
+                    <span>Matières 1ères :</span>
+                    <strong className="text-white">{valeurTotaleStockMatiereFCFA.toLocaleString()} FCFA</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Additifs :</span>
+                    <strong className="text-indigo-300">{valeurGlobaleTousAdditifsFCFA.toLocaleString()} FCFA</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          {/* TABLEAU RÉCAPITULATIF DES SEUILS D'ALERTE PAR PRODUIT */}
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-5 overflow-hidden">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-500" />
+                <h3 className="text-sm font-black text-slate-900">
+                  Surveillance des Seuils d'Alerte (Matières Premières & 6 Additifs)
+                </h3>
+              </div>
+              <span className="text-xs text-slate-500 font-bold">
+                7 matières surveillées
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+              {/* Carton */}
+              <div className={`p-3.5 rounded-2xl border transition-all ${
+                cartonEnAlerte ? 'bg-red-50/70 border-red-300' : 'bg-slate-50 border-slate-200'
+              }`}>
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-xs text-slate-900 truncate">Carton OCC</span>
+                  <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-full ${
+                    cartonEnAlerte ? 'bg-red-600 text-white' : 'bg-emerald-100 text-emerald-800'
+                  }`}>
+                    {cartonEnAlerte ? 'ALERTE' : 'OK'}
+                  </span>
+                </div>
+                <div className="mt-2 flex items-baseline justify-between">
+                  <span className="text-base font-black text-slate-900">{stockActuelCartonKg.toLocaleString()} kg</span>
+                  <span className="text-[10px] text-slate-500">Seuil: {cartonExploitableStock?.seuilSecurite || 8000} kg</span>
+                </div>
+              </div>
+
+              {/* Les 6 additifs */}
+              {listeAdditifs.map(a => {
+                const isUnder = a.stockActuel <= a.seuilSecurite;
+                const ratio = a.seuilSecurite > 0 ? (a.stockActuel / (a.seuilSecurite * 2)) : 1;
+                const isVigilance = !isUnder && ratio <= 0.40;
+                return (
+                  <div key={a.id} className={`p-3.5 rounded-2xl border transition-all ${
+                    isUnder ? 'bg-red-50/70 border-red-300' : isVigilance ? 'bg-amber-50/70 border-amber-300' : 'bg-slate-50 border-slate-200'
+                  }`}>
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-xs text-slate-900 truncate" title={a.nom}>{a.nom}</span>
+                      <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-full ${
+                        isUnder ? 'bg-red-600 text-white' : isVigilance ? 'bg-amber-500 text-slate-950' : 'bg-indigo-100 text-indigo-800'
+                      }`}>
+                        {isUnder ? 'ALERTE' : isVigilance ? 'VIGILANCE' : 'OK'}
+                      </span>
+                    </div>
+                    <div className="mt-2 flex items-baseline justify-between">
+                      <span className="text-base font-black text-slate-900">{a.stockActuel.toLocaleString()} {a.uniteMesure || a.unite}</span>
+                      <span className="text-[10px] text-slate-500">Seuil: {a.seuilSecurite} {a.uniteMesure || a.unite}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. LES DEUX GRANDS BOUTONS DE NAVIGATION DÉDIÉE : MATIÈRE PREMIÈRE & ADDITIFS */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            
+            {/* Bouton Grand Format : Matière Première */}
+            <div 
+              onClick={() => { setActiveSection('MATIERE_PREMIERE'); setActiveMpTab('DASHBOARD'); }}
+              className="p-5 sm:p-6 rounded-3xl border-2 border-amber-200 bg-gradient-to-br from-amber-50/70 via-white to-amber-100/30 hover:shadow-lg transition-all cursor-pointer group flex flex-col justify-between"
+            >
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="p-3.5 rounded-2xl bg-amber-500 text-slate-950 shadow-md group-hover:scale-105 transition-transform">
+                    <Boxes className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-black text-slate-900 group-hover:text-amber-800 transition-colors">
+                      Matière Première (Papiers & Cartons)
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Balles de carton recyclé (OCC), réceptions fournisseurs, collecte usine, triage et alimentation du pulpeur.
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="w-5 h-5 text-amber-700 group-hover:translate-x-1.5 transition-transform shrink-0" />
+              </div>
+
+              <div className="mt-4 pt-4 border-t border-amber-200/60 flex items-center justify-between text-xs">
+                <span className="font-bold text-slate-700">
+                  Stock net : <strong className="text-slate-900">{stockActuelCartonKg.toLocaleString()} kg</strong>
+                </span>
+                <span className="text-amber-800 font-black">
+                  Accéder à l'espace dédié →
+                </span>
+              </div>
+            </div>
+
+            {/* Bouton Grand Format : Matières Additifs */}
+            <div 
+              onClick={() => { setActiveSection('ADDITIFS'); setActiveAdditifTab('DASHBOARD'); }}
+              className="p-5 sm:p-6 rounded-3xl border-2 border-indigo-200 bg-gradient-to-br from-indigo-50/70 via-white to-indigo-100/30 hover:shadow-lg transition-all cursor-pointer group flex flex-col justify-between"
+            >
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="p-3.5 rounded-2xl bg-indigo-600 text-white shadow-md group-hover:scale-105 transition-transform">
+                    <Droplets className="w-6 h-6 text-sky-300" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-black text-slate-900 group-hover:text-indigo-800 transition-colors">
+                      Matières Additifs Chimiques
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Amidon cationique, Colle AKD, CMC, Talc, Anti-mousse et Eau de procédé pour l'incorporation en cuve.
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="w-5 h-5 text-indigo-700 group-hover:translate-x-1.5 transition-transform shrink-0" />
+              </div>
+
+              <div className="mt-4 pt-4 border-t border-indigo-200/60 flex items-center justify-between text-xs">
+                <span className="font-bold text-slate-700">
+                  Volume total : <strong className="text-slate-900">{totalKgLitresTousAdditifs.toLocaleString()} kg/L</strong>
+                </span>
+                <span className="text-indigo-800 font-black">
+                  Accéder à l'espace dédié →
+                </span>
+              </div>
+            </div>
+
+          </div>
+
+          {/* 3. HISTORIQUE CONSOLIDÉ DES ENTRÉES ET SORTIES (TOUS FLUX COMBINÉS) */}
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="p-5 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <History className="w-5 h-5 text-indigo-600" />
+                  <h3 className="text-base font-black text-slate-900">
+                    Historique Consolidé des Entrées & Sorties
+                  </h3>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Toutes les réceptions, achats, tris et sorties de matières premières et d'additifs en temps réel
+                </p>
+              </div>
+
+              {/* Filtres de flux */}
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {/* Recherche */}
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={fluxSearchQuery}
+                    onChange={e => setFluxSearchQuery(e.target.value)}
+                    placeholder="Filtrer un flux..."
+                    className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs w-36 sm:w-44 focus:ring-2 focus:ring-indigo-500 outline-none"
+                  />
+                </div>
+
+                {/* Filtre Type */}
+                <select
+                  value={fluxFilterType}
+                  onChange={e => setFluxFilterType(e.target.value as any)}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 cursor-pointer"
+                >
+                  <option value="TOUS">Tous les types (E/S)</option>
+                  <option value="ENTREE">Entrées uniquement</option>
+                  <option value="SORTIE">Sorties uniquement</option>
+                </select>
+
+                {/* Filtre Catégorie */}
+                <select
+                  value={fluxFilterCategory}
+                  onChange={e => setFluxFilterCategory(e.target.value as any)}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 cursor-pointer"
+                >
+                  <option value="TOUS">Toutes matières</option>
+                  <option value="MATIERE_PREMIERE">Matière Première (Cartons)</option>
+                  <option value="ADDITIFS">Additifs Chimiques</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-100">
+                  <tr>
+                    <th className="py-3 px-5">Date</th>
+                    <th className="py-3 px-4">Flux</th>
+                    <th className="py-3 px-4">Catégorie</th>
+                    <th className="py-3 px-4">Article / Matière</th>
+                    <th className="py-3 px-4 text-center">Quantité</th>
+                    <th className="py-3 px-4">Origine / Destination</th>
+                    <th className="py-3 px-4">Intervenant</th>
+                    <th className="py-3 px-4 text-right">Valeur Estimée</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-medium">
+                  {filteredUnifiedMovements.slice(0, 30).map((m) => (
+                    <tr key={m.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-3 px-5 whitespace-nowrap text-slate-700 font-bold">
+                        {m.date} {m.heure && <span className="text-[10px] text-slate-400">({m.heure})</span>}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-black inline-flex items-center gap-1 ${
+                          m.typeFlux === 'ENTREE' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                        }`}>
+                          {m.typeFlux === 'ENTREE' ? <ArrowDown className="w-3 h-3" /> : <ArrowUp className="w-3 h-3" />}
+                          {m.typeFlux}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span className={`text-[11px] font-bold ${
+                          m.categorie === 'MATIERE_PREMIERE' ? 'text-amber-800' : 'text-indigo-800'
+                        }`}>
+                          {m.categorie === 'MATIERE_PREMIERE' ? 'Matière 1ère' : 'Additif'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 font-black text-slate-900">
+                        {m.articleNom}
+                      </td>
+                      <td className="py-3 px-4 text-center font-black text-slate-900 whitespace-nowrap">
+                        {m.quantite.toLocaleString()} <span className="text-[10px] font-bold text-slate-500">{m.unite}</span>
+                      </td>
+                      <td className="py-3 px-4 text-slate-700 whitespace-nowrap">
+                        {m.tiers}
+                      </td>
+                      <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                        {m.intervenant}
+                      </td>
+                      <td className="py-3 px-4 text-right font-black text-slate-800 whitespace-nowrap">
+                        {m.valeurFCFA ? `${m.valeurFCFA.toLocaleString()} FCFA` : '-'}
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredUnifiedMovements.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="py-8 text-center text-slate-400 text-xs">
+                        Aucun mouvement correspondant aux critères sélectionnés.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* 4. TOUS LES AUDITS DU STOCK ET DES MATIÈRES (TRAÇABILITÉ TOTALE) */}
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="p-5 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                  <h3 className="text-base font-black text-slate-900">
+                    Registre des Audits & Traçabilité (Stock & Matières)
+                  </h3>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Journal officiel de sécurité CDC : enregistrement de chaque opération, intervenant, date et justification
+                </p>
+              </div>
+
+              {/* Filtres des audits */}
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={auditSearchQuery}
+                    onChange={e => setAuditSearchQuery(e.target.value)}
+                    placeholder="Rechercher dans l'audit..."
+                    className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs w-44 sm:w-56 focus:ring-2 focus:ring-emerald-500 outline-none"
+                  />
+                </div>
+
+                <select
+                  value={auditActionFilter}
+                  onChange={e => setAuditActionFilter(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 cursor-pointer"
+                >
+                  <option value="TOUTES">Toutes les actions d'audit</option>
+                  {availableAuditActions.map(act => (
+                    <option key={act} value={act}>{act}</option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => exportAuditRegisterPdf(filteredStockAudits, "Registre d'Audit - Stock & Matières (Vue Globale)", currentTheme.hex)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                  title="Exporter le registre complet des audits en PDF A4"
+                >
+                  <Printer className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Imprimer Registre A4</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-100">
+                  <tr>
+                    <th className="py-3 px-5">Date & Heure</th>
+                    <th className="py-3 px-4">Action</th>
+                    <th className="py-3 px-4">Entité</th>
+                    <th className="py-3 px-4">Utilisateur / Rôle</th>
+                    <th className="py-3 px-5">Description & Observations</th>
+                    <th className="py-3 px-4 text-right">Impression</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-medium">
+                  {filteredStockAudits.slice(0, 30).map((log) => (
+                    <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-3 px-5 whitespace-nowrap text-slate-600 font-mono text-[11px]">
+                        <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                          <Clock className="w-3 h-3 text-slate-400" />
+                          <span>{new Date(log.timestamp).toLocaleDateString('fr-FR')}</span>
+                        </div>
+                        <span className="text-[10px] text-slate-400">
+                          à {new Date(log.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 text-slate-800 border border-slate-200">
+                          {log.action}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap text-indigo-700 font-bold">
+                        {log.entite}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span className="font-bold text-slate-900">{log.userNom}</span>
+                        {log.userRole && (
+                          <span className="block text-[10px] text-slate-400">{log.userRole}</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-5 text-slate-700 leading-relaxed">
+                        {log.description}
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => exportAuditLogPdf(log, currentTheme.hex)}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] inline-flex items-center gap-1 transition-all border border-slate-200 cursor-pointer shadow-xs"
+                          title="Imprimer cette fiche d'audit en A4"
+                        >
+                          <Printer className="w-3 h-3 text-slate-600" />
+                          <span>Fiche A4</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredStockAudits.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-slate-400 text-xs">
+                        Aucun événement d'audit enregistré pour ces critères.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
         </div>
-
-        {/* Boutons d'Action Rapide : Grid 2 colonnes sur mobile, flex sur desktop */}
-        <div className="grid grid-cols-2 gap-2 w-full sm:w-auto sm:flex sm:items-center">
-          {activeSection === 'MATIERE_PREMIERE' ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setShowMpSortieModal(true)}
-                className="px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs"
-              >
-                <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-red-500 shrink-0" />
-                <span className="truncate">Sortie Pulpeur</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowMpEntreeModal(true)}
-                className="px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95"
-              >
-                <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                <span className="truncate">+ Réception Quai</span>
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => setShowAdditifSortieModal(true)}
-                className="px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs"
-              >
-                <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600 shrink-0" />
-                <span className="truncate">Sortie Dosage</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowAdditifEntreeModal(true)}
-                className="px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95"
-              >
-                <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                <span className="truncate">+ Achat Additif</span>
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-
+      )}
       {/* ══════════════════════════════════════════════════════════════════════
           SECTION 1 : MATIÈRE PREMIÈRE (PAPIERS & CARTONS RECYCLÉS)
           ══════════════════════════════════════════════════════════════════════ */}
       {activeSection === 'MATIERE_PREMIERE' && (
         <div className="space-y-6">
 
+          {/* ── SOUS-ONGLETS MATIÈRE PREMIÈRE (TABLEAU DE BORD, ACTIVITÉS, AUDITS) ── */}
+          <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto no-scrollbar w-full">
+            <button
+              type="button"
+              onClick={() => setActiveMpTab('DASHBOARD')}
+              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                activeMpTab === 'DASHBOARD'
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              }`}
+            >
+              <LayoutDashboard className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span>Tableau de Bord</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveMpTab('ETAT_ET_HISTORIQUE')}
+              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                activeMpTab === 'ETAT_ET_HISTORIQUE'
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              }`}
+            >
+              <History className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Entrées / Sorties & Mouvements</span>
+              <span className="sm:hidden">Flux & Mouvements</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveMpTab('TRIAGE_EN_COURS')}
+              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                activeMpTab === 'TRIAGE_EN_COURS'
+                  ? 'bg-amber-500 text-slate-950 shadow-md'
+                  : receptionsEnAttenteTri.length > 0 
+                    ? 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200' 
+                    : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              }`}
+            >
+              <Scissors className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Tableau 2 : Phase de Triage Obligatoire</span>
+              <span className="sm:hidden">T2 : Triage</span>
+              {receptionsEnAttenteTri.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-red-600 text-white font-black animate-pulse shrink-0">
+                  {receptionsEnAttenteTri.length} à trier
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveMpTab('COUT_ET_VALEUR')}
+              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                activeMpTab === 'COUT_ET_VALEUR'
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              }`}
+            >
+              <DollarSign className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <span className="hidden sm:inline">Tableau 3 : Coût & Valeur du Stock</span>
+              <span className="sm:hidden">T3 : Coût</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveMpTab('SORTIES_PRODUCTION')}
+              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                activeMpTab === 'SORTIES_PRODUCTION'
+                  ? 'bg-red-600 text-white shadow-sm'
+                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Expression de Besoin & Sorties Prod (${materialExitRequests.length})</span>
+              <span className="sm:hidden">Sorties (${materialExitRequests.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveMpTab('AUDITS')}
+              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                activeMpTab === 'AUDITS'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>Audits & Traçabilité</span>
+            </button>
+          </div>
+
+          {/* ══════════════════════════════════════════════════════════════════
+              TABLEAU DE BORD DÉDIÉ : MATIÈRE PREMIÈRE (PAPIERS & CARTONS)
+              ══════════════════════════════════════════════════════════════════ */}
+          {activeMpTab === 'DASHBOARD' && (
+            <div className="space-y-6">
+              
           {/* Cartouches Indicateurs Clés Matière Première */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             
@@ -1125,7 +1927,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
           </div>
 
           {/* Bandeau d'Alerte Triage si des lots attendent */}
-          {receptionsEnAttenteTri.length > 0 && activeMpTab !== 'TRIAGE_EN_COURS' && (
+          {receptionsEnAttenteTri.length > 0 && (
             <div className="p-4 rounded-3xl bg-amber-50 border-2 border-amber-300 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-start gap-3">
                 <div className="p-2 rounded-xl bg-amber-200 text-amber-900 shrink-0">
@@ -1150,72 +1952,80 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
             </div>
           )}
 
-          {/* ── SOUS-ONGLETS MATIÈRE PREMIÈRE (3 ONGLETS EXPLICITES & ÉPURÉS) ── */}
-          {/* ── SOUS-ONGLETS MATIÈRE PREMIÈRE (3 ONGLETS EXPLICITES & ÉPURÉS) ── */}
-          <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto no-scrollbar w-full">
-            <button
-              type="button"
-              onClick={() => setActiveMpTab('ETAT_ET_HISTORIQUE')}
-              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeMpTab === 'ETAT_ET_HISTORIQUE'
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-              }`}
-            >
-              <History className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">Tableau 1 : Flux Global & Mouvements (Entrées / Sorties)</span>
-              <span className="sm:hidden">T1 : Flux Global</span>
-            </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveMpTab('TRIAGE_EN_COURS')}
-              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeMpTab === 'TRIAGE_EN_COURS'
-                  ? 'bg-amber-500 text-slate-950 shadow-md'
-                  : receptionsEnAttenteTri.length > 0 
-                    ? 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200' 
-                    : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-              }`}
-            >
-              <Scissors className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">Tableau 2 : Phase de Triage Obligatoire</span>
-              <span className="sm:hidden">T2 : Triage</span>
-              {receptionsEnAttenteTri.length > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-red-600 text-white font-black animate-pulse shrink-0">
-                  {receptionsEnAttenteTri.length} à trier
-                </span>
-              )}
-            </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveMpTab('COUT_ET_VALEUR')}
-              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeMpTab === 'COUT_ET_VALEUR'
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-              }`}
-            >
-              <DollarSign className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span className="hidden sm:inline">Tableau 3 : Coût & Valeur du Stock (Formule Schéma)</span>
-              <span className="sm:hidden">T3 : Coût & PMP</span>
-            </button>
+              
+              {/* Actions Rapides Spécifiques Matière Première */}
+              <div className="bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 p-5 rounded-3xl text-slate-950 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <span className="text-[11px] font-black uppercase tracking-wider text-amber-950/80 block">
+                    Gestion des Opérations Directes
+                  </span>
+                  <h3 className="text-xl font-black text-slate-950 mt-0.5">
+                    Matière Première (Carton Ondulé Recyclé - OCC)
+                  </h3>
+                  <p className="text-xs text-amber-950/90 mt-1 max-w-xl">
+                    Enregistrez les entrées brutes au pont-bascule, traitez les réceptions en cours de tri ou déclenchez les sorties vers le pulpeur.
+                  </p>
+                </div>
 
-            <button
-              type="button"
-              onClick={() => setActiveMpTab('SORTIES_PRODUCTION')}
-              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeMpTab === 'SORTIES_PRODUCTION'
-                  ? 'bg-red-600 text-white shadow-sm'
-                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">Tableau 4 : Expression de Besoin & Bons de Sortie ({materialExitRequests.length})</span>
-              <span className="sm:hidden">T4 : Sorties Prod ({materialExitRequests.length})</span>
-            </button>
-          </div>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowMpSortieModal(true)}
+                    className="px-4 py-2.5 rounded-2xl bg-white text-red-700 hover:bg-red-50 font-black text-xs shadow-sm flex items-center gap-1.5 transition-all"
+                  >
+                    <Minus className="w-4 h-4 text-red-600" />
+                    <span>- Sortie Pulpeur</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowMpEntreeModal(true)}
+                    className="px-4 py-2.5 rounded-2xl bg-slate-950 hover:bg-slate-900 text-white font-black text-xs shadow-md flex items-center gap-1.5 transition-all"
+                  >
+                    <Plus className="w-4 h-4 text-amber-400" />
+                    <span>+ Réception Quai</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Synthèse des Activités Récentes MP */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase">Réceptions Quai (Cumul)</span>
+                  <div className="text-xl font-black text-slate-900 mt-1">
+                    {receptions.length} livraisons
+                  </div>
+                  <span className="text-[11px] text-slate-500 block mt-1">
+                    Total brut : {receptions.reduce((s, r) => s + r.quantiteBruteReceptionneeKg, 0).toLocaleString()} kg
+                  </span>
+                </div>
+
+                <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase">Taux de Rebut après Tri</span>
+                  <div className="text-xl font-black text-amber-700 mt-1">
+                    {totalConformeTrieKg + totalRejetTrieKg > 0 
+                      ? `${((totalRejetTrieKg / (totalConformeTrieKg + totalRejetTrieKg)) * 100).toFixed(1)}%`
+                      : '0%'}
+                  </div>
+                  <span className="text-[11px] text-slate-500 block mt-1">
+                    Rebuts : {totalRejetTrieKg.toLocaleString()} kg déclassés
+                  </span>
+                </div>
+
+                <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm">
+                  <span className="text-[11px] font-bold text-slate-400 uppercase">Demandes Sortie Pulpeur</span>
+                  <div className="text-xl font-black text-red-700 mt-1">
+                    {materialExitRequests.length} bons émis
+                  </div>
+                  <span className="text-[11px] text-slate-500 block mt-1">
+                    Volume : {totalSortiesPulpeurKg.toLocaleString()} kg livrés
+                  </span>
+                </div>
+              </div>
+
+            </div>
+          )}
 
           {/* ──────────────────────────────────────────────────────────────────
               TABLEAU 1 : ÉTAT DE STOCK & HISTORIQUE DES MOUVEMENTS (ENTRÉES & SORTIES)
@@ -1445,22 +2255,33 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                               {r.coutTotalBrutFCFA ? `${r.coutTotalBrutFCFA.toLocaleString()} FCFA` : (r.estGratuitDebarras ? '0 FCFA (Gratuit)' : `${(r.quantiteBruteReceptionneeKg * (r.prixUnitaireKg || 250)).toLocaleString()} FCFA`)}
                             </strong>
                           </div>
-                          <button
-                            onClick={() => {
-                              setTriForm({
-                                quantiteConformeKg: Math.round(r.quantiteBruteReceptionneeKg * 0.95),
-                                quantiteRejeteeKg: Math.round(r.quantiteBruteReceptionneeKg * 0.05),
-                                motifRejet: 'Cartons souillés, plastiques et humidité excessive',
-                                responsableTri: 'Chef Équipe Tri Usine',
-                                observations: `Triage du lot ${r.numeroBon}`
-                              });
-                              setShowTriModal(r);
-                            }}
-                            className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md flex items-center gap-2 transition-all active:scale-95"
-                          >
-                            <Scissors className="w-4 h-4" />
-                            Effectuer le Triage Physique →
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => exportReceptionPdf(r)}
+                              className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                              title="Imprimer Bon de Réception A4"
+                            >
+                              <Printer className="w-3.5 h-3.5 text-slate-600" />
+                              <span>Bon A4</span>
+                            </button>
+                            <button
+                              onClick={() => {
+                                setTriForm({
+                                  quantiteConformeKg: Math.round(r.quantiteBruteReceptionneeKg * 0.95),
+                                  quantiteRejeteeKg: Math.round(r.quantiteBruteReceptionneeKg * 0.05),
+                                  motifRejet: 'Cartons souillés, plastiques et humidité excessive',
+                                  responsableTri: 'Chef Équipe Tri Usine',
+                                  observations: `Triage du lot ${r.numeroBon}`
+                                });
+                                setShowTriModal(r);
+                              }}
+                              className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md flex items-center gap-2 transition-all active:scale-95"
+                            >
+                              <Scissors className="w-4 h-4" />
+                              Effectuer le Triage Physique →
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -1497,12 +2318,13 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                         <th className="py-3 px-4 text-right">Coût Net Réel / kg</th>
                         <th className="py-3 px-4">Motif Rejet & Responsable</th>
                         <th className="py-3 px-5 text-center">Statut Tri</th>
+                        <th className="py-3 px-4 text-right">Bon A4</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium">
                       {receptionsTriees.length === 0 ? (
                         <tr>
-                          <td colSpan={9} className="py-8 text-center text-slate-400">
+                          <td colSpan={10} className="py-8 text-center text-slate-400">
                             Aucun lot trié pour le moment dans l'historique.
                           </td>
                         </tr>
@@ -1563,6 +2385,17 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
                                   <Check className="w-3 h-3" /> Validé Net
                                 </span>
+                              </td>
+                              <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => exportReceptionPdf(r)}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-[10px] inline-flex items-center gap-1 transition-all border border-emerald-200 cursor-pointer shadow-xs"
+                                  title="Imprimer Bon de Réception A4 (PDF)"
+                                >
+                                  <Printer className="w-3 h-3 text-emerald-700" />
+                                  <span>Bon A4</span>
+                                </button>
                               </td>
                             </tr>
                           );
@@ -1991,6 +2824,93 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
             </div>
           )}
 
+          {/* ══════════════════════════════════════════════════════════════════
+              AUDITS & TRAÇABILITÉ DÉDIÉS : MATIÈRE PREMIÈRE
+              ══════════════════════════════════════════════════════════════════ */}
+          {activeMpTab === 'AUDITS' && (
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-5 h-5 text-amber-600" />
+                    <h3 className="text-base font-black text-slate-900">
+                      Registre d'Audit Spécifique : Matière Première
+                    </h3>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Traçabilité stricte des réceptions quai, pesées, tris physiques et sorties pulpeur
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const mpAudits = stockAuditLogs.filter(l => 
+                      l.action.includes('MATIERE') || l.action.includes('RECEPTION') || l.action.includes('TRI') || (l.description && l.description.toLowerCase().includes('carton'))
+                    );
+                    exportAuditRegisterPdf(mpAudits, "Registre d'Audit - Matières Premières", '#D97706');
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer self-start sm:self-auto"
+                  title="Exporter le registre d'audit Matières Premières en PDF A4"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Imprimer Registre A4</span>
+                </button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-100">
+                    <tr>
+                      <th className="py-3 px-5">Date & Heure</th>
+                      <th className="py-3 px-4">Action</th>
+                      <th className="py-3 px-4">Intervenant</th>
+                      <th className="py-3 px-5">Description</th>
+                      <th className="py-3 px-4 text-right">Impression</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-medium">
+                    {stockAuditLogs.filter(l => 
+                      l.action.includes('MATIERE') || l.action.includes('RECEPTION') || l.action.includes('TRI') || (l.description && l.description.toLowerCase().includes('carton'))
+                    ).map(log => (
+                      <tr key={log.id} className="hover:bg-slate-50">
+                        <td className="py-3 px-5 whitespace-nowrap text-slate-600 font-mono text-[11px]">
+                          <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                            <Clock className="w-3 h-3 text-amber-500" />
+                            <span>{new Date(log.timestamp).toLocaleDateString('fr-FR')}</span>
+                          </div>
+                          <span className="text-[10px] text-slate-400">
+                            à {new Date(log.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900">
+                            {log.action}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap font-bold text-slate-900">
+                          {log.userNom}
+                        </td>
+                        <td className="py-3 px-5 text-slate-700">
+                          {log.description}
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => exportAuditLogPdf(log, '#D97706')}
+                            className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-[10px] inline-flex items-center gap-1 transition-all border border-amber-200 cursor-pointer shadow-xs"
+                            title="Imprimer cette fiche d'audit en A4"
+                          >
+                            <Printer className="w-3 h-3 text-amber-700" />
+                            <span>Fiche A4</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -2000,7 +2920,109 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
       {activeSection === 'ADDITIFS' && (
         <div className="space-y-6">
 
-          {/* Module Déroulant de Sélection de l'Additif */}
+          {/* ── BANNIÈRE ET ACTIONS RAPIDES DÉDIÉES AUX ADDITIFS ── */}
+          <div className="bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-900 p-5 rounded-3xl text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <span className="text-[11px] font-black uppercase tracking-wider text-amber-400 block">
+                Gestion Spécifique des Intrants Chimiques
+              </span>
+              <h3 className="text-xl font-black text-white mt-0.5">
+                Matières Additifs (Les 6 Intrants Officiels de Production)
+              </h3>
+              <p className="text-xs text-slate-300 mt-1 max-w-xl">
+                Suivi permanent des stocks de sécurité, enregistrement des réceptions achats et traçabilité des expressions de besoins additifs en cuve.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setManageAdditifMode('CREER');
+                  setManageAdditifForm({
+                    id: `mp-add-${Date.now()}`,
+                    reference: `MP-ADD-${Math.floor(100 + Math.random() * 900)}`,
+                    nom: '',
+                    categorie: 'LIANT_ADJUVANT',
+                    unite: 'Kg',
+                    seuilSecurite: 50,
+                    coutMoyenAchatFCFA: 1000,
+                    stockActuel: 0
+                  });
+                  setShowManageAdditifModal(true);
+                }}
+                className="px-3.5 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-black text-xs border border-white/20 shadow-sm flex items-center gap-1.5 transition-all"
+              >
+                <Sparkles className="w-4 h-4 text-amber-400" />
+                <span>+ Ajouter / Modifier Additif</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAdditifSortieModal(true)}
+                className="px-4 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-sm flex items-center gap-1.5 transition-all"
+              >
+                <Minus className="w-4 h-4" />
+                <span>- Expression des Besoins Additifs</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAdditifEntreeModal(true)}
+                className="px-4 py-2.5 rounded-2xl bg-indigo-500 hover:bg-indigo-400 text-white font-black text-xs shadow-md flex items-center gap-1.5 transition-all"
+              >
+                <Plus className="w-4 h-4" />
+                <span>+ Achat Additif</span>
+              </button>
+            </div>
+          </div>
+
+          {/* ── NAVIGATION PAR ONGLETS DÉDIÉE ADDITIFS (TABLEAU DE BORD, ACTIVITÉS, AUDITS) ── */}
+          <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto no-scrollbar w-full">
+            <button
+              type="button"
+              onClick={() => setActiveAdditifTab('DASHBOARD')}
+              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                activeAdditifTab === 'DASHBOARD'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              }`}
+            >
+              <LayoutDashboard className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+              <span>Tableau de Bord & Fiche Intrant</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveAdditifTab('JOURNAL_MOUVEMENTS')}
+              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                activeAdditifTab === 'JOURNAL_MOUVEMENTS'
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              }`}
+            >
+              <History className="w-3.5 h-3.5 shrink-0" />
+              <span>Journal Entrées & Sorties d'Additifs</span>
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 text-indigo-900 font-bold shrink-0">
+                {intrantMovements.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveAdditifTab('AUDITS')}
+              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                activeAdditifTab === 'AUDITS'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>Audits Additifs</span>
+            </button>
+          </div>
+
+                    {activeAdditifTab === 'DASHBOARD' && (
+            <div className="space-y-6">
+{/* Module Déroulant de Sélection de l'Additif */}
           <div className="bg-white p-4 sm:p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4 overflow-hidden">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
               <div className="flex-1 min-w-0 max-w-full">
@@ -2037,7 +3059,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                 </button>
                 <span className="hidden sm:flex px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-[11px] sm:text-xs items-center gap-2">
                   <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-600 shrink-0" />
-                  <span>Intrant Prêt Dosage</span>
+                  <span>Intrant Prêt en Cuve</span>
                 </span>
               </div>
             </div>
@@ -2082,6 +3104,204 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                     {currentAdditif.stockActuel > currentAdditif.seuilSecurite ? '✓ Stock suffisant' : '⚠️ Réapprovisionner'}
                   </span>
                 </div>
+              </div>
+            )}
+          </div>
+
+          {/* ─── MODULE CIRCUIT FERMÉ & RECYCLAGE DE L'EAU DE PROCÉDÉ (ADDITIF N°1) ─── */}
+          <div className="bg-gradient-to-r from-sky-950 via-slate-900 to-indigo-950 p-5 rounded-3xl border border-sky-800/60 shadow-lg text-white">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-sky-500/20 text-sky-300 border border-sky-500/40 flex items-center gap-1">
+                    <Droplets className="w-3.5 h-3.5" />
+                    Additif N°1 • Boucle Fermée & Recyclage
+                  </span>
+                  <span className="text-xs text-slate-400">• Procédure de Moulage & Économie d'Eau</span>
+                </div>
+                <h3 className="font-extrabold text-base sm:text-lg">
+                  Circuit Fermé & Recyclage de l'Eau de Procédé
+                </h3>
+                <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
+                  L'eau injectée au pulpeur / moulage est aspirée sous vide et pressée, puis réinjectée dans la bâche de recyclage. L'eau récupérée est réutilisée pour le cycle suivant et le Responsable de Production pilote l'appoint nécessaire.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const auditsEau = stockAuditLogs.filter(l => 
+                      l.action.includes('RECYCLAGE_EAU') || (l.description && l.description.toLowerCase().includes('eau'))
+                    );
+                    exportAuditRegisterPdf(auditsEau, "Registre d'Audit & Suivi Eau de Procédé", '#0284C7');
+                  }}
+                  className="px-3 py-2.5 rounded-2xl bg-sky-900/80 hover:bg-sky-800 text-sky-200 border border-sky-700/60 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
+                  title="Imprimer le registre complet du circuit fermé d'eau en PDF A4"
+                >
+                  <Printer className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Registre Eau A4</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowWaterRecyclingModal(true)}
+                  className="px-4 py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs flex items-center gap-2 shadow-md active:scale-95 transition-all cursor-pointer"
+                >
+                  <Droplets className="w-4 h-4" />
+                  + Enregistrer Cycle Recyclage Eau
+                </button>
+              </div>
+            </div>
+
+            {/* ── Norme & Seuil d'Alerte Volume Eau (Configuré en Paramètres Usine) ── */}
+            {(() => {
+              const seuilBacheMin = factorySettings?.seuilAlerteVolumeEauBacheMinM3 ?? 20;
+              const seuilTauxMin = factorySettings?.seuilAlerteTauxRecyclageEauMinPourcent ?? 60;
+              const dernierCycle = waterCycles[0];
+              const bacheActuelle = dernierCycle?.volumeRecupereM3 ?? 75;
+              const tauxDernier = dernierCycle?.tauxRecyclagePourcent ?? 75;
+              const estAlerteBache = bacheActuelle < seuilBacheMin;
+              const estAlerteTaux = tauxDernier < seuilTauxMin;
+
+              return (
+                <div className="mt-3.5 space-y-2">
+                  {/* Badge récapitulatif des seuils normatifs */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-sky-950/60 border border-sky-800/60 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="text-amber-400 font-black">⚙️ Seuils Normatifs Eau :</span>
+                      <span className="text-sky-200">
+                        Niveau Bâche Min : <strong>{seuilBacheMin} m³</strong> • Taux Recyclage Min : <strong>{seuilTauxMin}%</strong>
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-sky-400 font-semibold">
+                      (Configurable dans Paramètres Système & Usine)
+                    </span>
+                  </div>
+
+                  {/* Bannière d'alerte critique si seuil violé */}
+                  {(estAlerteBache || estAlerteTaux) && (
+                    <div className="p-3 rounded-2xl bg-red-950/80 border-2 border-red-500/80 text-white flex items-center justify-between gap-3 animate-pulse">
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-2xl">⚠️</span>
+                        <div>
+                          <h4 className="text-xs font-black text-red-200 uppercase tracking-wide">
+                            ALERTE SEUIL VOLUME D'EAU / CIRCUIT FERMÉ
+                          </h4>
+                          <p className="text-[11px] text-red-100">
+                            {estAlerteBache && `• Niveau en bâche critique (${bacheActuelle} m³ < seuil min ${seuilBacheMin} m³). Risque d'arrêt pulpeur ! `}
+                            {estAlerteTaux && `• Taux de recyclage anormalement bas (${tauxDernier}% < seuil min ${seuilTauxMin}%). Vérifier aspiration sous vide.`}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-xl bg-red-600 text-white font-black text-[10px] shrink-0">
+                        INTERVENTION REQUISE
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* 4 Indicateurs Clés de l'Eau */}
+            {(() => {
+              const dernierCycle = waterCycles[0];
+              const volumeTotalRecycleM3 = waterCycles.reduce((s, c) => s + (c.volumeRecupereM3 || 0), 0);
+              const volumeTotalInjecteM3 = waterCycles.reduce((s, c) => s + (c.volumeInitialInjecteM3 || 0), 0);
+              const tauxMoyenRecyclage = volumeTotalInjecteM3 > 0 ? Math.round((volumeTotalRecycleM3 / volumeTotalInjecteM3) * 100) : 75;
+
+              return (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-sky-800/50">
+                  <div className="bg-slate-900/80 p-3 rounded-2xl border border-slate-800">
+                    <span className="text-[10px] font-bold text-sky-400 uppercase block">Eau Injectée (Dernier cycle)</span>
+                    <div className="text-xl font-black text-white mt-0.5">
+                      {dernierCycle ? dernierCycle.volumeInitialInjecteM3 : 100} <span className="text-xs font-normal text-slate-400">m³</span>
+                    </div>
+                    <span className="text-[10px] text-slate-400">Pulpeur & moulage</span>
+                  </div>
+
+                  <div className="bg-slate-900/80 p-3 rounded-2xl border border-slate-800">
+                    <span className="text-[10px] font-bold text-emerald-400 uppercase block">Eau Récupérée / Recyclée</span>
+                    <div className="text-xl font-black text-emerald-300 mt-0.5">
+                      {dernierCycle ? dernierCycle.volumeRecupereM3 : 75} <span className="text-xs font-normal text-slate-400">m³</span>
+                    </div>
+                    <span className="text-[10px] text-emerald-400/80">Réinjectée en bâche</span>
+                  </div>
+
+                  <div className="bg-slate-900/80 p-3 rounded-2xl border border-slate-800">
+                    <span className="text-[10px] font-bold text-amber-400 uppercase block">Appoint à Ajouter (Top-up)</span>
+                    <div className="text-xl font-black text-amber-300 mt-0.5">
+                      +{dernierCycle ? dernierCycle.volumeAppointNecessaireM3 : 25} <span className="text-xs font-normal text-slate-400">m³</span>
+                    </div>
+                    <span className="text-[10px] text-amber-400/80">Pour production suivante</span>
+                  </div>
+
+                  <div className="bg-slate-900/80 p-3 rounded-2xl border border-slate-800">
+                    <span className="text-[10px] font-bold text-purple-400 uppercase block">Taux Moyen Recyclage</span>
+                    <div className="text-xl font-black text-purple-300 mt-0.5">
+                      {tauxMoyenRecyclage}%
+                    </div>
+                    <span className="text-[10px] text-purple-400/80">Économie d'eau réalisée</span>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Tableau condensé des derniers cycles */}
+            {waterCycles.length > 0 && (
+              <div className="mt-4 pt-3 border-t border-sky-800/40 overflow-x-auto">
+                <table className="w-full text-left text-xs text-slate-300 min-w-[700px]">
+                  <thead>
+                    <tr className="text-[10px] uppercase font-bold text-slate-400 border-b border-slate-800">
+                      <th className="py-2 px-2.5">N° Cycle, Date & Heure</th>
+                      <th className="py-2 px-2">Responsable & Shift</th>
+                      <th className="py-2 px-2">Eau Injectée</th>
+                      <th className="py-2 px-2 text-emerald-400">Eau Recyclée</th>
+                      <th className="py-2 px-2 text-amber-400">Appoint Nécessaire</th>
+                      <th className="py-2 px-2 text-center">Taux</th>
+                      <th className="py-2 px-2">Observations</th>
+                      <th className="py-2 px-2.5 text-right">Impression</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60 font-medium">
+                    {waterCycles.slice(0, 10).map(wc => (
+                      <tr key={wc.id} className="hover:bg-white/5 transition-colors">
+                        <td className="py-2.5 px-2.5 font-mono text-[11px] font-bold text-white">
+                          <div className="text-sky-300 font-black">{wc.numeroCycle}</div>
+                          <div className="text-[10px] text-slate-400 font-normal flex items-center gap-1 mt-0.5">
+                            <Clock className="w-3 h-3 text-sky-400 inline shrink-0" />
+                            <span>{wc.date} à {wc.heure || '10:00'}</span>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-2 text-slate-200">
+                          <div className="font-bold text-white">{wc.responsableNom}</div>
+                          <div className="text-[10px] text-slate-400">{wc.shift === 'SHIFT_UNIQUE_JOURNEE' ? 'Shift Unique (08h-17h)' : (wc.shift || 'Shift Unique')}</div>
+                        </td>
+                        <td className="py-2.5 px-2 font-bold text-white">{wc.volumeInitialInjecteM3} m³</td>
+                        <td className="py-2.5 px-2 font-bold text-emerald-400">+{wc.volumeRecupereM3} m³</td>
+                        <td className="py-2.5 px-2 font-bold text-amber-400">+{wc.volumeAppointNecessaireM3} m³</td>
+                        <td className="py-2.5 px-2 text-center">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                            {wc.tauxRecyclagePourcent}%
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-2 text-[10px] text-slate-400 truncate max-w-[180px]" title={wc.observations}>
+                          {wc.observations || '—'}
+                        </td>
+                        <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => exportWaterRecyclingCyclePdf(wc)}
+                            className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[10px] inline-flex items-center gap-1 transition-all shadow-xs cursor-pointer"
+                            title="Imprimer cette Fiche de Recyclage Eau A4"
+                          >
+                            <Printer className="w-3 h-3 text-white" />
+                            <span>Fiche A4</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>
@@ -2215,7 +3435,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                 </span>
               </div>
               <div className="text-[11px] text-slate-500 pt-2 border-t border-slate-100">
-                Dosage automatisé dans la cuve d'homogénéisation Shuliy
+                Incorporation dans la cuve d'homogénéisation Shuliy
               </div>
             </div>
 
@@ -2334,10 +3554,14 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
             </div>
           </div>
 
+                      </div>
+          )}
+
           {/* ══════════════════════════════════════════════════════════════════════
               JOURNAL DES ENTRÉES & SORTIES D'ADDITIFS (FILTRAGE PAR BOUTON D'ADDITIF)
               ══════════════════════════════════════════════════════════════════════ */}
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden space-y-0">
+          {activeAdditifTab === 'JOURNAL_MOUVEMENTS' && (
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden space-y-0">
             
             {/* Entête du Journal & Description */}
             <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-slate-50 via-white to-indigo-50/30">
@@ -2465,7 +3689,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                         -{countsPerAdditif[activeJournalAdditif.id]?.qteSorties || 0} {activeJournalAdditif.unite}
                       </strong>
                       <span className="text-[9px] sm:text-[10px] text-amber-700 block">
-                        ({countsPerAdditif[activeJournalAdditif.id]?.sorties || 0} dosage(s))
+                        ({countsPerAdditif[activeJournalAdditif.id]?.sorties || 0} sortie(s))
                       </span>
                     </div>
 
@@ -2502,7 +3726,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                       className="px-2.5 sm:px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
                     >
                       <Minus className="w-3.5 h-3.5" />
-                      <span>- Dosage</span>
+                      <span>- Expression Besoin</span>
                     </button>
                   </div>
 
@@ -2598,7 +3822,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                             ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' 
                             : 'bg-amber-100 text-amber-900 border border-amber-200'
                         }`}>
-                          <span>{isEntree ? '📥 Entrée Achat' : '📤 Sortie Dosage'}</span>
+                          <span>{isEntree ? '📥 Entrée Achat' : '📤 Expression des Besoins Additifs'}</span>
                         </span>
 
                         <span className="font-mono font-bold text-[10px] text-slate-500">
@@ -2687,7 +3911,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                               Aucun mouvement enregistré pour {activeJournalAdditif ? activeJournalAdditif.nom : 'cette sélection'}.
                             </p>
                             <p className="text-xs text-slate-400">
-                              Enregistrez une entrée de commande fournisseur ou effectuez une sortie pour le dosage au pulpeur.
+                              Enregistrez une entrée de commande fournisseur ou effectuez une expression des besoins additifs pour le pulpeur.
                             </p>
                           </div>
                           {activeJournalAdditif && (
@@ -2710,7 +3934,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                                 }}
                                 className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors"
                               >
-                                - Enregistrer une Sortie Dosage
+                                - Enregistrer une Expression des Besoins Additifs
                               </button>
                             </div>
                           )}
@@ -2736,7 +3960,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                             <span className={`px-2.5 py-1 rounded-xl text-[10px] font-black inline-flex items-center gap-1.5 shadow-2xs ${
                               isEntree ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-amber-100 text-amber-900 border border-amber-200'
                             }`}>
-                              <span>{isEntree ? '📥 Entrée Achat' : '📤 Sortie Dosage'}</span>
+                              <span>{isEntree ? '📥 Entrée Achat' : '📤 Expression des Besoins Additifs'}</span>
                             </span>
                           </td>
                           <td className="py-3.5 px-4">
@@ -2805,13 +4029,116 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                  <span>Sorties Dosage</span>
+                  <span>Expressions des Besoins Additifs</span>
                 </span>
               </div>
             </div>
 
           </div>
 
+          )}
+
+          {/* ══════════════════════════════════════════════════════════════════
+              AUDITS & TRAÇABILITÉ DÉDIÉS : ADDITIFS CHIMIQUES
+              ══════════════════════════════════════════════════════════════════ */}
+          {activeAdditifTab === 'AUDITS' && (
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-5 h-5 text-indigo-600" />
+                    <h3 className="text-base font-black text-slate-900">
+                      Registre d'Audit Spécifique : Additifs Chimiques
+                    </h3>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Historique légal des entrées en magasin, expressions des besoins additifs et ajustements de prix unitaire
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const additifAudits = stockAuditLogs.filter(l => 
+                      l.action.includes('ADDITIF') || l.entite.includes('ADDITIF') || (l.description && (
+                        l.description.toLowerCase().includes('amidon') || 
+                        l.description.toLowerCase().includes('akd') || 
+                        l.description.toLowerCase().includes('cmc') || 
+                        l.description.toLowerCase().includes('talc') || 
+                        l.description.toLowerCase().includes('defoamer') || 
+                        l.description.toLowerCase().includes('eau')
+                      ))
+                    );
+                    exportAuditRegisterPdf(additifAudits, "Registre d'Audit - Additifs Chimiques & Eau", '#4F46E5');
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer self-start sm:self-auto"
+                  title="Exporter le registre d'audit Additifs en PDF A4"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Imprimer Registre A4</span>
+                </button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-100">
+                    <tr>
+                      <th className="py-3 px-5">Date & Heure</th>
+                      <th className="py-3 px-4">Action</th>
+                      <th className="py-3 px-4">Intervenant</th>
+                      <th className="py-3 px-5">Description</th>
+                      <th className="py-3 px-4 text-right">Impression</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-medium">
+                    {stockAuditLogs.filter(l => 
+                      l.action.includes('ADDITIF') || l.entite.includes('ADDITIF') || (l.description && (
+                        l.description.toLowerCase().includes('amidon') || 
+                        l.description.toLowerCase().includes('akd') || 
+                        l.description.toLowerCase().includes('cmc') || 
+                        l.description.toLowerCase().includes('talc') || 
+                        l.description.toLowerCase().includes('defoamer') || 
+                        l.description.toLowerCase().includes('eau')
+                      ))
+                    ).map(log => (
+                      <tr key={log.id} className="hover:bg-slate-50">
+                        <td className="py-3 px-5 whitespace-nowrap text-slate-600 font-mono text-[11px]">
+                          <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                            <Clock className="w-3 h-3 text-indigo-500" />
+                            <span>{new Date(log.timestamp).toLocaleDateString('fr-FR')}</span>
+                          </div>
+                          <span className="text-[10px] text-slate-400">
+                            à {new Date(log.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 text-indigo-900">
+                            {log.action}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap font-bold text-slate-900">
+                          {log.userNom}
+                        </td>
+                        <td className="py-3 px-5 text-slate-700">
+                          {log.description}
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => exportAuditLogPdf(log, '#4F46E5')}
+                            className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-bold text-[10px] inline-flex items-center gap-1 transition-all border border-indigo-200 cursor-pointer shadow-xs"
+                            title="Imprimer cette fiche d'audit en A4"
+                          >
+                            <Printer className="w-3 h-3 text-indigo-700" />
+                            <span>Fiche A4</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -3924,15 +5251,13 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                   </span>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Shift / Quart</label>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Shift de Production (Unique)</label>
                   <select
                     value={mpSortieForm.shift}
                     onChange={e => setMpSortieForm({ ...mpSortieForm, shift: e.target.value as ShiftType })}
-                    className="w-full text-xs p-2.5 rounded-xl border border-slate-300 font-bold"
+                    className="w-full text-xs p-2.5 rounded-xl border border-slate-300 font-bold bg-amber-50/50"
                   >
-                    <option value="MATIN_06H_14H">Matin (06h - 14h / 08h - 16h)</option>
-                    <option value="SOIR_14H_22H">Soir (14h - 22h)</option>
-                    <option value="NUIT_22H_06H">Nuit (22h - 06h)</option>
+                    <option value="SHIFT_UNIQUE_JOURNEE">Shift Unique Journalier (08h00 – 17h00 • Pause 1h)</option>
                   </select>
                 </div>
               </div>
@@ -4154,8 +5479,8 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                   <Minus className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-slate-900">Demande d'Expression de Besoin & Bon de Sortie Additif</h3>
-                  <p className="text-xs text-slate-500">{ADDITIF_LABEL[currentAdditif.id] || currentAdditif.nom} (Dosage Cuve Homogénéisation)</p>
+                  <h3 className="text-base font-black text-slate-900">Demande d'Expression des Besoins & Bon de Sortie Additif</h3>
+                  <p className="text-xs text-slate-500">{ADDITIF_LABEL[currentAdditif.id] || currentAdditif.nom} (Expression des Besoins Additifs Cuve Homogénéisation)</p>
                 </div>
               </div>
               <button onClick={() => setShowAdditifSortieModal(false)} className="text-slate-400 hover:text-slate-600 p-2">✕</button>
@@ -4261,15 +5586,13 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                   </span>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Shift</label>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Shift de Production (Unique)</label>
                   <select
                     value={additifSortieForm.shift}
                     onChange={e => setAdditifSortieForm({ ...additifSortieForm, shift: e.target.value as ShiftType })}
-                    className="w-full text-xs p-2.5 rounded-xl border border-slate-300 font-bold"
+                    className="w-full text-xs p-2.5 rounded-xl border border-slate-300 font-bold bg-amber-50/50"
                   >
-                    <option value="MATIN_06H_14H">Matin (06h - 14h)</option>
-                    <option value="SOIR_14H_22H">Soir (14h - 22h)</option>
-                    <option value="NUIT_22H_06H">Nuit (22h - 06h)</option>
+                    <option value="SHIFT_UNIQUE_JOURNEE">Shift Unique Journalier (08h00 – 17h00 • Pause 1h)</option>
                   </select>
                 </div>
               </div>
@@ -4286,7 +5609,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Motif du Dosage / Besoin</label>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Motif de l'Expression de Besoin</label>
                   <input
                     type="text"
                     value={additifSortieForm.motifSortie}
@@ -4436,6 +5759,470 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                   className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-md"
                 >
                   Valider le Prix Officiel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════════════
+          MODAL 7 : CRÉATION / MODIFICATION D'UNE MATIÈRE ADDITIF (INTRANT)
+          ══════════════════════════════════════════════════════════════════════ */}
+      {showManageAdditifModal && (
+        <div className="fixed inset-0 z-[260] flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto overscroll-contain animate-fadeIn">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto flex flex-col">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <span className="p-2.5 rounded-2xl bg-indigo-50 text-indigo-600">
+                  <Sparkles className="w-5 h-5 text-indigo-600" />
+                </span>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">
+                    {manageAdditifMode === 'CREER' ? 'Ajouter une Nouvelle Matière Additif' : 'Modifier la Matière Additif'}
+                  </h3>
+                  <p className="text-xs text-slate-500">Configuration du stock de sécurité et coût unitaire</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowManageAdditifModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-2 text-base font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Sélecteur de Mode : Créer ou Modifier */}
+            <div className="flex gap-2 mt-4 p-1 bg-slate-100 rounded-2xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setManageAdditifMode('CREER');
+                  setManageAdditifForm({
+                    id: `mp-custom-${Date.now()}`,
+                    reference: `MP-ADD-${Math.floor(100 + Math.random() * 900)}`,
+                    nom: '',
+                    categorie: 'LIANT_ADJUVANT',
+                    unite: 'Kg',
+                    seuilSecurite: 50,
+                    coutMoyenAchatFCFA: 1000,
+                    stockActuel: 0
+                  });
+                }}
+                className={`flex-1 py-2 text-xs font-black rounded-xl transition-all ${
+                  manageAdditifMode === 'CREER' ? 'bg-white text-indigo-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                + Créer un Nouvel Additif
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setManageAdditifMode('MODIFIER');
+                  if (currentAdditif) {
+                    setManageAdditifForm({
+                      id: currentAdditif.id,
+                      reference: currentAdditif.reference,
+                      nom: currentAdditif.nom,
+                      categorie: currentAdditif.categorie || 'LIANT_ADJUVANT',
+                      unite: currentAdditif.uniteMesure || currentAdditif.unite || 'Kg',
+                      seuilSecurite: currentAdditif.seuilSecurite || 100,
+                      coutMoyenAchatFCFA: currentAdditif.coutMoyenAchatFCFA || 650,
+                      stockActuel: currentAdditif.stockActuel || 0
+                    });
+                  }
+                }}
+                className={`flex-1 py-2 text-xs font-black rounded-xl transition-all ${
+                  manageAdditifMode === 'MODIFIER' ? 'bg-white text-indigo-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                ✏️ Modifier un Additif Existant
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  if (manageAdditifMode === 'CREER') {
+                    await db.rawMaterials.add({
+                      id: manageAdditifForm.id || `mp-add-${Date.now()}`,
+                      reference: manageAdditifForm.reference.toUpperCase(),
+                      nom: manageAdditifForm.nom,
+                      categorie: manageAdditifForm.categorie as any,
+                      estIntrant: true,
+                      unite: manageAdditifForm.unite as any,
+                      uniteMesure: manageAdditifForm.unite,
+                      stockActuel: Number(manageAdditifForm.stockActuel) || 0,
+                      seuilSecurite: Number(manageAdditifForm.seuilSecurite) || 50,
+                      coutMoyenAchatFCFA: Number(manageAdditifForm.coutMoyenAchatFCFA) || 0,
+                      emplacementStock: 'Magasin Central Intrants Chimiques'
+                    });
+
+                    await db.auditLogs.add({
+                      id: `audit-add-mp-${Date.now()}`,
+                      timestamp: new Date().toISOString(),
+                      userNom: 'Direction Usine',
+                      userRole: 'RESPONSABLE_STOCK',
+                      action: 'CREATION_ADDITIF',
+                      entite: 'STOCK_ADDITIFS',
+                      description: `Création du nouvel additif chimique : ${manageAdditifForm.nom} (${manageAdditifForm.reference}). Seuil sécurité: ${manageAdditifForm.seuilSecurite} ${manageAdditifForm.unite}, PMP: ${manageAdditifForm.coutMoyenAchatFCFA} FCFA.`
+                    });
+                  } else {
+                    await db.rawMaterials.update(manageAdditifForm.id, {
+                      nom: manageAdditifForm.nom,
+                      categorie: manageAdditifForm.categorie as any,
+                      unite: manageAdditifForm.unite,
+                      uniteMesure: manageAdditifForm.unite,
+                      seuilSecurite: Number(manageAdditifForm.seuilSecurite),
+                      coutMoyenAchatFCFA: Number(manageAdditifForm.coutMoyenAchatFCFA)
+                    });
+
+                    await db.auditLogs.add({
+                      id: `audit-mod-mp-${Date.now()}`,
+                      timestamp: new Date().toISOString(),
+                      userNom: 'Direction Usine',
+                      userRole: 'RESPONSABLE_STOCK',
+                      action: 'MODIFICATION_PARAMETRES_ADDITIF',
+                      entite: 'STOCK_ADDITIFS',
+                      description: `Mise à jour des paramètres de l'additif ${manageAdditifForm.nom} : Seuil sécurité = ${manageAdditifForm.seuilSecurite} ${manageAdditifForm.unite}, Coût = ${manageAdditifForm.coutMoyenAchatFCFA} FCFA.`
+                    });
+                  }
+
+                  setShowManageAdditifModal(false);
+                } catch (err: any) {
+                  alert("Erreur lors de l'enregistrement de l'additif : " + err?.message);
+                }
+              }}
+              className="mt-4 space-y-3.5"
+            >
+              {manageAdditifMode === 'MODIFIER' && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Choisir l'additif à modifier *
+                  </label>
+                  <select
+                    value={manageAdditifForm.id}
+                    onChange={(e) => {
+                      const found = listeAdditifs.find(a => a.id === e.target.value);
+                      if (found) {
+                        setManageAdditifForm({
+                          id: found.id,
+                          reference: found.reference,
+                          nom: found.nom,
+                          categorie: found.categorie || 'LIANT_ADJUVANT',
+                          unite: found.uniteMesure || found.unite || 'Kg',
+                          seuilSecurite: found.seuilSecurite || 100,
+                          coutMoyenAchatFCFA: found.coutMoyenAchatFCFA || 650,
+                          stockActuel: found.stockActuel || 0
+                        });
+                      }
+                    }}
+                    className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300 bg-white"
+                  >
+                    {listeAdditifs.map(a => (
+                      <option key={a.id} value={a.id}>{a.nom} ({a.reference})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Référence Code *
+                  </label>
+                  <input
+                    type="text"
+                    value={manageAdditifForm.reference}
+                    onChange={e => setManageAdditifForm({ ...manageAdditifForm, reference: e.target.value })}
+                    placeholder="Ex: MP-AKD-03"
+                    className="w-full text-xs font-black p-2.5 rounded-xl border border-slate-300"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Unité de Mesure *
+                  </label>
+                  <select
+                    value={manageAdditifForm.unite}
+                    onChange={e => setManageAdditifForm({ ...manageAdditifForm, unite: e.target.value })}
+                    className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300 bg-white"
+                  >
+                    <option value="Kg">Kilogrammes (Kg)</option>
+                    <option value="Litre">Litres (L)</option>
+                    <option value="m³">Mètres cubes (m³)</option>
+                    <option value="Bidon">Bidons 25L</option>
+                    <option value="Sac">Sacs 25kg</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Nom Complet de la Matière Additif *
+                </label>
+                <input
+                  type="text"
+                  value={manageAdditifForm.nom}
+                  onChange={e => setManageAdditifForm({ ...manageAdditifForm, nom: e.target.value })}
+                  placeholder="Ex: Sulfate d'Aluminium / Polymère Fixateur"
+                  className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Seuil d'Alerte Minimum ({manageAdditifForm.unite}) *
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={manageAdditifForm.seuilSecurite}
+                    onChange={e => setManageAdditifForm({ ...manageAdditifForm, seuilSecurite: Number(e.target.value) })}
+                    className="w-full text-xs font-black p-2.5 rounded-xl border border-amber-300 focus:ring-2 focus:ring-amber-500"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Coût Moyen Achat (FCFA / {manageAdditifForm.unite}) *
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={manageAdditifForm.coutMoyenAchatFCFA}
+                    onChange={e => setManageAdditifForm({ ...manageAdditifForm, coutMoyenAchatFCFA: Number(e.target.value) })}
+                    className="w-full text-xs font-black p-2.5 rounded-xl border border-indigo-300 focus:ring-2 focus:ring-indigo-500"
+                    required
+                  />
+                </div>
+              </div>
+
+              {manageAdditifMode === 'CREER' && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Stock Initial en Magasin ({manageAdditifForm.unite})
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={manageAdditifForm.stockActuel}
+                    onChange={e => setManageAdditifForm({ ...manageAdditifForm, stockActuel: Number(e.target.value) })}
+                    className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
+                  />
+                </div>
+              )}
+
+              <div className="sticky bottom-0 bg-white pt-3 border-t border-slate-100 flex items-center justify-end gap-2 mt-auto">
+                <button
+                  type="button"
+                  onClick={() => setShowManageAdditifModal(false)}
+                  className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-md flex items-center gap-1.5"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{manageAdditifMode === 'CREER' ? 'Créer l’Additif' : 'Enregistrer les Modifications'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODALE ENREGISTREMENT CYCLE RECYCLAGE EAU DE PROCÉDÉ (CIRCUIT FERMÉ) ── */}
+      {showWaterRecyclingModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-3xl shadow-2xl border border-cyan-200 max-w-2xl w-full max-h-[92vh] overflow-y-auto">
+            {/* Header */}
+            <div className="bg-gradient-to-r from-cyan-600 to-blue-700 text-white p-5 rounded-t-3xl flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center">
+                  <Droplets className="w-6 h-6 text-cyan-200 animate-pulse" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black tracking-tight">Cycle Recyclage Eau de Procédé</h3>
+                  <p className="text-xs text-cyan-100 font-medium">Circuit Fermé Alvéoles • Récupération & Réutilisation pour cycle suivant</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowWaterRecyclingModal(false)}
+                className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors"
+              >
+                <X className="w-5 h-5 text-white" />
+              </button>
+            </div>
+
+            {/* Form */}
+            <form onSubmit={handleSaveWaterRecycling} className="p-6 space-y-5">
+              {/* Informations Générales */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Date du Cycle *</label>
+                  <input
+                    type="date"
+                    value={waterForm.date}
+                    onChange={e => setWaterForm({ ...waterForm, date: e.target.value })}
+                    className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Heure de Mesure *</label>
+                  <input
+                    type="time"
+                    value={waterForm.heure}
+                    onChange={e => setWaterForm({ ...waterForm, heure: e.target.value })}
+                    className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Responsable & Shift Unique */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Responsable Opérationnel</label>
+                  <input
+                    type="text"
+                    value={waterForm.responsableNom}
+                    readOnly
+                    className="w-full text-xs font-bold p-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 cursor-not-allowed"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Régime de Shift Usine</label>
+                  <input
+                    type="text"
+                    value="⭐ Shift Unique Journalier (08h00 - 17h00 • Pause 1h)"
+                    readOnly
+                    className="w-full text-xs font-bold p-2.5 rounded-xl border border-cyan-200 bg-cyan-50 text-cyan-800 cursor-not-allowed"
+                  />
+                </div>
+              </div>
+
+              {/* Volumes Eau */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                <div>
+                  <label className="block text-xs font-black text-slate-800 mb-1">
+                    Volume Initial Injecté au Pulpage (m³) *
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="1"
+                      value={waterForm.volumeInitialInjecteM3}
+                      onChange={e => setWaterForm({ ...waterForm, volumeInitialInjecteM3: Number(e.target.value) })}
+                      className="w-full text-sm font-black p-2.5 pl-3 pr-10 rounded-xl border-2 border-blue-400 focus:ring-2 focus:ring-blue-500"
+                      required
+                    />
+                    <span className="absolute right-3 top-2.5 text-xs font-bold text-slate-400">m³</span>
+                  </div>
+                  <p className="text-[10px] text-slate-500 mt-1">Eau totale mélangée à la pâte papier (ex: 100 m³)</p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-black text-cyan-900 mb-1">
+                    Volume d'Eau Récupéré / Recyclé (m³) *
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max={waterForm.volumeInitialInjecteM3 || 500}
+                      value={waterForm.volumeRecupereM3}
+                      onChange={e => setWaterForm({ ...waterForm, volumeRecupereM3: Number(e.target.value) })}
+                      className="w-full text-sm font-black p-2.5 pl-3 pr-10 rounded-xl border-2 border-cyan-500 focus:ring-2 focus:ring-cyan-500 bg-cyan-50/50"
+                      required
+                    />
+                    <span className="absolute right-3 top-2.5 text-xs font-bold text-cyan-600">m³</span>
+                  </div>
+                  <p className="text-[10px] text-cyan-700 mt-1">Eau aspirée sous vide & pressage, retour bâche</p>
+                </div>
+              </div>
+
+              {/* Télémétrie Dynamique Calculée en direct */}
+              {(() => {
+                const volInj = Number(waterForm.volumeInitialInjecteM3) || 0;
+                const volRec = Number(waterForm.volumeRecupereM3) || 0;
+                const volPerte = Math.max(0, volInj - volRec);
+                const volAppoint = volPerte;
+                const txRecyclage = volInj > 0 ? Math.round((volRec / volInj) * 1000) / 10 : 0;
+
+                return (
+                  <div className="bg-gradient-to-br from-cyan-950 to-blue-950 text-white p-4 rounded-2xl border border-cyan-700/50 space-y-3">
+                    <div className="flex items-center justify-between border-b border-cyan-800/60 pb-2">
+                      <span className="text-xs font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                        <Activity className="w-4 h-4 text-cyan-400 animate-spin" />
+                        Bilan Calculé en Circuit Fermé
+                      </span>
+                      <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-200 border border-cyan-400/30">
+                        Taux Recyclage: {txRecyclage}%
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="bg-white/10 p-2.5 rounded-xl backdrop-blur-sm">
+                        <div className="text-[10px] text-cyan-200 uppercase font-semibold">Réutilisé pour cycle suivant</div>
+                        <div className="text-base font-black text-cyan-300">{volRec.toLocaleString()} m³</div>
+                        <div className="text-[9px] text-slate-300">En bâche de reprise</div>
+                      </div>
+                      <div className="bg-white/10 p-2.5 rounded-xl backdrop-blur-sm">
+                        <div className="text-[10px] text-amber-200 uppercase font-semibold">Évaporé au Séchage</div>
+                        <div className="text-base font-black text-amber-300">{volPerte.toLocaleString()} m³</div>
+                        <div className="text-[9px] text-slate-300">Eau retenue dans alvéoles</div>
+                      </div>
+                      <div className="bg-emerald-500/20 p-2.5 rounded-xl border border-emerald-400/40">
+                        <div className="text-[10px] text-emerald-200 uppercase font-semibold">Appoint à Augmenter</div>
+                        <div className="text-base font-black text-emerald-300">+{volAppoint.toLocaleString()} m³</div>
+                        <div className="text-[9px] text-emerald-100">À rajouter avant prochain run</div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Observations */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Observations Procédé & Qualité Eau
+                </label>
+                <textarea
+                  rows={2}
+                  value={waterForm.observations}
+                  onChange={e => setWaterForm({ ...waterForm, observations: e.target.value })}
+                  placeholder="Ex: Eau de reprise clarifiée sans particules, prête pour réinjection immédiate dans le pulpeur..."
+                  className="w-full text-xs font-medium p-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-cyan-500"
+                />
+              </div>
+
+              {/* Actions */}
+              <div className="sticky bottom-0 bg-white pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowWaterRecyclingModal(false)}
+                  className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs hover:bg-slate-200 transition-colors"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-black text-xs shadow-md shadow-cyan-600/30 flex items-center gap-1.5 transition-all"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>Valider et Enregistrer le Cycle de Recyclage</span>
                 </button>
               </div>
             </form>

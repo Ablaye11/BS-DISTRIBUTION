@@ -62,11 +62,26 @@ export const ComptabiliteFinanciereModule: React.FC = () => {
   const creancesClientsTotal = invoices.reduce((sum, inv) => sum + inv.soldeRestant, 0);
   const facturesImpayees = invoices.filter(inv => inv.soldeRestant > 0);
 
-  // Soldes estimés par compte
-  const soldeBanque = 12500000 + (totalRecettesEncaissees * 0.5) - (totalDepenses * 0.65);
-  const soldeCaisse = 1450000 + (totalRecettesEncaissees * 0.15) - (totalDepenses * 0.15);
-  const soldeWave = 3200000 + (totalRecettesEncaissees * 0.25) - (totalDepenses * 0.12);
-  const soldeOM = 1800000 + (totalRecettesEncaissees * 0.1) - (totalDepenses * 0.08);
+  // ── Soldes des 4 comptes de trésorerie avec mouvements réels et soldes d'ouverture ──
+  const SOLDE_OUVERTURE_BANQUE = 12500000;
+  const SOLDE_OUVERTURE_CAISSE = 1450000;
+  const SOLDE_OUVERTURE_WAVE = 3200000;
+  const SOLDE_OUVERTURE_OM = 1800000;
+
+  const depensesBanque = realExpenses.filter(e => e.comptePaiement === 'Banque Principale').reduce((s, e) => s + e.montant, 0);
+  const depensesCaisse = realExpenses.filter(e => e.comptePaiement === 'Caisse Usine').reduce((s, e) => s + e.montant, 0);
+  const depensesWave = realExpenses.filter(e => e.comptePaiement === 'Wave Business').reduce((s, e) => s + e.montant, 0);
+  const depensesOM = realExpenses.filter(e => e.comptePaiement === 'Orange Money Pro').reduce((s, e) => s + e.montant, 0);
+
+  const recettesBanque = paymentRecords.filter(p => p.compteCreditee === 'Banque Principale' || p.modePaiement === 'Virement Bancaire' || p.modePaiement === 'Chèque').reduce((s, p) => s + p.montantFCFA, 0);
+  const recettesCaisse = paymentRecords.filter(p => p.compteCreditee === 'Caisse Usine' || p.modePaiement === 'Espèces').reduce((s, p) => s + p.montantFCFA, 0);
+  const recettesWave = paymentRecords.filter(p => p.compteCreditee === 'Wave Business' || p.modePaiement === 'Wave').reduce((s, p) => s + p.montantFCFA, 0);
+  const recettesOM = paymentRecords.filter(p => p.compteCreditee === 'Orange Money Pro' || p.modePaiement === 'Orange Money').reduce((s, p) => s + p.montantFCFA, 0);
+
+  const soldeBanque = SOLDE_OUVERTURE_BANQUE + recettesBanque - depensesBanque;
+  const soldeCaisse = SOLDE_OUVERTURE_CAISSE + recettesCaisse - depensesCaisse;
+  const soldeWave = SOLDE_OUVERTURE_WAVE + recettesWave - depensesWave;
+  const soldeOM = SOLDE_OUVERTURE_OM + recettesOM - depensesOM;
 
   const tresorerieTotale = soldeBanque + soldeCaisse + soldeWave + soldeOM;
 

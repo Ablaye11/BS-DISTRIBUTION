@@ -53,23 +53,23 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: 'stock',
-    label: 'Stock Matière première et additif',
-    sublabel: 'Cartons, papiers & additifs',
+    label: 'Stock Matières & Additifs',
+    sublabel: 'Cartons, papiers & chimie',
     icon: Boxes,
     roles: ['DIRECTEUR_USINE', 'RESPONSABLE_STOCK', 'RESPONSABLE_PRODUCTION', 'RESPONSABLE_COMMERCIAL', 'COMMERCIAL', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
     color: 'text-orange-400',
   },
   {
     id: 'productivite',
-    label: 'Production',
-    sublabel: 'Ligne Shuliy & TRS',
+    label: 'Production & TRS',
+    sublabel: 'Ligne Shuliy, fiches & audits',
     icon: Gauge,
     roles: ['DIRECTEUR_USINE', 'RESPONSABLE_PRODUCTION', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
     color: 'text-amber-400',
   },
   {
     id: 'produits_finis',
-    label: 'Stock produit fini',
+    label: 'Stock Produits Finis',
     sublabel: 'Alvéoles usine & fardeaux',
     icon: PackageCheck,
     roles: ['DIRECTEUR_USINE', 'RESPONSABLE_STOCK', 'RESPONSABLE_PRODUCTION', 'RESPONSABLE_COMMERCIAL', 'COMMERCIAL', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
@@ -77,16 +77,16 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: 'commercial',
-    label: 'Gestion commerciale',
-    sublabel: 'Commandes & facturation',
+    label: 'Gestion Commerciale',
+    sublabel: 'Clients, contrats & livraisons',
     icon: ShoppingBag,
     roles: ['DIRECTEUR_USINE', 'RESPONSABLE_COMMERCIAL', 'COMMERCIAL', 'COMPTABLE', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
     color: 'text-purple-400',
   },
   {
     id: 'finances',
-    label: 'Parti financière',
-    sublabel: 'P&L, charges & trésorerie',
+    label: 'Finance & Trésorerie',
+    sublabel: 'P&L, recettes & dépenses',
     icon: DollarSign,
     roles: ['DIRECTEUR_USINE', 'COMPTABLE', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
     color: 'text-emerald-400',
@@ -172,9 +172,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="px-4 py-3.5 border-b border-white/5 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="bg-white rounded-xl p-1 shadow-sm shrink-0 flex items-center justify-center">
-              <img 
-                src="/logo-bs-alveoles.png" 
-                alt="BS Alvéoles" 
+              <img
+                src="/logo-bs-alveoles.png"
+                alt="BS Alvéoles"
                 className="h-8 w-auto object-contain"
               />
             </div>
@@ -192,7 +192,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* ── Navigation ───────────────────────────────────── */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">-
+
           {visibleItems.map(item => {
             const isActive = activeTab === item.id;
             const Icon = item.icon;
@@ -216,11 +217,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 )}
 
                 {/* Icône */}
-                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-all ${
-                  isActive
+                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-all ${isActive
                     ? 'bg-white/20 text-white'
                     : `bg-white/5 ${item.color} group-hover:bg-white/10`
-                }`}>
+                  }`}>
                   <Icon className="w-4 h-4" />
                 </div>
 
