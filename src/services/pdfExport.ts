@@ -9,7 +9,7 @@ import {
   Invoice, ProductionShiftRecord, WaterRecyclingCycleRecord, AuditLog, 
   DailyOperationalSheetRecord, DeliveryNote, CommercialExitVoucher, 
   CommercialReturnVoucher, CommercialContract, QualityControlRecord,
-  MachineIncidentRecord, StockMovement, Expense 
+  MachineIncidentRecord, StockMovement, Expense, IntrantStockMovement 
 } from '../types';
 
 // ── Types ────────────────────────────────────────────────────────────
@@ -3555,4 +3555,475 @@ export async function exportJournalDepensesPdf(
   pdf.text(`BS ALVÉOLES SARL — Journal Dépenses A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`JOURNAL_DEPENSES_${periode.replace(/\s/g, '_')}.pdf`);
+}
+
+
+// ============================================================
+// MOUVEMENT DE STOCK — Fiche A4 individuelle
+// ============================================================
+export async function exportStockMovementPdf(
+  movement: StockMovement,
+  themeHex: string = '#0284c7'
+): Promise<void> {
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = 210; const pageH = 297;
+  const mg = 14; const cW = pageW - 2 * mg;
+
+  const themeRgb = hexToRgb(themeHex);
+  pdf.setFillColor(...themeRgb);
+  pdf.rect(0, 0, pageW, 42, 'F');
+
+  const logoB64 = await getLogoBase64();
+  drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
+
+  let heureMvt = movement.heure;
+  if (!heureMvt && movement.id) {
+    const idTs = Number(movement.id.split('-').pop());
+    if (idTs && !isNaN(idTs) && idTs > 1700000000000) {
+      try {
+        heureMvt = new Date(idTs).toTimeString().slice(0, 5);
+      } catch (_) {}
+    }
+  }
+
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('BON DE MOUVEMENT DE STOCK', pageW - mg, 10, { align: 'right' });
+  pdf.setFontSize(11);
+  pdf.text(movement.id.slice(0, 22), pageW - mg, 17, { align: 'right' });
+  pdf.setFontSize(6.5); pdf.setFont('helvetica', 'normal');
+  pdf.text(`Enregistré le : ${movement.date}${heureMvt ? ' à ' + heureMvt : ''}`, pageW - mg, 23, { align: 'right' });
+  pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
+
+  const isRejet = movement.type === 'TRI_NON_CONFORME_REJET';
+  const isSortie = movement.type.includes('SORTIE') || isRejet;
+  const badgeColor: [number, number, number] = isRejet ? [225, 29, 72] : isSortie ? [220, 38, 38] : [5, 150, 105];
+  pdf.setFillColor(...badgeColor);
+  pdf.roundedRect(mg, 30, 40, 8, 1.5, 1.5, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7); pdf.setTextColor(255, 255, 255);
+  pdf.text(movement.type.replace(/_/g, ' '), mg + 20, 35.5, { align: 'center' });
+
+  let y = 50;
+
+  // Section 1 : Caractéristiques du mouvement
+  pdf.setFillColor(241, 245, 249);
+  pdf.rect(mg, y, cW, 7, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8);
+  pdf.setTextColor(...themeRgb);
+  pdf.text('1. CARACTÉRISTIQUES DU MOUVEMENT', mg + 3, y + 5);
+  y += 10;
+
+  const typeLibelle = movement.type === 'SORTIE_PULPEUR' ? 'Sortie Pulpeur' :
+    movement.type === 'TRI_CONFORME_EXPLOITABLE' ? 'Tri Conforme (Entrée Stock Net)' :
+    movement.type === 'TRI_NON_CONFORME_REJET' ? 'Rebut Tri Déclassé (Évacuation)' :
+    movement.type === 'ENTREE_RECEPTION' || movement.type === 'RECEPTION_BRUTE' ? 'Entrée Brute Réception Quai' :
+    movement.type.replace(/_/g, ' ');
+
+  const infos = [
+    ['Identifiant Mouvement', movement.id],
+    ['Date & Heure Enregistrement', `${movement.date}${heureMvt ? ' à ' + heureMvt : ''}`],
+    ['Nature du Flux', isSortie ? 'SORTIE DE STOCK' : 'ENTRÉE EN STOCK'],
+    ['Type de Mouvement', typeLibelle],
+    ['Article / Matière Concernée', movement.articleNom],
+    ['Type d\'Article', movement.articleType === 'MATIERE_PREMIERE' ? 'Matière Première (OCC / Pâte)' : 'Produit Fini (Alvéoles)'],
+    ['Responsable Opérationnel', movement.responsable || 'Magasinier Usine'],
+    ['Motif / Destination', movement.motif || '—'],
+    ['Référence Lot Associé', movement.referenceLot || '—'],
+  ];
+
+  for (const [lbl, val] of infos) {
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(71, 85, 105);
+    pdf.text(lbl + ' :', mg + 3, y + 4.5);
+    pdf.setFont('helvetica', 'normal'); pdf.setTextColor(15, 23, 42);
+    pdf.text(fitText(pdf, String(val), cW - 70), mg + 65, y + 4.5);
+    pdf.setDrawColor(226, 232, 240); pdf.line(mg, y + 7, mg + cW, y + 7);
+    y += 8;
+  }
+  y += 4;
+
+  // Section 2 : Quantité mouvementée
+  pdf.setFillColor(241, 245, 249);
+  pdf.rect(mg, y, cW, 7, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8);
+  pdf.setTextColor(...themeRgb);
+  pdf.text('2. QUANTITÉ & IMPACT STOCK', mg + 3, y + 5);
+  y += 10;
+
+  pdf.setFillColor(isSortie ? 254 : 240, isSortie ? 242 : 253, isSortie ? 242 : 244);
+  pdf.roundedRect(mg, y, cW, 22, 3, 3, 'FD');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(22);
+  pdf.setTextColor(...badgeColor);
+  pdf.text(`${isSortie ? '-' : '+'}${formatPdfNumber(movement.quantite)} ${movement.unite}`, pageW / 2, y + 13, { align: 'center' });
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7); pdf.setTextColor(100, 116, 139);
+  pdf.text(`QUANTITÉ NETTE DU MOUVEMENT (${isSortie ? 'DÉBIT' : 'CRÉDIT'})`, pageW / 2, y + 19.5, { align: 'center' });
+  y += 28;
+
+  // Section 3 : Signatures
+  if (y < pageH - 50) {
+    pdf.setFillColor(241, 245, 249);
+    pdf.rect(mg, y, cW, 7, 'F');
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8);
+    pdf.setTextColor(...themeRgb);
+    pdf.text('3. SIGNATURES & VALIDATIONS USINE', mg + 3, y + 5);
+    y += 12;
+
+    const sigW = cW / 2 - 3; const sigBoxH = 30;
+    pdf.setDrawColor(203, 213, 225); pdf.setFillColor(255, 255, 255);
+    pdf.roundedRect(mg, y, sigW, sigBoxH, 2, 2, 'FD');
+    pdf.roundedRect(mg + sigW + 6, y, sigW, sigBoxH, 2, 2, 'FD');
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(15, 23, 42);
+    pdf.text('L\'OPÉRATEUR / MAGASINIER', mg + 4, y + 5.5);
+    pdf.text('LE CHEF D\'USINE / DIRECTION', mg + sigW + 10, y + 5.5);
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(100, 116, 139);
+    pdf.text(`Nom : ${movement.responsable || 'Agent Usine'}`, mg + 4, y + 11);
+    pdf.text('Mention : « Conforme à l\'opération physique »', mg + 4, y + 15.5);
+    pdf.text('Date, Signature & Visa :', mg + 4, y + 28);
+    pdf.text('Date, Signature & Cachet :', mg + sigW + 10, y + 28);
+  }
+
+  pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
+  pdf.text(`BS ALVÉOLES SARL — Document A4 Traçabilité Stock • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+
+  pdf.save(`MOUVEMENT_${movement.id.replace(/\s/g, '_')}.pdf`);
+}
+
+// ============================================================
+// REGISTRE / JOURNAL DES MOUVEMENTS DE MATIÈRE PREMIÈRE A4
+// ============================================================
+export async function exportStockMovementsJournalPdf(
+  movements: StockMovement[],
+  titre: string = 'Historique des Mouvements de Matière Première',
+  themeHex: string = '#0284c7'
+): Promise<void> {
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = 210; const pageH = 297;
+  const mg = 14; const cW = pageW - 2 * mg;
+
+  const themeRgb = hexToRgb(themeHex);
+  pdf.setFillColor(...themeRgb);
+  pdf.rect(0, 0, pageW, 42, 'F');
+
+  const logoB64 = await getLogoBase64();
+  drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
+
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('REGISTRE DE TRAÇABILITÉ DES MOUVEMENTS', pageW - mg, 10, { align: 'right' });
+  pdf.setFontSize(10);
+  pdf.text(fitText(pdf, titre, 110), pageW - mg, 17, { align: 'right' });
+  pdf.setFontSize(6.5); pdf.setFont('helvetica', 'normal');
+  pdf.text(`${movements.length} mouvement(s) consigné(s)`, pageW - mg, 23, { align: 'right' });
+  pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
+
+  let y = 50;
+
+  // Calcul totaux
+  let totalEntreesKg = 0;
+  let totalSortiesKg = 0;
+  movements.forEach(m => {
+    const isRejet = m.type === 'TRI_NON_CONFORME_REJET';
+    const isSortie = m.type.includes('SORTIE') || isRejet;
+    if (isSortie) totalSortiesKg += m.quantite;
+    else totalEntreesKg += m.quantite;
+  });
+
+  const kpiW = cW / 2 - 2;
+  pdf.setFillColor(240, 253, 244);
+  pdf.roundedRect(mg, y, kpiW, 16, 2, 2, 'FD');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11); pdf.setTextColor(5, 150, 105);
+  pdf.text(`+${formatPdfNumber(totalEntreesKg)} kg`, mg + kpiW / 2, y + 9, { align: 'center' });
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(100, 116, 139);
+  pdf.text('TOTAL ENTRÉES & RÉCEPTIONS', mg + kpiW / 2, y + 14, { align: 'center' });
+
+  pdf.setFillColor(254, 242, 242);
+  pdf.roundedRect(mg + kpiW + 4, y, kpiW, 16, 2, 2, 'FD');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11); pdf.setTextColor(220, 38, 38);
+  pdf.text(`-${formatPdfNumber(totalSortiesKg)} kg`, mg + kpiW + 4 + kpiW / 2, y + 9, { align: 'center' });
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(100, 116, 139);
+  pdf.text('TOTAL SORTIES PULPEUR & REBUTS', mg + kpiW + 4 + kpiW / 2, y + 14, { align: 'center' });
+  y += 22;
+
+  // Tableau
+  const cols = [32, 42, 40, 26, 42];
+  const colX = [mg, mg + 32, mg + 74, mg + 114, mg + 140];
+  const headers = ['Date & Heure', 'Type Mouvement', 'Article / Matière', 'Quantité', 'Intervenant / Motif'];
+
+  const drawHeader = () => {
+    pdf.setFillColor(...themeRgb);
+    pdf.rect(mg, y, cW, 8, 'F');
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7); pdf.setTextColor(255, 255, 255);
+    headers.forEach((h, i) => pdf.text(h, colX[i] + 2, y + 5.5));
+    y += 9;
+  };
+
+  drawHeader();
+
+  movements.forEach((m, idx) => {
+    if (y > pageH - 20) {
+      pdf.addPage();
+      y = 20;
+      drawHeader();
+    }
+    if (idx % 2 === 0) { pdf.setFillColor(248, 250, 252); pdf.rect(mg, y, cW, 7.5, 'F'); }
+    else { pdf.setFillColor(255, 255, 255); pdf.rect(mg, y, cW, 7.5, 'F'); }
+
+    let heureMvt = m.heure;
+    if (!heureMvt && m.id) {
+      const idTs = Number(m.id.split('-').pop());
+      if (idTs && !isNaN(idTs) && idTs > 1700000000000) {
+        try { heureMvt = new Date(idTs).toTimeString().slice(0, 5); } catch (_) {}
+      }
+    }
+
+    const isRejet = m.type === 'TRI_NON_CONFORME_REJET';
+    const isSortie = m.type.includes('SORTIE') || isRejet;
+    const typeCourt = m.type === 'SORTIE_PULPEUR' ? 'Sortie Pulpeur' :
+      m.type === 'TRI_CONFORME_EXPLOITABLE' ? 'Tri Conforme (Net)' :
+      m.type === 'TRI_NON_CONFORME_REJET' ? 'Rebut Tri Déclassé' :
+      m.type === 'ENTREE_RECEPTION' || m.type === 'RECEPTION_BRUTE' ? 'Entrée Réception' :
+      m.type.replace(/_/g, ' ');
+
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(15, 23, 42);
+    pdf.text(`${m.date}${heureMvt ? ' ' + heureMvt : ''}`, colX[0] + 2, y + 5);
+    pdf.text(fitText(pdf, typeCourt, cols[1] - 4), colX[1] + 2, y + 5);
+    pdf.text(fitText(pdf, m.articleNom, cols[2] - 4), colX[2] + 2, y + 5);
+
+    pdf.setFont('helvetica', 'bold');
+    if (isRejet) pdf.setTextColor(225, 29, 72);
+    else if (isSortie) pdf.setTextColor(220, 38, 38);
+    else pdf.setTextColor(5, 150, 105);
+    pdf.text(`${isSortie ? '-' : '+'}${formatPdfNumber(m.quantite)} ${m.unite}`, colX[3] + 2, y + 5);
+
+    pdf.setFont('helvetica', 'normal'); pdf.setTextColor(71, 85, 105);
+    pdf.text(fitText(pdf, `${m.responsable || 'Agent'}${m.motif ? ' • ' + m.motif : ''}`, cols[4] - 4), colX[4] + 2, y + 5);
+
+    pdf.setDrawColor(226, 232, 240); pdf.line(mg, y + 7.5, mg + cW, y + 7.5);
+    y += 8;
+  });
+
+  pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
+  pdf.text(`BS ALVÉOLES SARL — Registre des Mouvements A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+
+  pdf.save(`JOURNAL_MOUVEMENTS_${new Date().toISOString().slice(0, 10)}.pdf`);
+}
+
+// ============================================================
+// HISTORIQUE CONSOLIDÉ DES FLUX (Entrées & Sorties Réunies) A4
+// ============================================================
+export async function exportUnifiedMovementsJournalPdf(
+  movements: any[],
+  titre: string = 'Historique Consolidé des Entrées & Sorties',
+  themeHex: string = '#4338ca'
+): Promise<void> {
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = 210; const pageH = 297;
+  const mg = 14; const cW = pageW - 2 * mg;
+
+  const themeRgb = hexToRgb(themeHex);
+  pdf.setFillColor(...themeRgb);
+  pdf.rect(0, 0, pageW, 42, 'F');
+
+  const logoB64 = await getLogoBase64();
+  drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
+
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('HISTORIQUE CONSOLIDÉ DES FLUX MATIÈRES & ADDITIFS', pageW - mg, 10, { align: 'right' });
+  pdf.setFontSize(10);
+  pdf.text(fitText(pdf, titre, 110), pageW - mg, 17, { align: 'right' });
+  pdf.setFontSize(6.5); pdf.setFont('helvetica', 'normal');
+  pdf.text(`${movements.length} flux consolidé(s)`, pageW - mg, 23, { align: 'right' });
+  pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
+
+  let y = 50;
+
+  const cols = [30, 20, 26, 42, 28, 36];
+  const colX = [mg, mg + 30, mg + 50, mg + 76, mg + 118, mg + 146];
+  const headers = ['Date & Heure', 'Flux', 'Catégorie', 'Matière / Article', 'Quantité', 'Tiers / Intervenant'];
+
+  const drawHeader = () => {
+    pdf.setFillColor(...themeRgb);
+    pdf.rect(mg, y, cW, 8, 'F');
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7); pdf.setTextColor(255, 255, 255);
+    headers.forEach((h, i) => pdf.text(h, colX[i] + 2, y + 5.5));
+    y += 9;
+  };
+
+  drawHeader();
+
+  movements.forEach((m, idx) => {
+    if (y > pageH - 20) {
+      pdf.addPage();
+      y = 20;
+      drawHeader();
+    }
+    if (idx % 2 === 0) { pdf.setFillColor(248, 250, 252); pdf.rect(mg, y, cW, 7.5, 'F'); }
+    else { pdf.setFillColor(255, 255, 255); pdf.rect(mg, y, cW, 7.5, 'F'); }
+
+    const isEntree = m.typeFlux === 'ENTREE';
+
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(15, 23, 42);
+    pdf.text(`${m.date}${m.heure ? ' ' + m.heure : ''}`, colX[0] + 2, y + 5);
+
+    pdf.setFont('helvetica', 'bold');
+    if (isEntree) pdf.setTextColor(5, 150, 105);
+    else pdf.setTextColor(220, 38, 38);
+    pdf.text(m.typeFlux, colX[1] + 2, y + 5);
+
+    pdf.setFont('helvetica', 'normal'); pdf.setTextColor(71, 85, 105);
+    pdf.text(m.categorie === 'MATIERE_PREMIERE' ? 'Matière 1ère' : 'Additif', colX[2] + 2, y + 5);
+    pdf.setTextColor(15, 23, 42);
+    pdf.text(fitText(pdf, m.articleNom, cols[3] - 4), colX[3] + 2, y + 5);
+
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`${formatPdfNumber(m.quantite)} ${m.unite}`, colX[4] + 2, y + 5);
+
+    pdf.setFont('helvetica', 'normal'); pdf.setTextColor(71, 85, 105);
+    pdf.text(fitText(pdf, `${m.tiers || ''}${m.intervenant ? ' • ' + m.intervenant : ''}`, cols[5] - 4), colX[5] + 2, y + 5);
+
+    pdf.setDrawColor(226, 232, 240); pdf.line(mg, y + 7.5, mg + cW, y + 7.5);
+    y += 8;
+  });
+
+  pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
+  pdf.text(`BS ALVÉOLES SARL — Historique Consolidé A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+
+  pdf.save(`HISTORIQUE_FLUX_${new Date().toISOString().slice(0, 10)}.pdf`);
+}
+
+// ============================================================
+// MOUVEMENT INTRANT & PRIX FOURNISSEURS — Fiche A4 Officielle
+// ============================================================
+export async function exportIntrantStockMovementPdf(
+  mvt: IntrantStockMovement,
+  themeHex: string = '#059669'
+): Promise<void> {
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = 210; const pageH = 297;
+  const mg = 14; const cW = pageW - 2 * mg;
+
+  const themeRgb = hexToRgb(themeHex);
+  pdf.setFillColor(...themeRgb);
+  pdf.rect(0, 0, pageW, 42, 'F');
+
+  const logoB64 = await getLogoBase64();
+  drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
+
+  const isEntree = mvt.type === 'ENTREE_ACHAT' || mvt.type === 'ENTREE_RETOUR_PRODUCTION' || mvt.type === 'ENTREE_AJUSTEMENT';
+
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text(isEntree ? 'FICHE DE RÉCEPTION & TRAÇABILITÉ INTRANT' : 'BON DE SORTIE INTRANT VERS PRODUCTION', pageW - mg, 10, { align: 'right' });
+  pdf.setFontSize(11);
+  pdf.text(mvt.numeroBonGenere || mvt.numeroMouvement, pageW - mg, 17, { align: 'right' });
+  pdf.setFontSize(6.5); pdf.setFont('helvetica', 'normal');
+  pdf.text(`Enregistré le : ${mvt.date} à ${mvt.heure}`, pageW - mg, 23, { align: 'right' });
+  pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
+
+  pdf.setFillColor(isEntree ? 5 : 79, isEntree ? 150 : 70, isEntree ? 105 : 229);
+  pdf.roundedRect(mg, 30, 42, 8, 1.5, 1.5, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7); pdf.setTextColor(255, 255, 255);
+  pdf.text(mvt.type.replace(/_/g, ' '), mg + 21, 35.5, { align: 'center' });
+
+  let y = 50;
+
+  // Section 1 : Informations générales
+  pdf.setFillColor(241, 245, 249);
+  pdf.rect(mg, y, cW, 7, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8);
+  pdf.setTextColor(...themeRgb);
+  pdf.text('1. DÉSIGNATION DE L\'INTRANT & TRAÇABILITÉ', mg + 3, y + 5);
+  y += 10;
+
+  const infos = [
+    ['Matière Intrant', mvt.intrantNom],
+    ['Catégorie Intrant', mvt.intrantCategorie],
+    ['Quantité Mouvementée', `${formatPdfNumber(mvt.quantite)} ${mvt.unite}`],
+    ['Conditionnement', `${mvt.conditionnement || 'Standard'} (${mvt.nombreColis || '—'} colis)`],
+    ['Provenance / Fournisseur', `${mvt.paysProvenance || 'Sénégal'}${mvt.villeUsine ? ' (' + mvt.villeUsine + ')' : ''} — ${mvt.fournisseurNom || 'Fournisseur usine'}`],
+    ['Contact Fournisseur', mvt.fournisseurContact || '—'],
+    ['Véhicule / BL Fournisseur', mvt.vehiculeImmatriculation || '—'],
+    ['Magasinier Réceptionnaire', mvt.receptionnaireMagasin || mvt.enregistrePar || 'Agent Usine'],
+    ['Conformité & Contrôle Qualité', mvt.conformiteQualite || 'CONFORME'],
+    ['Certificat d\'Analyse (CoA)', mvt.numeroCertificatAnalyse || 'Non renseigné'],
+    ['Lot Fabricant / Péremption', `${mvt.lotFabricant || '—'} | Exp: ${mvt.datePeremption || 'N/A'}`],
+  ];
+
+  for (const [lbl, val] of infos) {
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(71, 85, 105);
+    pdf.text(lbl + ' :', mg + 3, y + 4.5);
+    pdf.setFont('helvetica', 'normal'); pdf.setTextColor(15, 23, 42);
+    pdf.text(fitText(pdf, String(val), cW - 70), mg + 65, y + 4.5);
+    pdf.setDrawColor(226, 232, 240); pdf.line(mg, y + 7, mg + cW, y + 7);
+    y += 8;
+  }
+  y += 4;
+
+  // Section 2 : Données financières (si achat)
+  if (isEntree && mvt.montantTotalFCFA) {
+    pdf.setFillColor(241, 245, 249);
+    pdf.rect(mg, y, cW, 7, 'F');
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8);
+    pdf.setTextColor(...themeRgb);
+    pdf.text('2. VALORISATION FINANCIÈRE & RÈGLEMENT', mg + 3, y + 5);
+    y += 10;
+
+    const finances = [
+      ['Prix Usine Unitaire (EXW)', mvt.prixUsineUnitaireFCFA ? `${formatPdfNumber(mvt.prixUsineUnitaireFCFA)} FCFA / ${mvt.unite}` : '—'],
+      ['Prix Rendu Dakar (Franco)', mvt.prixUnitaireFCFA ? `${formatPdfNumber(mvt.prixUnitaireFCFA)} FCFA / ${mvt.unite}` : '—'],
+      ['Frais Transport / Fret', mvt.fraisTransportFCFA ? `${formatPdfNumber(mvt.fraisTransportFCFA)} FCFA` : '0 FCFA'],
+      ['Droits de Douane & Transit', mvt.fraisDedouanementFCFA ? `${formatPdfNumber(mvt.fraisDedouanementFCFA)} FCFA` : '0 FCFA'],
+      ['Mode & Compte de Paiement', `${mvt.modePaiement || 'Virement'} — ${mvt.comptePaiement || 'Banque Principale'}`],
+      ['Référence Réf / Quittance', mvt.referencePaiement || 'Facture jointe'],
+    ];
+
+    for (const [lbl, val] of finances) {
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(71, 85, 105);
+      pdf.text(lbl + ' :', mg + 3, y + 4.5);
+      pdf.setFont('helvetica', 'normal'); pdf.setTextColor(15, 23, 42);
+      pdf.text(fitText(pdf, String(val), cW - 70), mg + 65, y + 4.5);
+      pdf.setDrawColor(226, 232, 240); pdf.line(mg, y + 7, mg + cW, y + 7);
+      y += 8;
+    }
+    y += 4;
+
+    // Total encadré
+    pdf.setFillColor(240, 253, 244);
+    pdf.roundedRect(mg, y, cW, 16, 2, 2, 'FD');
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14); pdf.setTextColor(5, 150, 105);
+    pdf.text(`TOTAL FACTURÉ : ${formatPdfNumber(mvt.montantTotalFCFA)} FCFA`, pageW / 2, y + 10, { align: 'center' });
+    y += 22;
+  }
+
+  // Section Signatures
+  if (y < pageH - 50) {
+    pdf.setFillColor(241, 245, 249);
+    pdf.rect(mg, y, cW, 7, 'F');
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8);
+    pdf.setTextColor(...themeRgb);
+    pdf.text('3. SIGNATURES & VISAS OFFICIELS', mg + 3, y + 5);
+    y += 12;
+
+    const sigW = cW / 2 - 3; const sigBoxH = 28;
+    pdf.setDrawColor(203, 213, 225); pdf.setFillColor(255, 255, 255);
+    pdf.roundedRect(mg, y, sigW, sigBoxH, 2, 2, 'FD');
+    pdf.roundedRect(mg + sigW + 6, y, sigW, sigBoxH, 2, 2, 'FD');
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(15, 23, 42);
+    pdf.text('LE MAGASINIER RÉCEPTIONNAIRE', mg + 4, y + 5.5);
+    pdf.text('LE RESPONSABLE USINE / QUALITÉ', mg + sigW + 10, y + 5.5);
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(100, 116, 139);
+    pdf.text(`Nom : ${mvt.receptionnaireMagasin || mvt.enregistrePar || 'Agent Usine'}`, mg + 4, y + 11);
+    pdf.text('Mention : « Conforme et réceptionné »', mg + 4, y + 15);
+    pdf.text('Date, Signature & Visa :', mg + 4, y + 27);
+    pdf.text('Date, Signature & Cachet :', mg + sigW + 10, y + 27);
+  }
+
+  pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
+  pdf.text(`BS ALVÉOLES SARL — Traçabilité Intrants A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+
+  pdf.save(`BON_INTRANT_${(mvt.numeroBonGenere || mvt.numeroMouvement).replace(/\s/g, '_')}.pdf`);
 }

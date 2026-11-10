@@ -10,7 +10,14 @@ import {
 } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { ExportPdfButton } from '../../components/common/ExportPdfButton';
-import { exportStockPdf, exportReceptionPdf } from '../../services/pdfExport';
+import { 
+  exportStockPdf, 
+  exportReceptionPdf,
+  exportIntrantStockMovementPdf,
+  exportStockMovementPdf,
+  exportStockMovementsJournalPdf,
+  exportUnifiedMovementsJournalPdf
+} from '../../services/pdfExport';
 import { 
   Boxes, PackagePlus, AlertTriangle, CheckCircle2, ArrowDownRight, 
   ArrowUpRight, Layers, Scale, DollarSign, Plus, Search, Filter, Warehouse,
@@ -1755,6 +1762,25 @@ export const StockAlveolesModule: React.FC = () => {
                     <Split className="w-3.5 h-3.5" />
                     Sortie Production
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => exportUnifiedMovementsJournalPdf(intrantMovements.map(m => ({
+                      date: m.date,
+                      heure: m.heure,
+                      typeFlux: (m.type === 'ENTREE_ACHAT' || m.type === 'ENTREE_RETOUR_PRODUCTION' || m.type === 'ENTREE_AJUSTEMENT') ? 'ENTREE' : 'SORTIE',
+                      categorie: 'ADDITIF',
+                      articleNom: m.intrantNom,
+                      quantite: m.quantite,
+                      unite: m.unite,
+                      tiers: m.fournisseurNom || m.ligneProduction || 'Usine',
+                      intervenant: m.receptionnaireMagasin || m.enregistrePar
+                    })), "Journal des Mouvements Intrants & Prix Fournisseurs", '#059669')}
+                    className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs flex items-center gap-1.5 active:scale-95 border border-slate-300"
+                    title="Imprimer le journal complet des mouvements intrants A4"
+                  >
+                    <Printer className="w-3.5 h-3.5 text-slate-600" />
+                    Journal A4
+                  </button>
                 </div>
               </div>
 
@@ -1930,16 +1956,27 @@ export const StockAlveolesModule: React.FC = () => {
                                 <span className="text-slate-300 text-[10px]">{mvt.comptePaiement || '—'}</span>
                               )}
                             </td>
-                            <td className="py-2.5 px-2 text-center">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedIntrantMvtDetail(mvt)}
-                                title="Voir la Fiche de Réception & Traçabilité Complète"
-                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 transition-colors inline-flex items-center gap-1 text-[10px] font-bold shadow-sm"
-                              >
-                                <Eye className="w-3.5 h-3.5 text-slate-600" />
-                                <span className="hidden sm:inline">Fiche</span>
-                              </button>
+                            <td className="py-2.5 px-2 text-center whitespace-nowrap">
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedIntrantMvtDetail(mvt)}
+                                  title="Voir la Fiche de Réception & Traçabilité Complète"
+                                  className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 transition-colors inline-flex items-center gap-1 text-[10px] font-bold shadow-xs"
+                                >
+                                  <Eye className="w-3.5 h-3.5 text-slate-600" />
+                                  <span className="hidden sm:inline">Fiche</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => exportIntrantStockMovementPdf(mvt, '#059669')}
+                                  title="Imprimer la Fiche Officielle A4"
+                                  className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 transition-colors inline-flex items-center gap-1 text-[10px] font-bold shadow-xs border border-emerald-200"
+                                >
+                                  <Printer className="w-3.5 h-3.5 text-emerald-600" />
+                                  <span className="hidden sm:inline">A4</span>
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -2998,11 +3035,11 @@ export const StockAlveolesModule: React.FC = () => {
               <div className="flex items-center gap-2 print:hidden">
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => exportIntrantStockMovementPdf(selectedIntrantMvtDetail, '#059669')}
                   className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 shadow-md active:scale-95 transition-all"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  <span>Imprimer</span>
+                  <span>Imprimer A4</span>
                 </button>
                 <button
                   type="button"

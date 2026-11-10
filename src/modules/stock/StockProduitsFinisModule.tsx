@@ -6,12 +6,12 @@ import {
 } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { ExportPdfButton } from '../../components/common/ExportPdfButton';
-import { exportStockPdf } from '../../services/pdfExport';
+import { exportStockPdf, exportCommercialExitVoucherPdf } from '../../services/pdfExport';
 import { 
   PackageCheck, Boxes, Truck, RotateCcw, Plus, Search, 
   DollarSign, CheckCircle2, AlertTriangle, Layers, Calendar, 
   User, ShieldCheck, ArrowRight, CornerDownRight, Check, X, FileText,
-  Clock, Lock, ShieldAlert, Award
+  Clock, Lock, ShieldAlert, Award, Printer
 } from 'lucide-react';
 
 interface StockProduitsFinisModuleProps {
@@ -988,6 +988,7 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
                     <th className="py-3 px-4">Quantité</th>
                     <th className="py-3 px-4">Validation Direction</th>
                     <th className="py-3 px-4 text-center">Statut</th>
+                    <th className="py-3 px-4 text-right">Impression</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
@@ -1042,6 +1043,17 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
                           }`}>
                             {v.statut === 'VALIDE' ? '✓ SORTIE VALIDÉE' : v.statut === 'REJETE' ? '✕ REFUSÉE' : '⏳ EN ATTENTE'}
                           </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => exportCommercialExitVoucherPdf(v, currentTheme.hex)}
+                            className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold text-[10px] inline-flex items-center gap-1 border border-indigo-200 cursor-pointer shadow-xs transition-all"
+                            title="Imprimer le bon de sortie A4"
+                          >
+                            <Printer className="w-3 h-3 text-indigo-600" />
+                            <span>Bon A4</span>
+                          </button>
                         </td>
                       </tr>
                     ))

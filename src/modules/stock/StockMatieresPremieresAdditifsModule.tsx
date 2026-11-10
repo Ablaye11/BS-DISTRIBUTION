@@ -14,7 +14,11 @@ import {
   exportBonSortieProductionPdf,
   exportWaterRecyclingCyclePdf,
   exportAuditLogPdf,
-  exportAuditRegisterPdf
+  exportAuditRegisterPdf,
+  exportStockMovementPdf,
+  exportStockMovementsJournalPdf,
+  exportUnifiedMovementsJournalPdf,
+  exportIntrantStockMovementPdf
 } from '../../services/pdfExport';
 import { 
   Boxes, Plus, Minus, Search, Filter, Truck, CheckCircle2, 
@@ -1542,6 +1546,16 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                   <option value="MATIERE_PREMIERE">Matière Première (Cartons)</option>
                   <option value="ADDITIFS">Additifs Chimiques</option>
                 </select>
+
+                <button
+                  type="button"
+                  onClick={() => exportUnifiedMovementsJournalPdf(filteredUnifiedMovements, "Historique Consolidé des Flux", currentTheme.hex)}
+                  className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-bold text-xs inline-flex items-center gap-1.5 border border-indigo-200 cursor-pointer shadow-xs transition-all"
+                  title="Imprimer l'historique consolidé A4"
+                >
+                  <Printer className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Imprimer Flux A4</span>
+                </button>
               </div>
             </div>
 
@@ -1557,6 +1571,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                     <th className="py-3 px-4">Origine / Destination</th>
                     <th className="py-3 px-4">Intervenant</th>
                     <th className="py-3 px-4 text-right">Valeur Estimée</th>
+                    <th className="py-3 px-4 text-right">Impression</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
@@ -1595,11 +1610,34 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                       <td className="py-3 px-4 text-right font-black text-slate-800 whitespace-nowrap">
                         {m.valeurFCFA ? `${m.valeurFCFA.toLocaleString()} FCFA` : '-'}
                       </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => exportStockMovementPdf({
+                            id: m.id,
+                            date: m.date,
+                            heure: m.heure,
+                            type: m.typeFlux === 'ENTREE' ? 'ENTREE_RECEPTION' : 'SORTIE_PULPEUR',
+                            articleType: m.categorie === 'MATIERE_PREMIERE' ? 'MATIERE_PREMIERE' : 'PRODUIT_FINI',
+                            articleId: m.id,
+                            articleNom: m.articleNom,
+                            quantite: m.quantite,
+                            unite: m.unite,
+                            responsable: m.intervenant,
+                            motif: `${m.tiers} — ${m.motif}`
+                          }, currentTheme.hex)}
+                          className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold text-[10px] inline-flex items-center gap-1 border border-indigo-200 cursor-pointer shadow-xs transition-all"
+                          title="Imprimer ce flux A4"
+                        >
+                          <Printer className="w-3 h-3 text-indigo-600" />
+                          <span>Fiche A4</span>
+                        </button>
+                      </td>
                     </tr>
                   ))}
                   {filteredUnifiedMovements.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="py-8 text-center text-slate-400 text-xs">
+                      <td colSpan={9} className="py-8 text-center text-slate-400 text-xs">
                         Aucun mouvement correspondant aux critères sélectionnés.
                       </td>
                     </tr>
@@ -2119,6 +2157,15 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                     <span className="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1.5 rounded-xl">
                       {movements.length} mouvements enregistrés
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => exportStockMovementsJournalPdf(movements, "Historique des Mouvements de Matière Première", currentTheme.hex)}
+                      className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs inline-flex items-center gap-1.5 border border-amber-200 cursor-pointer shadow-xs transition-all"
+                      title="Imprimer le registre complet des mouvements A4"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-amber-600" />
+                      <span>Imprimer Registre A4</span>
+                    </button>
                   </div>
                 </div>
 
@@ -2133,6 +2180,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                         <th className="py-3 px-4">Intervenant / Demandeur</th>
                         <th className="py-3 px-4">Motif & Observations</th>
                         <th className="py-3 px-5 text-center">Statut</th>
+                        <th className="py-3 px-4 text-right">Impression</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium">
@@ -2189,6 +2237,17 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
                                 Validé
                               </span>
+                            </td>
+                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => exportStockMovementPdf(m, currentTheme.hex)}
+                                className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold text-[10px] inline-flex items-center gap-1 border border-sky-200 cursor-pointer shadow-xs transition-all"
+                                title="Imprimer le bon de mouvement A4"
+                              >
+                                <Printer className="w-3 h-3 text-sky-600" />
+                                <span>Fiche A4</span>
+                              </button>
                             </td>
                           </tr>
                         );
@@ -3692,6 +3751,25 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                     {filteredIntrantMovements.length} mvt(s)
                   </span>
                 </span>
+                <button
+                  type="button"
+                  onClick={() => exportUnifiedMovementsJournalPdf(filteredIntrantMovements.map(m => ({
+                    date: m.date,
+                    heure: m.heure,
+                    typeFlux: m.type === 'ENTREE_ACHAT' ? 'ENTREE' : 'SORTIE',
+                    categorie: 'ADDITIF',
+                    articleNom: m.intrantNom,
+                    quantite: m.quantite,
+                    unite: m.unite,
+                    tiers: m.fournisseurNom || m.ligneProduction || 'Cuve Pulpeur',
+                    intervenant: m.enregistrePar
+                  })), `Journal des Additifs — ${selectedJournalAdditifId === 'TOUS' ? 'Tous' : (ADDITIF_LABEL[selectedJournalAdditifId] || selectedJournalAdditifId)}`, '#4F46E5')}
+                  className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-bold text-xs inline-flex items-center gap-1.5 border border-indigo-200 cursor-pointer shadow-xs transition-all"
+                  title="Imprimer le journal des mouvements d'additifs A4"
+                >
+                  <Printer className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Imprimer Journal A4</span>
+                </button>
               </div>
             </div>
 
@@ -3974,9 +4052,20 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                           <Calendar className="w-2.5 h-2.5 text-slate-400" />
                           <span>{m.date} {m.heure ? `(${m.heure})` : ''}</span>
                         </span>
-                        <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.2 rounded">
-                          ✓ Validé
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.2 rounded">
+                            ✓ Validé
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => exportIntrantStockMovementPdf(m, '#4F46E5')}
+                            className="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold text-[9px] inline-flex items-center gap-1 border border-indigo-200 cursor-pointer"
+                            title="Imprimer la fiche A4"
+                          >
+                            <Printer className="w-2.5 h-2.5 text-indigo-600" />
+                            <span>A4</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
@@ -3996,6 +4085,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                     <th className="py-3 px-4">Tiers / Fournisseur / Ligne</th>
                     <th className="py-3 px-4">Enregistré par</th>
                     <th className="py-3 px-5 text-center">Statut</th>
+                    <th className="py-3 px-4 text-right">Impression</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
@@ -4105,6 +4195,17 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                               ✓ Validé
                             </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => exportIntrantStockMovementPdf(m, '#4F46E5')}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold text-[10px] inline-flex items-center gap-1 border border-indigo-200 cursor-pointer shadow-xs transition-all"
+                              title="Imprimer le bon A4"
+                            >
+                              <Printer className="w-3 h-3 text-indigo-600" />
+                              <span>Fiche A4</span>
+                            </button>
                           </td>
                         </tr>
                       );
