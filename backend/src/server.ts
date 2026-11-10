@@ -170,7 +170,7 @@ const dbStore = {
 app.get('/api/health', (req: Request, res: Response) => {
   res.json({
     status: 'ONLINE',
-    system: 'BS DISTRIBUTION SUARL API Backend',
+    system: 'BS DISTRIBUTION SARL API Backend',
     version: '1.0.0',
     timestamp: new Date().toISOString()
   });

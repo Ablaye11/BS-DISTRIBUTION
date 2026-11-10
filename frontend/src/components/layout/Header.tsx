@@ -42,7 +42,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div>
           <div className="flex items-center gap-1.5">
             <h1 className="font-extrabold text-slate-900 text-sm md:text-base tracking-tight font-display">BS DISTRIBUTION</h1>
-            <span className="text-[9px] md:text-[10px] font-extrabold bg-amber-500/15 text-amber-800 border border-amber-500/30 px-1.5 py-0.2 rounded">SUARL</span>
+            <span className="text-[9px] md:text-[10px] font-extrabold bg-amber-500/15 text-amber-800 border border-amber-500/30 px-1.5 py-0.2 rounded">SARL</span>
           </div>
           <p className="text-[9px] md:text-[10px] text-slate-500 font-medium hidden lg:block">Vente d'Œufs & Gestion Financière — Keur Massar</p>
         </div>

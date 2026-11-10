@@ -1,6 +1,6 @@
 /**
  * Service d'importation et d'exportation de données de fichiers (CSV / Excel / JSON)
- * Pour BS ALVÉOLES SUARL
+ * Pour BS ALVÉOLES SARL
  */
 import { db } from '../db/database';
 import { Client, RawMaterialStock } from '../types';

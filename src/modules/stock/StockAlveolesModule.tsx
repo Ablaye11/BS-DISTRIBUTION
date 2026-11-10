@@ -2981,7 +2981,7 @@ export const StockAlveolesModule: React.FC = () => {
             <div className="flex items-start justify-between border-b-2 border-slate-900 pb-5">
               <div>
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="text-xs font-black uppercase tracking-widest bg-emerald-600 text-white px-2.5 py-0.5 rounded">BS ALVÉOLES SUARL</span>
+                  <span className="text-xs font-black uppercase tracking-widest bg-emerald-600 text-white px-2.5 py-0.5 rounded">BS ALVÉOLES SARL</span>
                   <span className="text-xs text-slate-400 font-mono">Dakar — Sénégal</span>
                 </div>
                 <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">

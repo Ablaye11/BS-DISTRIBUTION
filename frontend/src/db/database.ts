@@ -68,7 +68,7 @@ export async function seedInitialDataIfEmpty() {
     userRole: 'SUPER_ADMIN',
     action: 'INITIALISATION',
     entite: 'Système',
-    description: 'Première ouverture de la plateforme BS Distribution SUARL. Base de données initialisée.',
+    description: 'Première ouverture de la plateforme BS Distribution SARL. Base de données initialisée.',
   });
 }
 

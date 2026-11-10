@@ -27,7 +27,7 @@ export const THEMES: Record<ThemeName, ThemeDefinition> = {
   blue: {
     id: 'blue',
     name: 'Bleu Marine & Kraft (Logo Officiel)',
-    subtitle: 'Charte Officielle BS Alvéoles SUARL',
+    subtitle: 'Charte Officielle BS Alvéoles SARL',
     emoji: '🏛️',
     hex: '#1E3A5F',
     gradient: 'from-[#1E3A5F] via-[#23456F] to-[#142842]',

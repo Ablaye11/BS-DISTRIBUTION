@@ -481,6 +481,7 @@ export interface RawMaterialReceptionVoucher {
   // Processus de Tri & Déclassement (Section 6.3)
   statutTri: 'EN_ATTENTE_DE_TRI' | 'TRI_EFFECTUE';
   dateTri?: string;
+  heureTri?: string;
   responsableTri?: string;
   quantiteExploitableKg?: number; // Matière qui intègre le stock exploitable
   quantiteRejeteeKg?: number; // Matière qui va en zone quarantaine / rejetée
@@ -542,6 +543,10 @@ export interface MaterialExitRequest {
   statut: 'EN_ATTENTE_AUTORISATION' | 'APPROUVEE_DESTOCKEE' | 'REJETEE';
   autorisePar?: string; // Chef de l'Entreprise / Direction Générale
   dateAutorisation?: string;
+  heureAutorisation?: string;
+  dateReception?: string;
+  heureReception?: string;
+  receptionnePar?: string;
   numeroBonSortieGenere?: string;
   motifRefus?: string;
   observations?: string;

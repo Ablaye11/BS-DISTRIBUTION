@@ -90,7 +90,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="bg-amber-500 text-white font-extrabold text-[10px] md:text-xs px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow-sm">
-              BS DISTRIBUTION SUARL
+              BS DISTRIBUTION SARL
             </span>
             <span className="text-[10px] md:text-xs text-slate-500 font-bold">Dashboard Exécutif Keur Massar</span>
           </div>

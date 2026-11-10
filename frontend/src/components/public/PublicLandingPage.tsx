@@ -68,7 +68,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onOpenLogi
   }, []);
 
   const total = qty * selProd.priceUnit;
-  const waUrl = `https://wa.me/221766225979?text=${encodeURIComponent(`Bonjour BS Distribution SUARL, je voudrais commander ${qty.toLocaleString()} ${selProd.title} (${total.toLocaleString()} FCFA).`)}`;
+  const waUrl = `https://wa.me/221766225979?text=${encodeURIComponent(`Bonjour BS Distribution SARL, je voudrais commander ${qty.toLocaleString()} ${selProd.title} (${total.toLocaleString()} FCFA).`)}`;
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-slate-900 font-sans antialiased overflow-x-hidden relative">
@@ -113,7 +113,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onOpenLogi
             <div>
               <div className="flex items-center gap-1.5 md:gap-2">
                 <span className="font-black text-slate-900 text-sm md:text-xl tracking-tight font-display">BS DISTRIBUTION</span>
-                <span className="text-[8px] md:text-[9px] font-black bg-amber-500 text-slate-950 px-1.5 py-0.5 rounded uppercase tracking-widest shadow-xs">SUARL</span>
+                <span className="text-[8px] md:text-[9px] font-black bg-amber-500 text-slate-950 px-1.5 py-0.5 rounded uppercase tracking-widest shadow-xs">SARL</span>
               </div>
               <p className="text-[9px] md:text-[10px] text-slate-500 font-semibold hidden sm:block mt-0.5">
                 🌐 Distribution Nationale d'Œufs Frais — Toutes Régions du Sénégal
@@ -607,13 +607,13 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onOpenLogi
           <div className="flex items-center gap-3">
             <img src="/logo.png" alt="BS Distribution" className="h-8 w-auto" />
             <div>
-              <p className="font-extrabold text-white text-sm font-display">BS DISTRIBUTION SUARL</p>
+              <p className="font-extrabold text-white text-sm font-display">BS DISTRIBUTION SARL</p>
               <p className="text-[10px] text-slate-500 font-medium">Vente, Logistique & Distribution Nationale d'Œufs — 14 Régions du Sénégal</p>
             </div>
           </div>
           <div className="text-center sm:text-right space-y-1 text-[11px] font-medium">
             <p>Téléphone / WhatsApp : <strong className="text-amber-400">+221 76 622 59 79</strong></p>
-            <p>© 2025 BS Distribution SUARL. Tous droits réservés.</p>
+            <p>© 2025 BS Distribution SARL. Tous droits réservés.</p>
           </div>
         </div>
       </footer>

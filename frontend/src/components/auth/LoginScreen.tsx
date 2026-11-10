@@ -122,7 +122,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
             />
           </div>
           <h1 className="text-2xl font-extrabold text-slate-100 tracking-tight font-display">BS DISTRIBUTION</h1>
-          <p className="text-xs text-amber-400 font-extrabold tracking-widest uppercase mt-0.5">SUARL — KEUR MASSAR</p>
+          <p className="text-xs text-amber-400 font-extrabold tracking-widest uppercase mt-0.5">SARL — KEUR MASSAR</p>
           <p className="text-[11px] text-slate-400 mt-1">Plateforme de Gestion Commerciale & Logistique</p>
         </div>
 
@@ -249,7 +249,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
         {/* Footer Info */}
         <div className="text-center text-[10px] text-slate-500">
-          <p>BS Distribution D'Œufs SUARL — Keur Massar Villa N° 96</p>
+          <p>BS Distribution D'Œufs SARL — Keur Massar Villa N° 96</p>
           <p className="text-amber-400 font-mono mt-0.5">+221 76 622 59 79 / +221 78 914 88 88</p>
         </div>
       </div>

@@ -170,7 +170,7 @@ export const PublicPortalModal: React.FC<PublicPortalModalProps> = ({ onClose })
     }
   };
 
-  const whatsappUrl = `https://wa.me/221766225979?text=${encodeURIComponent(`Bonjour BS Distribution SUARL, j'ai effectué une commande en ligne [Facture: ${ticketRef} - Total: ${totalPrice.toLocaleString()} FCFA].`)}`;
+  const whatsappUrl = `https://wa.me/221766225979?text=${encodeURIComponent(`Bonjour BS Distribution SARL, j'ai effectué une commande en ligne [Facture: ${ticketRef} - Total: ${totalPrice.toLocaleString()} FCFA].`)}`;
 
   return (
     <div className="fixed inset-0 z-[700] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 md:p-4 font-sans">
@@ -184,7 +184,7 @@ export const PublicPortalModal: React.FC<PublicPortalModalProps> = ({ onClose })
             </div>
             <div>
               <h3 className="font-extrabold text-slate-900 text-base font-display">Achat Direct & API de Paiement</h3>
-              <p className="text-[11px] text-slate-500 font-medium">BS Distribution SUARL — Sénégal (14 Régions)</p>
+              <p className="text-[11px] text-slate-500 font-medium">BS Distribution SARL — Sénégal (14 Régions)</p>
             </div>
           </div>
           <button onClick={onClose} className="p-1.5 text-slate-400 hover:text-slate-600 bg-slate-100 rounded-full">

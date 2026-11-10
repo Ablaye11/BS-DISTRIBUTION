@@ -25,7 +25,7 @@ export const OfficialStamp: React.FC<OfficialStampProps> = ({
         <path id="curve-top" d="M 30,100 A 70,70 0 0,1 170,100" fill="none" />
         <text className="text-[11px] font-extrabold fill-amber-500 uppercase tracking-wider">
           <textPath href="#curve-top" startOffset="50%" textAnchor="middle">
-            BS DISTRIBUTION D'ŒUFS SUARL
+            BS DISTRIBUTION D'ŒUFS SARL
           </textPath>
         </text>
 

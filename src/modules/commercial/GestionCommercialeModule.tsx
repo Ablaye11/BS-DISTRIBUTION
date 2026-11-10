@@ -3587,7 +3587,7 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                   }}
                 />
                 <div>
-                  <h3 className="text-lg font-black text-slate-900 tracking-tight">BS ALVÉOLES SUARL</h3>
+                  <h3 className="text-lg font-black text-slate-900 tracking-tight">BS ALVÉOLES SARL</h3>
                   <p className="text-[11px] text-slate-500">Fabrication d'Alvéoles en Pâte Moulée 100% Recyclée • Sénégal</p>
                 </div>
               </div>
@@ -3709,7 +3709,7 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
               <div className="text-center p-4 border border-dashed border-slate-200 rounded-xl">
                 <span>Signature & Cachet Usine</span>
                 <div className="h-14 flex items-center justify-center font-bold text-slate-400 italic">
-                  BS ALVÉOLES SUARL
+                  BS ALVÉOLES SARL
                 </div>
               </div>
               <div className="text-center p-4 border border-dashed border-slate-200 rounded-xl">

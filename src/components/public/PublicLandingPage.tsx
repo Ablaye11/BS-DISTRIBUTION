@@ -530,7 +530,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onOpenLogi
 
           <div className="text-center md:text-right text-xs text-slate-400">
             <p>Usine & Service Commercial : Dakar / Keur Massar / Régions</p>
-            <p className="text-slate-500 mt-1">© 2026 BS DISTRIBUTION SUARL • Tous droits réservés</p>
+            <p className="text-slate-500 mt-1">© 2026 BS DISTRIBUTION SARL • Tous droits réservés</p>
           </div>
         </div>
       </footer>

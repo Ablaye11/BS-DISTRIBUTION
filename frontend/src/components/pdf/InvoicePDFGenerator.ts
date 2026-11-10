@@ -21,7 +21,7 @@ export function generateInvoicePDF(invoice: Invoice, type: 'FACTURE' | 'BL' = 'F
   doc.setTextColor(245, 158, 11); // Amber
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(20);
-  doc.text("BS DISTRIBUTION D'ŒUFS SUARL", 14, 16);
+  doc.text("BS DISTRIBUTION D'ŒUFS SARL", 14, 16);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
@@ -171,7 +171,7 @@ export function generateInvoicePDF(invoice: Invoice, type: 'FACTURE' | 'BL' = 'F
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(100, 116, 139);
-  doc.text("BS DISTRIBUTION D'ŒUFS SUARL — Keur Massar", 18, stampY + 12);
+  doc.text("BS DISTRIBUTION D'ŒUFS SARL — Keur Massar", 18, stampY + 12);
   doc.text("Signataire : M. Ndiaye Saliou (Gérant)", 18, stampY + 16);
   doc.text(`Document horodaté le : ${new Date().toLocaleDateString('fr-FR')}`, 18, stampY + 20);
 
@@ -187,7 +187,7 @@ export function generateInvoicePDF(invoice: Invoice, type: 'FACTURE' | 'BL' = 'F
   doc.setFontSize(8);
   doc.setFont('helvetica', 'italic');
   doc.setTextColor(100, 116, 139);
-  doc.text("BS Distribution SUARL — Vente & Distribution d'œufs de qualité sur l'ensemble du territoire sénégalais.", 105, 280, { align: 'center' });
+  doc.text("BS Distribution SARL — Vente & Distribution d'œufs de qualité sur l'ensemble du territoire sénégalais.", 105, 280, { align: 'center' });
   doc.text("Document officiel généré automatiquement et certifié par BS Distribution.", 105, 284, { align: 'center' });
 
   // Save PDF File

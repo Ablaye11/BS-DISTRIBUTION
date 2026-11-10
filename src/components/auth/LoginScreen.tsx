@@ -242,7 +242,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
       {/* Mention de sécurité haute lisibilité */}
       <p className="text-center text-white/90 text-xs mt-4 font-bold flex items-center justify-center gap-2 drop-shadow-sm">
         <span>🔒</span>
-        <span>Accès interne sécurisé · BS ALVÉOLES SUARL · Dakar, Sénégal</span>
+        <span>Accès interne sécurisé · BS ALVÉOLES SARL · Dakar, Sénégal</span>
       </p>
     </div>
   );
