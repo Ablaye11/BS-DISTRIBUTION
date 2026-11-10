@@ -743,6 +743,7 @@ export type ExpenseCategory =
 export interface Expense {
   id: string;
   date: string;
+  heure?: string;
   categorie: ExpenseCategory;
   montant: number;
   beneficiaire: string;

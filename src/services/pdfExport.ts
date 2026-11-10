@@ -8,7 +8,8 @@ import jsPDF from 'jspdf';
 import { 
   Invoice, ProductionShiftRecord, WaterRecyclingCycleRecord, AuditLog, 
   DailyOperationalSheetRecord, DeliveryNote, CommercialExitVoucher, 
-  CommercialReturnVoucher, CommercialContract 
+  CommercialReturnVoucher, CommercialContract, QualityControlRecord,
+  MachineIncidentRecord, StockMovement, Expense 
 } from '../types';
 
 // ── Types ────────────────────────────────────────────────────────────
@@ -3074,4 +3075,484 @@ export async function exportContractPdf(
   pdf.text(`BS ALVÉOLES SARL — Contrat Commercial Cadre A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`CONTRAT_${ctr.numeroContrat}.pdf`);
+}
+
+
+// ============================================================
+// CONTRÔLE QUALITÉ — Fiche A4 individuelle
+// ============================================================
+export async function exportQualityControlPdf(
+  qc: QualityControlRecord,
+  themeHex: string = '#059669'
+): Promise<void> {
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = 210; const pageH = 297;
+  const mg = 14; const cW = pageW - 2 * mg;
+
+  // ── HEADER BANDEAU ──
+  const themeRgb = hexToRgb(themeHex);
+  pdf.setFillColor(...themeRgb);
+  pdf.rect(0, 0, pageW, 42, 'F');
+
+  // Logo badge
+  const logoB64 = await getLogoBase64();
+  drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
+
+  // Titre droit
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('CONTRÔLE QUALITÉ — FICHE INDIVIDUELLE', pageW - mg, 10, { align: 'right' });
+  pdf.setFontSize(11);
+  pdf.text(qc.numeroControle, pageW - mg, 17, { align: 'right' });
+  pdf.setFontSize(6.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.text(`Enregistré le : ${qc.date} à ${qc.heure}`, pageW - mg, 23, { align: 'right' });
+  pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
+
+  // Statut seuil badge
+  const seuil = qc.statutSeuil;
+  const seuilColor: [number, number, number] = seuil === 'VERT' ? [5, 150, 105] : seuil === 'ORANGE' ? [217, 119, 6] : [220, 38, 38];
+  pdf.setFillColor(...seuilColor);
+  pdf.roundedRect(mg, 30, 30, 8, 1.5, 1.5, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text(`SEUIL ${seuil}`, mg + 15, 35.5, { align: 'center' });
+
+  let y = 50;
+
+  // ── SECTION 1 : INFORMATIONS GÉNÉRALES ──
+  pdf.setFillColor(241, 245, 249);
+  pdf.rect(mg, y, cW, 7, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8);
+  pdf.setTextColor(...themeRgb);
+  pdf.text('1. INFORMATIONS GÉNÉRALES', mg + 3, y + 5);
+  y += 10;
+
+  const info = [
+    ['Numéro Contrôle', qc.numeroControle],
+    ['Date & Heure Enregistrement', `${qc.date} à ${qc.heure}`],
+    ['Produit Contrôlé', qc.produitNom],
+    ['Responsable Contrôle', qc.responsableControle],
+    ['Statut Résolution', qc.statutResolution],
+  ];
+  for (const [lbl, val] of info) {
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(71, 85, 105);
+    pdf.text(lbl + ' :', mg + 3, y + 4.5);
+    pdf.setFont('helvetica', 'normal'); pdf.setTextColor(15, 23, 42);
+    pdf.text(fitText(pdf, String(val), cW - 70), mg + 65, y + 4.5);
+    pdf.setDrawColor(226, 232, 240); pdf.line(mg, y + 7, mg + cW, y + 7);
+    y += 8;
+  }
+  y += 4;
+
+  // ── SECTION 2 : QUANTITÉS & KPIs ──
+  pdf.setFillColor(241, 245, 249);
+  pdf.rect(mg, y, cW, 7, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8);
+  pdf.setTextColor(...themeRgb);
+  pdf.text('2. QUANTITÉS & INDICATEURS QUALITÉ', mg + 3, y + 5);
+  y += 10;
+
+  const kpiW = cW / 4;
+  const kpis = [
+    { lbl: 'Qté Contrôlée', val: `${formatPdfNumber(qc.quantiteControlee)} kg` },
+    { lbl: 'Qté Conforme', val: `${formatPdfNumber(qc.quantiteConforme)} kg` },
+    { lbl: 'Qté Rejetée', val: `${formatPdfNumber(qc.quantiteRejetee)} kg` },
+    { lbl: 'Taux de Rebut', val: `${qc.tauxRebut.toFixed(2)} %` },
+  ];
+  kpis.forEach((kpi, i) => {
+    const kX = mg + i * kpiW;
+    pdf.setFillColor(255, 255, 255);
+    pdf.roundedRect(kX + 1, y, kpiW - 2, 20, 2, 2, 'FD');
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(12);
+    pdf.setTextColor(...themeRgb);
+    pdf.text(kpi.val, kX + kpiW / 2, y + 12, { align: 'center' });
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(100, 116, 139);
+    pdf.text(kpi.lbl, kX + kpiW / 2, y + 18, { align: 'center' });
+  });
+  y += 26;
+
+  // ── SECTION 3 : ANALYSE QUALITÉ ──
+  pdf.setFillColor(241, 245, 249);
+  pdf.rect(mg, y, cW, 7, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8);
+  pdf.setTextColor(...themeRgb);
+  pdf.text('3. ANALYSE QUALITÉ & ACTIONS CORRECTIVES', mg + 3, y + 5);
+  y += 10;
+
+  const analyse = [
+    ['Type de Défaut', qc.typeDefaut],
+    ['Détails du Défaut', qc.detailsDefaut || '—'],
+    ['Cause Probable', qc.causeProbable],
+    ['Action Corrective', qc.actionCorrective],
+  ];
+  for (const [lbl, val] of analyse) {
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(71, 85, 105);
+    pdf.text(lbl + ' :', mg + 3, y + 4.5);
+    pdf.setFont('helvetica', 'normal'); pdf.setTextColor(15, 23, 42);
+    const lines = pdf.splitTextToSize(String(val), cW - 68);
+    pdf.text(lines, mg + 65, y + 4.5);
+    const lineH = Math.max(8, lines.length * 5);
+    pdf.setDrawColor(226, 232, 240); pdf.line(mg, y + lineH, mg + cW, y + lineH);
+    y += lineH + 1;
+  }
+  y += 6;
+
+  // ── SECTION 4 : SIGNATURES ──
+  if (y < pageH - 50) {
+    pdf.setFillColor(241, 245, 249);
+    pdf.rect(mg, y, cW, 7, 'F');
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8);
+    pdf.setTextColor(...themeRgb);
+    pdf.text('4. SIGNATURES & VALIDATIONS', mg + 3, y + 5);
+    y += 12;
+    const sigW = cW / 2 - 3;
+    const sigBoxH = 28;
+    pdf.setDrawColor(203, 213, 225); pdf.setFillColor(255, 255, 255);
+    pdf.roundedRect(mg, y, sigW, sigBoxH, 2, 2, 'FD');
+    pdf.roundedRect(mg + sigW + 6, y, sigW, sigBoxH, 2, 2, 'FD');
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(15, 23, 42);
+    pdf.text('RESPONSABLE CONTRÔLE QUALITÉ', mg + 4, y + 5.5);
+    pdf.text('DIRECTION / VALIDATION', mg + sigW + 10, y + 5.5);
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(100, 116, 139);
+    pdf.text(`Nom : ${qc.responsableControle}`, mg + 4, y + 11);
+    pdf.text('Mention : « Certifié exact »', mg + 4, y + 15);
+    pdf.text('Date, Signature & Cachet :', mg + 4, y + 27);
+    pdf.text('Date, Signature & Cachet :', mg + sigW + 10, y + 27);
+  }
+
+  // ── FOOTER ──
+  pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
+  pdf.text(`BS ALVÉOLES SARL — Contrôle Qualité A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+
+  pdf.save(`QC_${qc.numeroControle}.pdf`);
+}
+
+// ============================================================
+// INCIDENT MACHINE — Fiche A4 individuelle
+// ============================================================
+export async function exportMachineIncidentPdf(
+  inc: MachineIncidentRecord,
+  themeHex: string = '#dc2626'
+): Promise<void> {
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = 210; const pageH = 297;
+  const mg = 14; const cW = pageW - 2 * mg;
+
+  const themeRgb = hexToRgb(themeHex);
+  pdf.setFillColor(...themeRgb);
+  pdf.rect(0, 0, pageW, 42, 'F');
+
+  const logoB64 = await getLogoBase64();
+  drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
+
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('RAPPORT D\'INCIDENT & ARRÊT MACHINE', pageW - mg, 10, { align: 'right' });
+  pdf.setFontSize(11);
+  pdf.text(inc.numeroIncident, pageW - mg, 17, { align: 'right' });
+  pdf.setFontSize(6.5); pdf.setFont('helvetica', 'normal');
+  pdf.text(`Enregistré le : ${inc.date} | Début : ${inc.heureDebut} | Fin : ${inc.heureFin}`, pageW - mg, 23, { align: 'right' });
+  pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
+
+  const statut = inc.statutCloture;
+  const statutColor: [number, number, number] = statut === 'CLOTURE' ? [5, 150, 105] : statut === 'RESOLU' ? [59, 130, 246] : [220, 38, 38];
+  pdf.setFillColor(...statutColor);
+  pdf.roundedRect(mg, 30, 32, 8, 1.5, 1.5, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(255, 255, 255);
+  pdf.text(statut, mg + 16, 35.5, { align: 'center' });
+
+  let y = 50;
+
+  // Section 1 : Informations
+  pdf.setFillColor(241, 245, 249);
+  pdf.rect(mg, y, cW, 7, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8);
+  pdf.setTextColor(...themeRgb);
+  pdf.text('1. IDENTIFICATION DE L\'INCIDENT', mg + 3, y + 5);
+  y += 10;
+
+  const infos = [
+    ['Numéro Incident', inc.numeroIncident],
+    ['Date de l\'Incident', inc.date],
+    ['Heure Début / Fin', `${inc.heureDebut} → ${inc.heureFin}`],
+    ['Durée Arrêt', `${inc.dureeArretMinutes} minutes (${inc.dureeArretHeures.toFixed(2)} h)`],
+    ['Équipement Concerné', inc.equipementConcerne],
+    ['Nature de l\'Incident', inc.natureIncident.replace(/_/g, ' ')],
+  ];
+  for (const [lbl, val] of infos) {
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(71, 85, 105);
+    pdf.text(lbl + ' :', mg + 3, y + 4.5);
+    pdf.setFont('helvetica', 'normal'); pdf.setTextColor(15, 23, 42);
+    pdf.text(fitText(pdf, String(val), cW - 70), mg + 65, y + 4.5);
+    pdf.setDrawColor(226, 232, 240); pdf.line(mg, y + 7, mg + cW, y + 7);
+    y += 8;
+  }
+  y += 4;
+
+  // Section 2 : Impact
+  pdf.setFillColor(255, 237, 213);
+  pdf.rect(mg, y, cW, 7, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8);
+  pdf.setTextColor(154, 52, 18);
+  pdf.text('2. IMPACT SUR LA PRODUCTION', mg + 3, y + 5);
+  y += 10;
+
+  pdf.setFillColor(255, 255, 255);
+  pdf.roundedRect(mg, y, cW / 2 - 3, 18, 2, 2, 'FD');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14); pdf.setTextColor(220, 38, 38);
+  pdf.text(`-${formatPdfNumber(inc.impactProductionAlveoles)} alv.`, mg + cW / 4 - 1.5, y + 10, { align: 'center' });
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(100, 116, 139);
+  pdf.text('Perte estimée d\'alvéoles', mg + cW / 4 - 1.5, y + 16, { align: 'center' });
+
+  pdf.setFillColor(255, 255, 255);
+  pdf.roundedRect(mg + cW / 2 + 3, y, cW / 2 - 3, 18, 2, 2, 'FD');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14);
+  pdf.setTextColor(...themeRgb);
+  pdf.text(`${inc.dureeArretMinutes} min`, mg + cW * 3 / 4 + 1.5, y + 10, { align: 'center' });
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(100, 116, 139);
+  pdf.text('Durée d\'immobilisation', mg + cW * 3 / 4 + 1.5, y + 16, { align: 'center' });
+  y += 24;
+
+  // Section 3 : Analyse
+  pdf.setFillColor(241, 245, 249);
+  pdf.rect(mg, y, cW, 7, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8);
+  pdf.setTextColor(...themeRgb);
+  pdf.text('3. ANALYSE & MESURES PRISES', mg + 3, y + 5);
+  y += 10;
+
+  const analyse = [
+    ['Cause Identifiée', inc.causeIdentifiee],
+    ['Mesures Prises', inc.mesuresPrises],
+    ['Assistance Extérieure', inc.recoursAssistanceExterieure ? `Oui — ${inc.prestataireNom || 'Prestataire externe'}` : 'Non (Équipe interne)'],
+    ['Responsable Résolution', inc.responsableResolution],
+  ];
+  for (const [lbl, val] of analyse) {
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(71, 85, 105);
+    pdf.text(lbl + ' :', mg + 3, y + 4.5);
+    pdf.setFont('helvetica', 'normal'); pdf.setTextColor(15, 23, 42);
+    const lines = pdf.splitTextToSize(String(val), cW - 68);
+    pdf.text(lines, mg + 65, y + 4.5);
+    const lineH = Math.max(8, lines.length * 5);
+    pdf.setDrawColor(226, 232, 240); pdf.line(mg, y + lineH, mg + cW, y + lineH);
+    y += lineH + 1;
+  }
+  y += 6;
+
+  // Signatures
+  if (y < pageH - 50) {
+    const sigW = cW / 2 - 3; const sigBoxH = 28;
+    pdf.setDrawColor(203, 213, 225); pdf.setFillColor(255, 255, 255);
+    pdf.roundedRect(mg, y, sigW, sigBoxH, 2, 2, 'FD');
+    pdf.roundedRect(mg + sigW + 6, y, sigW, sigBoxH, 2, 2, 'FD');
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(15, 23, 42);
+    pdf.text('RESPONSABLE TECHNIQUE / RÉSOLUTION', mg + 4, y + 5.5);
+    pdf.text('DIRECTION USINE', mg + sigW + 10, y + 5.5);
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(100, 116, 139);
+    pdf.text(`Nom : ${inc.responsableResolution}`, mg + 4, y + 11);
+    pdf.text('Mention : « Rapport validé »', mg + 4, y + 15);
+    pdf.text('Date, Signature & Cachet :', mg + 4, y + 27);
+    pdf.text('Date, Signature & Cachet :', mg + sigW + 10, y + 27);
+  }
+
+  pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
+  pdf.text(`BS ALVÉOLES SARL — Rapport Incident A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+
+  pdf.save(`INCIDENT_${inc.numeroIncident}.pdf`);
+}
+
+// ============================================================
+// DÉPENSE / CHARGE — Fiche A4 individuelle
+// ============================================================
+export async function exportExpensePdf(
+  expense: Expense,
+  themeHex: string = '#7c3aed'
+): Promise<void> {
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = 210; const pageH = 297;
+  const mg = 14; const cW = pageW - 2 * mg;
+
+  const themeRgb = hexToRgb(themeHex);
+  pdf.setFillColor(...themeRgb);
+  pdf.rect(0, 0, pageW, 42, 'F');
+
+  const logoB64 = await getLogoBase64();
+  drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
+
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('BON DE DÉPENSE / DÉCAISSEMENT', pageW - mg, 10, { align: 'right' });
+  pdf.setFontSize(11);
+  pdf.text(expense.id.toUpperCase(), pageW - mg, 17, { align: 'right' });
+  pdf.setFontSize(6.5); pdf.setFont('helvetica', 'normal');
+  pdf.text(`Enregistré le : ${expense.date}${expense.heure ? ' à ' + expense.heure : ''}`, pageW - mg, 23, { align: 'right' });
+  pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
+
+  pdf.setFillColor(124, 58, 237);
+  pdf.roundedRect(mg, 30, 32, 8, 1.5, 1.5, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7); pdf.setTextColor(255, 255, 255);
+  pdf.text(expense.categorie.replace(/_/g, ' ').toUpperCase(), mg + 16, 35.5, { align: 'center' });
+
+  let y = 50;
+
+  // Section 1 : Détails
+  pdf.setFillColor(241, 245, 249);
+  pdf.rect(mg, y, cW, 7, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8);
+  pdf.setTextColor(...themeRgb);
+  pdf.text('1. DÉTAILS DE LA DÉPENSE', mg + 3, y + 5);
+  y += 10;
+
+  const details = [
+    ['Référence', expense.id.toUpperCase()],
+    ['Date Enregistrement', `${expense.date}${expense.heure ? ' à ' + expense.heure : ''}`],
+    ['Catégorie', expense.categorie.replace(/_/g, ' ')],
+    ['Bénéficiaire', expense.beneficiaire],
+    ['Description / Motif', expense.description],
+    ['Compte de Paiement', expense.comptePaiement],
+    ['Référence Justificatif', expense.justificatifRef || '—'],
+    ['Enregistré par', expense.enregistrePar],
+  ];
+  for (const [lbl, val] of details) {
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(71, 85, 105);
+    pdf.text(lbl + ' :', mg + 3, y + 4.5);
+    pdf.setFont('helvetica', 'normal'); pdf.setTextColor(15, 23, 42);
+    const lines = pdf.splitTextToSize(String(val), cW - 68);
+    pdf.text(lines, mg + 65, y + 4.5);
+    const lineH = Math.max(8, lines.length * 5);
+    pdf.setDrawColor(226, 232, 240); pdf.line(mg, y + lineH, mg + cW, y + lineH);
+    y += lineH + 1;
+  }
+  y += 6;
+
+  // Montant encadré
+  pdf.setFillColor(245, 243, 255);
+  pdf.roundedRect(mg, y, cW, 22, 3, 3, 'FD');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(20);
+  pdf.setTextColor(124, 58, 237);
+  pdf.text(`${formatPdfNumber(expense.montant)} FCFA`, pageW / 2, y + 13, { align: 'center' });
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7); pdf.setTextColor(100, 116, 139);
+  pdf.text('MONTANT TOTAL DÉCAISSÉ', pageW / 2, y + 19.5, { align: 'center' });
+  y += 28;
+
+  // Signatures
+  if (y < pageH - 50) {
+    pdf.setFillColor(241, 245, 249);
+    pdf.rect(mg, y, cW, 7, 'F');
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8);
+    pdf.setTextColor(...themeRgb);
+    pdf.text('2. SIGNATURES & APPROBATIONS', mg + 3, y + 5);
+    y += 12;
+    const sigW = cW / 2 - 3; const sigBoxH = 30;
+    pdf.setDrawColor(203, 213, 225); pdf.setFillColor(255, 255, 255);
+    pdf.roundedRect(mg, y, sigW, sigBoxH, 2, 2, 'FD');
+    pdf.roundedRect(mg + sigW + 6, y, sigW, sigBoxH, 2, 2, 'FD');
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(15, 23, 42);
+    pdf.text('RESPONSABLE / BÉNÉFICIAIRE', mg + 4, y + 5.5);
+    pdf.text('DIRECTION — APPROBATION', mg + sigW + 10, y + 5.5);
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(100, 116, 139);
+    pdf.text(`Enregistré par : ${expense.enregistrePar}`, mg + 4, y + 11);
+    pdf.text('Mention : « Reçu et certifié »', mg + 4, y + 15.5);
+    pdf.text('Date, Signature :', mg + 4, y + 28);
+    pdf.text('Date, Signature & Cachet :', mg + sigW + 10, y + 28);
+  }
+
+  pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
+  pdf.text(`BS ALVÉOLES SARL — Bon de Dépense A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+
+  pdf.save(`DEPENSE_${expense.id.replace(/\s/g, '_')}.pdf`);
+}
+
+// ============================================================
+// JOURNAL DES DÉPENSES — Registre A4 périodique
+// ============================================================
+export async function exportJournalDepensesPdf(
+  expenses: Expense[],
+  periode: string,
+  themeHex: string = '#7c3aed'
+): Promise<void> {
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = 210; const pageH = 297;
+  const mg = 14; const cW = pageW - 2 * mg;
+
+  const themeRgb = hexToRgb(themeHex);
+  pdf.setFillColor(...themeRgb);
+  pdf.rect(0, 0, pageW, 42, 'F');
+
+  const logoB64 = await getLogoBase64();
+  drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
+
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('JOURNAL DES DÉPENSES & DÉCAISSEMENTS', pageW - mg, 10, { align: 'right' });
+  pdf.setFontSize(10); pdf.text(periode, pageW - mg, 17, { align: 'right' });
+  pdf.setFontSize(6.5); pdf.setFont('helvetica', 'normal');
+  pdf.text(`${expenses.length} dépense(s) enregistrée(s)`, pageW - mg, 23, { align: 'right' });
+  pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
+
+  let y = 50;
+
+  // KPIs total
+  const total = expenses.reduce((s, e) => s + e.montant, 0);
+  pdf.setFillColor(245, 243, 255);
+  pdf.roundedRect(mg, y, cW, 16, 2, 2, 'FD');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14); pdf.setTextColor(124, 58, 237);
+  pdf.text(`TOTAL DÉCAISSÉ : ${formatPdfNumber(total)} FCFA`, pageW / 2, y + 9, { align: 'center' });
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7); pdf.setTextColor(100, 116, 139);
+  pdf.text(`Période : ${periode} — ${expenses.length} opération(s)`, pageW / 2, y + 14, { align: 'center' });
+  y += 22;
+
+  // En-tête du tableau
+  const cols = [22, 30, 36, 40, 54];
+  const colX = [mg, mg + 22, mg + 52, mg + 88, mg + 128];
+  const headers = ['Date', 'Catégorie', 'Bénéficiaire', 'Compte', 'Montant (FCFA)'];
+  pdf.setFillColor(...themeRgb);
+  pdf.rect(mg, y, cW, 8, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7); pdf.setTextColor(255, 255, 255);
+  headers.forEach((h, i) => pdf.text(h, colX[i] + 2, y + 5.5));
+  y += 10;
+
+  let totalCheck = 0;
+  expenses.forEach((exp, idx) => {
+    if (y > pageH - 20) {
+      pdf.addPage();
+      y = 20;
+      pdf.setFillColor(...themeRgb);
+      pdf.rect(mg, y, cW, 8, 'F');
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7); pdf.setTextColor(255, 255, 255);
+      headers.forEach((h, i) => pdf.text(h, colX[i] + 2, y + 5.5));
+      y += 10;
+    }
+    if (idx % 2 === 0) { pdf.setFillColor(248, 250, 252); pdf.rect(mg, y, cW, 7, 'F'); }
+    else { pdf.setFillColor(255, 255, 255); pdf.rect(mg, y, cW, 7, 'F'); }
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(15, 23, 42);
+    pdf.text(exp.date + (exp.heure ? ` (${exp.heure})` : ''), colX[0] + 2, y + 4.5);
+    pdf.text(fitText(pdf, exp.categorie.replace(/_/g, ' '), cols[1] - 4), colX[1] + 2, y + 4.5);
+    pdf.text(fitText(pdf, exp.beneficiaire, cols[2] - 4), colX[2] + 2, y + 4.5);
+    pdf.text(fitText(pdf, exp.comptePaiement, cols[3] - 4), colX[3] + 2, y + 4.5);
+    pdf.setFont('helvetica', 'bold'); pdf.setTextColor(124, 58, 237);
+    pdf.text(`-${formatPdfNumber(exp.montant)}`, colX[4] + cols[4] - 4, y + 4.5, { align: 'right' });
+    totalCheck += exp.montant;
+    pdf.setDrawColor(226, 232, 240); pdf.line(mg, y + 7, mg + cW, y + 7);
+    y += 8;
+  });
+
+  // Ligne total
+  y += 2;
+  pdf.setFillColor(...themeRgb);
+  pdf.rect(mg, y, cW, 9, 'F');
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.setTextColor(255, 255, 255);
+  pdf.text('TOTAL GÉNÉRAL', mg + 3, y + 6);
+  pdf.text(`${formatPdfNumber(totalCheck)} FCFA`, mg + cW - 3, y + 6, { align: 'right' });
+
+  pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
+  pdf.text(`BS ALVÉOLES SARL — Journal Dépenses A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+
+  pdf.save(`JOURNAL_DEPENSES_${periode.replace(/\s/g, '_')}.pdf`);
 }

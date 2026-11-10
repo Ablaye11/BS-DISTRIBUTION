@@ -7,8 +7,9 @@ import {
   ArrowUpRight, ArrowDownRight, Plus, Calendar, Filter, PieChart,
   FileSpreadsheet, ShieldCheck, Banknote, Clock, AlertTriangle,
   Receipt, CheckCircle2, Phone, MapPin, Building, Search, Download,
-  Layers, Package, Sparkles
+  Layers, Package, Sparkles, Printer
 } from 'lucide-react';
+import { exportExpensePdf, exportJournalDepensesPdf } from '../../services/pdfExport';
 import { 
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, 
   CartesianGrid, Tooltip, Legend, PieChart as RechartsPie, Pie, Cell 
@@ -104,6 +105,7 @@ export const ComptabiliteFinanciereModule: React.FC = () => {
     const exp: Expense = {
       id: `exp-${Date.now()}`,
       date: newExpense.date,
+      heure: new Date().toTimeString().slice(0, 5),
       categorie: newExpense.categorie,
       montant: Number(newExpense.montant),
       beneficiaire: newExpense.beneficiaire,
@@ -546,6 +548,15 @@ export const ComptabiliteFinanciereModule: React.FC = () => {
                 <option value="Wave Business">Wave Business</option>
                 <option value="Orange Money Pro">Orange Money Pro</option>
               </select>
+              <button
+                type="button"
+                onClick={() => exportJournalDepensesPdf(filteredExpenses, new Date().toISOString().slice(0, 7), '#7c3aed')}
+                className="px-3 py-1.5 rounded-lg bg-violet-50 hover:bg-violet-100 text-violet-800 font-bold text-xs inline-flex items-center gap-1.5 border border-violet-200 cursor-pointer shadow-sm transition-all"
+                title="Imprimer le journal des dépenses A4"
+              >
+                <Printer className="w-3.5 h-3.5 text-violet-600" />
+                <span>Journal A4</span>
+              </button>
             </div>
           </div>
 
@@ -559,12 +570,20 @@ export const ComptabiliteFinanciereModule: React.FC = () => {
                     <th className="py-3 px-4">Bénéficiaire & Motif</th>
                     <th className="py-3 px-4">Compte Imputé</th>
                     <th className="py-3 px-4 text-right">Montant Décaissé</th>
+                    <th className="py-3 px-4 text-right">Impression</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
                   {filteredExpenses.map((exp) => (
                     <tr key={exp.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3.5 px-4 font-bold text-slate-900">{exp.date}</td>
+                      <td className="py-3.5 px-4 font-bold text-slate-900">
+                        <div>{exp.date}</div>
+                        <div className="text-[10px] text-slate-400 font-normal">
+                          {exp.heure || (exp.id.startsWith('exp-') && !isNaN(Number(exp.id.split('-')[1]))
+                            ? new Date(Number(exp.id.split('-')[1])).toTimeString().slice(0, 5)
+                            : '')}
+                        </div>
+                      </td>
                       <td className="py-3.5 px-4">
                         <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-800 border border-slate-200">
                           {exp.categorie}
@@ -579,6 +598,17 @@ export const ComptabiliteFinanciereModule: React.FC = () => {
                       </td>
                       <td className="py-3.5 px-4 text-right font-black text-red-600 text-sm">
                         -{exp.montant.toLocaleString()} FCFA
+                      </td>
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => exportExpensePdf(exp, '#7c3aed')}
+                          className="px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 text-violet-800 font-bold text-[10px] inline-flex items-center gap-1 border border-violet-200 cursor-pointer shadow-sm transition-all"
+                          title="Imprimer le bon de dépense A4"
+                        >
+                          <Printer className="w-3 h-3 text-violet-600" />
+                          <span>Fiche A4</span>
+                        </button>
                       </td>
                     </tr>
                   ))}
