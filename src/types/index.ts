@@ -756,6 +756,7 @@ export interface Expense {
 export interface StockMovement {
   id: string;
   date: string;
+  heure?: string;
   type: 
     | 'ENTREE_RECEPTION' 
     | 'SORTIE_PULPEUR' 

@@ -65,6 +65,23 @@ function hexToRgb(hex: string): [number, number, number] {
   return [r, g, b];
 }
 
+/**
+ * Formate un nombre de manière 100% sécurisée pour jsPDF.
+ * Utilise l'espace ASCII standard (0x20) pour séparer les milliers.
+ * Évite les caractères unicode invisibles / narrow non-breaking spaces (\u202F, \u00A0)
+ * produits par toLocaleString('fr-FR'), qui provoquent l'affichage de barres obliques "/"
+ * indésirables (ex: 4/500 au lieu de 4 500, ou 1/125/000 au lieu de 1 125 000)
+ * dans les polices WinAnsi de jsPDF sur mobile et desktop.
+ */
+export function formatPdfNumber(val: number | string | undefined | null): string {
+  if (val === undefined || val === null || val === '') return '0';
+  const num = typeof val === 'number' ? val : Number(val);
+  if (isNaN(num)) return String(val);
+  const parts = num.toString().split('.');
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return parts.join('.');
+}
+
 export function formatDateTimeFull(d?: Date | string): string {
   const dt = d ? new Date(d) : new Date();
   if (isNaN(dt.getTime())) return String(d || '');
@@ -711,13 +728,13 @@ export async function exportInvoicePdf(invoice: Invoice, themeHex: string = '#1E
     pdf.setFont('helvetica', 'normal');
     pdf.setTextColor(71, 85, 105);
     const puVal = art.prixUnitaireFCFA || 3500;
-    pdf.text(`${puVal.toLocaleString('fr-FR')} F`, colPuX + colPuW - 2, y + 5, { align: 'right' });
+    pdf.text(`${formatPdfNumber(puVal)} F`, colPuX + colPuW - 2, y + 5, { align: 'right' });
 
     // Total ligne
     pdf.setFont('helvetica', 'bold');
     pdf.setTextColor(15, 23, 42);
     const totLigne = art.totalLigneFCFA || (art.fardeaux * puVal);
-    pdf.text(`${totLigne.toLocaleString('fr-FR')} F`, colTotX + colTotW - 2, y + 5, { align: 'right' });
+    pdf.text(`${formatPdfNumber(totLigne)} F`, colTotX + colTotW - 2, y + 5, { align: 'right' });
 
     y += ROW_H;
   });
@@ -759,7 +776,7 @@ export async function exportInvoicePdf(invoice: Invoice, themeHex: string = '#1E
 
   // Total Brut HT
   pdf.text('Total Brut HT :', totauxBoxX + 4, y + 6.5);
-  pdf.text(`${invoice.totalHT.toLocaleString('fr-FR')} FCFA`, rightValX, y + 6.5, { align: 'right' });
+  pdf.text(`${formatPdfNumber(invoice.totalHT)} FCFA`, rightValX, y + 6.5, { align: 'right' });
 
   // TVA Exonérée
   pdf.text('TVA (Exonération agri/0%) :', totauxBoxX + 4, y + 12.5);
@@ -769,12 +786,12 @@ export async function exportInvoicePdf(invoice: Invoice, themeHex: string = '#1E
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(15, 23, 42);
   pdf.text('Total Net TTC :', totauxBoxX + 4, y + 18.5);
-  pdf.text(`${invoice.totalTTC.toLocaleString('fr-FR')} FCFA`, rightValX, y + 18.5, { align: 'right' });
+  pdf.text(`${formatPdfNumber(invoice.totalTTC)} FCFA`, rightValX, y + 18.5, { align: 'right' });
 
   // Acompte encaissé
   pdf.setTextColor(16, 185, 129);
   pdf.text('Acompte encaissé :', totauxBoxX + 4, y + 24.5);
-  pdf.text(`${invoice.acompteVerse.toLocaleString('fr-FR')} FCFA`, rightValX, y + 24.5, { align: 'right' });
+  pdf.text(`${formatPdfNumber(invoice.acompteVerse)} FCFA`, rightValX, y + 24.5, { align: 'right' });
 
   // Ligne de solde
   pdf.setDrawColor(pr, pg, pb);
@@ -786,7 +803,7 @@ export async function exportInvoicePdf(invoice: Invoice, themeHex: string = '#1E
   pdf.setFontSize(8.5);
   pdf.setTextColor(soldeDu > 0 ? 220 : 16, soldeDu > 0 ? 38 : 185, soldeDu > 0 ? 38 : 129);
   pdf.text('Solde restant dû :', totauxBoxX + 4, y + 32);
-  pdf.text(`${soldeDu.toLocaleString('fr-FR')} FCFA`, rightValX, y + 32, { align: 'right' });
+  pdf.text(`${formatPdfNumber(soldeDu)} FCFA`, rightValX, y + 32, { align: 'right' });
 
   // ── 5. CADRE SIGNATURES & VISAS (88 mm chacun, hauteur 24 mm) ──────
   y += boxHeight + 6;
@@ -884,7 +901,8 @@ export async function exportReceptionPdf(rec: any, themeHex: string = '#059669')
   pdf.setTextColor(203, 213, 225);
   pdf.text(`Reçu le : ${rec.date} à ${rec.heure || '10:00'}`, pageW - marginL, 21, { align: 'right' });
   if (isTriEffectue) {
-    pdf.text(`Tri validé le : ${rec.dateTri || rec.date} ${rec.heureTri ? `à ${rec.heureTri}` : ''}`, pageW - marginL, 25.5, { align: 'right' });
+    const heureTriAffichee = rec.heureTri || rec.heure || '10:00';
+    pdf.text(`Tri validé le : ${rec.dateTri || rec.date} à ${heureTriAffichee}`, pageW - marginL, 25.5, { align: 'right' });
   }
 
   // Informations générales
@@ -942,13 +960,13 @@ export async function exportReceptionPdf(rec: any, themeHex: string = '#059669')
   pdf.setTextColor(15, 23, 42);
   pdf.text(fitText(pdf, rec.mpNom || rec.typePapierCarton || 'Balles Cartons Recyclés', 64), marginL + 4, y + 7);
   pdf.setFont('helvetica', 'normal');
-  pdf.text(`${(rec.quantiteDeclareeKg || rec.quantiteBruteReceptionneeKg).toLocaleString()} kg`, marginL + 70, y + 7);
+  pdf.text(`${formatPdfNumber(rec.quantiteDeclareeKg || rec.quantiteBruteReceptionneeKg)} kg`, marginL + 70, y + 7);
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(pr, pg, pb);
-  pdf.text(`${rec.quantiteBruteReceptionneeKg.toLocaleString()} kg`, marginL + 105, y + 7);
+  pdf.text(`${formatPdfNumber(rec.quantiteBruteReceptionneeKg)} kg`, marginL + 105, y + 7);
   pdf.setTextColor(15, 23, 42);
-  pdf.text(`${rec.prixUnitaireKg || 250} F/kg`, marginL + 140, y + 7);
-  pdf.text(`${(rec.coutTotalBrutFCFA || (rec.quantiteBruteReceptionneeKg * (rec.prixUnitaireKg || 250))).toLocaleString()} FCFA`, pageW - marginL - 4, y + 7, { align: 'right' });
+  pdf.text(`${formatPdfNumber(rec.prixUnitaireKg || 250)} F/kg`, marginL + 140, y + 7);
+  pdf.text(`${formatPdfNumber(rec.coutTotalBrutFCFA || (rec.quantiteBruteReceptionneeKg * (rec.prixUnitaireKg || 250)))} FCFA`, pageW - marginL - 4, y + 7, { align: 'right' });
 
   // CADRE 3 : RÉSULTATS DU TRI QUALITÉ OU STATUT EN ATTENTE
   y += 17;
@@ -963,21 +981,22 @@ export async function exportReceptionPdf(rec: any, themeHex: string = '#059669')
     pdf.setTextColor(22, 101, 52);
     pdf.text('3. RÉSULTATS DU TRI QUALITÉ & CONFORMITÉ VALIDÉE D\'ATELIER', marginL + 4, y + 6);
 
+    const heureTriAffichage = rec.heureTri || rec.heure || '10:00';
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(7.5);
     pdf.setTextColor(21, 128, 61);
     pdf.text(fitText(pdf, `Date & Heure Réception Quai : ${rec.date} à ${rec.heure || '10:00'}`, halfW), marginL + 4, y + 13);
-    pdf.text(fitText(pdf, `Date & Heure Validation Tri : ${rec.dateTri || rec.date} ${rec.heureTri ? `à ${rec.heureTri}` : ''}`, halfW), marginL + 4, y + 19);
+    pdf.text(fitText(pdf, `Date & Heure Validation Tri : ${rec.dateTri || rec.date} à ${heureTriAffichage}`, halfW), marginL + 4, y + 19);
     pdf.text(fitText(pdf, `Responsable Tri : ${rec.responsableTri || 'Chef d\'Équipe Tri Usine'}`, halfW), marginL + 4, y + 25);
     pdf.text(fitText(pdf, `Motif Rejet : ${rec.motifRejet || 'Éléments non exploitables éliminés'}`, halfW), marginL + 4, y + 31);
 
     const col2TriX = marginL + contentW / 2;
     pdf.setFont('helvetica', 'bold');
-    pdf.text(fitText(pdf, `Brut Pesé : ${rec.quantiteBruteReceptionneeKg.toLocaleString('fr-FR')} kg`, halfW), col2TriX, y + 13);
+    pdf.text(fitText(pdf, `Brut Pesé : ${formatPdfNumber(rec.quantiteBruteReceptionneeKg)} kg`, halfW), col2TriX, y + 13);
     pdf.setTextColor(22, 101, 52);
-    pdf.text(fitText(pdf, `Conforme Admis Pulpeur : +${(rec.quantiteExploitableKg || 0).toLocaleString('fr-FR')} kg`, halfW), col2TriX, y + 19);
+    pdf.text(fitText(pdf, `Conforme Admis Pulpeur : +${formatPdfNumber(rec.quantiteExploitableKg || 0)} kg`, halfW), col2TriX, y + 19);
     pdf.setTextColor(185, 28, 28);
-    pdf.text(fitText(pdf, `Rebuts Rejetés Déclassés : -${(rec.quantiteRejeteeKg || 0).toLocaleString('fr-FR')} kg`, halfW), col2TriX, y + 25);
+    pdf.text(fitText(pdf, `Rebuts Rejetés Déclassés : -${formatPdfNumber(rec.quantiteRejeteeKg || 0)} kg`, halfW), col2TriX, y + 25);
     pdf.setTextColor(22, 101, 52);
     pdf.text(fitText(pdf, `Rendement Net du Tri : ${rec.rendementTriPourcent || 0}%`, halfW), col2TriX, y + 31);
 
@@ -1182,7 +1201,7 @@ export async function exportBonSortieProductionPdf(sortie: {
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(11);
   pdf.setTextColor(pr, pg, pb);
-  pdf.text(`${sortie.quantite.toLocaleString()} ${sortie.unite || 'Kg'}`, pageW - marginR - 5, y + 8.5, { align: 'right' });
+  pdf.text(`${formatPdfNumber(sortie.quantite)} ${sortie.unite || 'Kg'}`, pageW - marginR - 5, y + 8.5, { align: 'right' });
 
   y += 20;
 
@@ -1374,7 +1393,7 @@ export async function exportFicheJournalierePdf(
   pdf.setFontSize(10);
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(15, 23, 42);
-  pdf.text(`${(shift.quantiteTotaleFabriquee || shift.alvéolesConformes).toLocaleString()}`, marginL + 4, kpiY + 10.5);
+  pdf.text(`${formatPdfNumber(shift.quantiteTotaleFabriquee || shift.alvéolesConformes)}`, marginL + 4, kpiY + 10.5);
 
   // Box 2 : Conformes
   pdf.setFillColor(240, 253, 244);
@@ -1386,7 +1405,7 @@ export async function exportFicheJournalierePdf(
   pdf.setFontSize(10);
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(21, 128, 61);
-  pdf.text(`${shift.alvéolesConformes.toLocaleString()} alv`, marginL + 4 + kpiBoxW, kpiY + 10.5);
+  pdf.text(`${formatPdfNumber(shift.alvéolesConformes)} alv`, marginL + 4 + kpiBoxW, kpiY + 10.5);
 
   // Box 3 : Non Conformes & Rebuts
   pdf.setFillColor(254, 242, 242);
@@ -1398,7 +1417,7 @@ export async function exportFicheJournalierePdf(
   pdf.setFontSize(10);
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(185, 28, 28);
-  pdf.text(`${(shift.quantiteNonConforme || 0).toLocaleString()} alv`, marginL + 4 + 2 * kpiBoxW, kpiY + 10.5);
+  pdf.text(`${formatPdfNumber(shift.quantiteNonConforme || 0)} alv`, marginL + 4 + 2 * kpiBoxW, kpiY + 10.5);
 
   // Box 4 : Taux de Rebut
   const tauxRebut = shift.rebutsPourcentage || 0;
@@ -1665,7 +1684,7 @@ export async function exportWaterRecyclingCyclePdf(
   pdf.text(fitText(pdf, `Conformité Bâche : ${(cycle.niveauActuelBacheM3 ?? cycle.volumeRecupereM3) >= 20 ? 'CONFORME (Niveau suffisant)' : 'ATTENTION : Appoint d\'urgence'}`, halfW), marginL + 3, y + 16);
 
   const col2X = marginL + (contentW / 2) + 2;
-  pdf.text(fitText(pdf, `Économie d'eau estimée : ${(cycle.volumeRecupereM3 * 650).toLocaleString()} FCFA sur ce run`, halfW), col2X, y + 11);
+  pdf.text(fitText(pdf, `Économie d'eau estimée : ${formatPdfNumber(cycle.volumeRecupereM3 * 650)} FCFA sur ce run`, halfW), col2X, y + 11);
   pdf.text(fitText(pdf, `Discipline procédé : Circuit fermé étanche respecté`, halfW), col2X, y + 16);
 
   y += 26;
@@ -2350,8 +2369,8 @@ export async function exportDeliveryNotePdf(
     totalUnites += unitVal;
 
     pdf.setFont('helvetica', 'bold');
-    pdf.text(`${fardVal.toLocaleString('fr-FR')} fard.`, marginL + 122, y + 5, { align: 'right' });
-    pdf.text(`${unitVal.toLocaleString('fr-FR')} unités`, marginL + 179, y + 5, { align: 'right' });
+    pdf.text(`${formatPdfNumber(fardVal)} fard.`, marginL + 122, y + 5, { align: 'right' });
+    pdf.text(`${formatPdfNumber(unitVal)} unités`, marginL + 179, y + 5, { align: 'right' });
 
     y += rowH;
   });
@@ -2366,8 +2385,8 @@ export async function exportDeliveryNotePdf(
   pdf.setFontSize(8);
   pdf.setTextColor(15, 23, 42);
   pdf.text('TOTAL MARCHANDISES REMISES :', marginL + 15, y + 5.5);
-  pdf.text(`${totalFard.toLocaleString('fr-FR')} fardeaux`, marginL + 122, y + 5.5, { align: 'right' });
-  pdf.text(`${totalUnites.toLocaleString('fr-FR')} alvéoles`, marginL + 179, y + 5.5, { align: 'right' });
+  pdf.text(`${formatPdfNumber(totalFard)} fardeaux`, marginL + 122, y + 5.5, { align: 'right' });
+  pdf.text(`${formatPdfNumber(totalUnites)} alvéoles`, marginL + 179, y + 5.5, { align: 'right' });
 
   y += 12;
 
@@ -2556,9 +2575,9 @@ export async function exportCommercialExitVoucherPdf(
 
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(15, 23, 42);
-  pdf.text(`${v.quantiteLots.toLocaleString('fr-FR')} lots`, marginL + 130, y + 5.5, { align: 'right' });
+  pdf.text(`${formatPdfNumber(v.quantiteLots)} lots`, marginL + 130, y + 5.5, { align: 'right' });
   const totalUnits = v.quantiteUnites || (v.quantiteLots * 100);
-  pdf.text(`${totalUnits.toLocaleString('fr-FR')} pcs`, marginL + 178, y + 5.5, { align: 'right' });
+  pdf.text(`${formatPdfNumber(totalUnits)} pcs`, marginL + 178, y + 5.5, { align: 'right' });
 
   y += rowH + 6;
 
@@ -2573,9 +2592,9 @@ export async function exportCommercialExitVoucherPdf(
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(7);
     pdf.setTextColor(71, 85, 105);
-    const stockAv = v.stockUsineAvant !== undefined ? `${v.stockUsineAvant.toLocaleString('fr-FR')} fardeaux` : '—';
-    const stockAp = v.stockUsineApres !== undefined ? `${v.stockUsineApres.toLocaleString('fr-FR')} fardeaux` : '—';
-    pdf.text(`Stock avant sortie : ${stockAv}   |   Décompte sortie : -${v.quantiteLots.toLocaleString('fr-FR')} fardeaux   |   Stock restant usine : ${stockAp}`, marginL + 4, y + 10.5);
+    const stockAv = v.stockUsineAvant !== undefined ? `${formatPdfNumber(v.stockUsineAvant)} fardeaux` : '—';
+    const stockAp = v.stockUsineApres !== undefined ? `${formatPdfNumber(v.stockUsineApres)} fardeaux` : '—';
+    pdf.text(`Stock avant sortie : ${stockAv}   |   Décompte sortie : -${formatPdfNumber(v.quantiteLots)} fardeaux   |   Stock restant usine : ${stockAp}`, marginL + 4, y + 10.5);
     y += 18;
   }
 
@@ -2770,9 +2789,9 @@ export async function exportCommercialReturnVoucherPdf(
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(15, 23, 42);
   pdf.setFontSize(8);
-  pdf.text(`${r.quantiteLots.toLocaleString('fr-FR')} lots`, marginL + 130, y + 6, { align: 'right' });
+  pdf.text(`${formatPdfNumber(r.quantiteLots)} lots`, marginL + 130, y + 6, { align: 'right' });
   const totalUnitsRet = r.quantiteUnites || (r.quantiteLots * 100);
-  pdf.text(`${totalUnitsRet.toLocaleString('fr-FR')} pcs`, marginL + 178, y + 6, { align: 'right' });
+  pdf.text(`${formatPdfNumber(totalUnitsRet)} pcs`, marginL + 178, y + 6, { align: 'right' });
 
   y += rowH + 6;
 
@@ -2926,7 +2945,7 @@ export async function exportContractPdf(
   pdf.text(fitText(pdf, `Durée de l'engagement : ${ctr.dureeMois} mois`, cardW - 8), card2X + 4, y + 13);
   pdf.text(fitText(pdf, `Période active : Du ${ctr.dateDebut} au ${ctr.dateFin}`, cardW - 8), card2X + 4, y + 19);
   pdf.text(fitText(pdf, `Prix alvéole : ${ctr.prixContractuelAlveole} FCFA / unité`, cardW - 8), card2X + 4, y + 25);
-  pdf.text(fitText(pdf, `Prix fardeau : ${ctr.prixContractuelLot.toLocaleString('fr-FR')} FCFA / lot de 100`, cardW - 8), card2X + 4, y + 31);
+  pdf.text(fitText(pdf, `Prix fardeau : ${formatPdfNumber(ctr.prixContractuelLot)} FCFA / lot de 100`, cardW - 8), card2X + 4, y + 31);
 
   y += cardH + 7;
 
@@ -2989,8 +3008,8 @@ export async function exportContractPdf(
     pdf.setTextColor(15, 23, 42);
     pdf.text(fitText(pdf, rw.label, 65), marginL + 4, y + 5);
 
-    pdf.text(`${rw.fard.toLocaleString('fr-FR')} fard.`, marginL + 90, y + 5, { align: 'right' });
-    pdf.text(`${rw.unites.toLocaleString('fr-FR')} pcs`, marginL + 135, y + 5, { align: 'right' });
+    pdf.text(`${formatPdfNumber(rw.fard)} fard.`, marginL + 90, y + 5, { align: 'right' });
+    pdf.text(`${formatPdfNumber(rw.unites)} pcs`, marginL + 135, y + 5, { align: 'right' });
 
     pdf.setFont('helvetica', 'bold');
     pdf.setTextColor(idx === 2 ? 16 : idx === 3 ? 180 : 30, idx === 2 ? 120 : idx === 3 ? 83 : 41, 59);

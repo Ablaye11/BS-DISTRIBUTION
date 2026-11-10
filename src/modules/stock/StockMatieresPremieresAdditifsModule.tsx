@@ -462,9 +462,19 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
     movements.forEach(m => {
       const isEntree = m.type === 'ENTREE_RECEPTION' || m.type === 'RECEPTION_BRUTE';
       const coutUnit = m.coutUnitaire || 250;
+      let mHeure = m.heure;
+      if (!mHeure && m.id) {
+        const idTs = Number(m.id.split('-').pop());
+        if (idTs && !isNaN(idTs) && idTs > 1700000000000) {
+          try {
+            mHeure = new Date(idTs).toTimeString().slice(0, 5);
+          } catch (_) {}
+        }
+      }
       list.push({
         id: `mp-${m.id}`,
         date: m.date,
+        heure: mHeure || '08:30',
         typeFlux: isEntree ? 'ENTREE' : 'SORTIE',
         categorie: 'MATIERE_PREMIERE',
         articleNom: m.articleNom || 'Carton Récupéré (OCC)',
@@ -482,10 +492,19 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
     intrantMovements.forEach(m => {
       const isEntree = m.type === 'ENTREE_ACHAT';
       const prixUnit = m.prixUnitaireFCFA || 650;
+      let mHeure = m.heure;
+      if (!mHeure && m.id) {
+        const idTs = Number(m.id.split('-').pop());
+        if (idTs && !isNaN(idTs) && idTs > 1700000000000) {
+          try {
+            mHeure = new Date(idTs).toTimeString().slice(0, 5);
+          } catch (_) {}
+        }
+      }
       list.push({
         id: `add-${m.id}`,
         date: m.date,
-        heure: m.heure,
+        heure: mHeure || '08:00',
         typeFlux: isEntree ? 'ENTREE' : 'SORTIE',
         categorie: 'ADDITIF',
         articleNom: m.intrantNom,
@@ -665,6 +684,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
     await db.stockMovements.add({
       id: `mvt-rec-${Date.now()}`,
       date: mpEntreeForm.date,
+      heure: mpEntreeForm.heure || new Date().toTimeString().slice(0, 5),
       type: 'RECEPTION_BRUTE',
       articleType: 'MATIERE_PREMIERE',
       articleId: cartonExploitableStock?.id || 'mp-occ-01',
@@ -731,7 +751,8 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
 
       await db.stockMovements.add({
         id: `mvt-tri-conf-${Date.now()}`,
-        date: todayStr,
+        date: validationDate,
+        heure: validationTime,
         type: 'TRI_CONFORME_EXPLOITABLE',
         articleType: 'MATIERE_PREMIERE',
         articleId: cartonExploitableStock.id,
@@ -747,7 +768,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
     if (rejetKg > 0) {
       await db.rejectedRawMaterials.add({
         id: `rej-${Date.now()}`,
-        date: todayStr,
+        date: validationDate,
         mpReference: cartonExploitableStock?.reference || 'MP-OCC',
         mpNom: `Rebuts de tri ${showTriModal.numeroBon}`,
         quantiteKg: rejetKg,
@@ -760,7 +781,8 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
 
       await db.stockMovements.add({
         id: `mvt-tri-rej-${Date.now()}`,
-        date: todayStr,
+        date: validationDate,
+        heure: validationTime,
         type: 'TRI_NON_CONFORME_REJET',
         articleType: 'MATIERE_PREMIERE',
         articleId: cartonExploitableStock?.id || 'mp-occ-01',
@@ -854,6 +876,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
       await db.stockMovements.add({
         id: `mvt-sort-mp-${Date.now()}`,
         date: mpSortieForm.date,
+        heure: mpSortieForm.heure || new Date().toTimeString().slice(0, 5),
         type: 'SORTIE_PULPEUR',
         articleType: 'MATIERE_PREMIERE',
         articleId: cartonExploitableStock.id,
@@ -2114,13 +2137,25 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium">
                       {movements.map(m => {
-                        const isEntree = m.type.includes('ENTREE') || m.type.includes('RECEPTION') || m.type.includes('CONFORME');
-                        const isSortie = m.type.includes('SORTIE');
+                        const isRejet = m.type === 'TRI_NON_CONFORME_REJET';
+                        const isEntree = m.type.includes('ENTREE') || m.type.includes('RECEPTION') || (m.type.includes('CONFORME') && !isRejet);
+                        const isSortie = m.type.includes('SORTIE') || isRejet;
+                        let heureAffichee = m.heure;
+                        if (!heureAffichee && m.id) {
+                          const idTs = Number(m.id.split('-').pop());
+                          if (idTs && !isNaN(idTs) && idTs > 1700000000000) {
+                            try {
+                              heureAffichee = new Date(idTs).toTimeString().slice(0, 5);
+                            } catch (_) {}
+                          }
+                        }
                         return (
                           <tr key={m.id} className="hover:bg-slate-50/80 transition-colors">
                             <td className="py-3.5 px-5">
                               <span className="font-bold text-slate-900 font-mono text-[11px]">{m.id.slice(0, 15)}</span>
-                              <div className="text-[10px] text-slate-400">{m.date}</div>
+                              <div className="text-[10px] text-slate-500 font-medium">
+                                {m.date} {heureAffichee ? `à ${heureAffichee}` : ''}
+                              </div>
                             </td>
                             <td className="py-3.5 px-4">
                               <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black ${
@@ -2129,7 +2164,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                                 m.type === 'TRI_NON_CONFORME_REJET' ? 'bg-rose-100 text-rose-800' :
                                 'bg-blue-100 text-blue-800'
                               }`}>
-                                {isSortie ? <ArrowUpRight className="w-3 h-3 text-red-600" /> : <ArrowDownRight className="w-3 h-3 text-emerald-600" />}
+                                {isSortie ? <ArrowUpRight className={`w-3 h-3 ${isRejet ? 'text-rose-600' : 'text-red-600'}`} /> : <ArrowDownRight className="w-3 h-3 text-emerald-600" />}
                                 {m.type === 'SORTIE_PULPEUR' ? 'Sortie Pulpeur' :
                                  m.type === 'TRI_CONFORME_EXPLOITABLE' ? 'Tri Conforme (Entrée Stock)' :
                                  m.type === 'TRI_NON_CONFORME_REJET' ? 'Rebut Tri Déclassé' :
@@ -2140,7 +2175,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                               {m.articleNom}
                             </td>
                             <td className="py-3.5 px-4 text-center font-black text-sm">
-                              <span className={isSortie ? 'text-red-600' : 'text-emerald-700'}>
+                              <span className={isRejet ? 'text-rose-600' : isSortie ? 'text-red-600' : 'text-emerald-700'}>
                                 {isSortie ? `-${m.quantite.toLocaleString()} kg` : `+${m.quantite.toLocaleString()} kg`}
                               </span>
                             </td>
