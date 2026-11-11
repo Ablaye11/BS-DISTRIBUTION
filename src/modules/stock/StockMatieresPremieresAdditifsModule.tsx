@@ -826,12 +826,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
       coutRevientReelKg: coutReelKg,
       motifRejet: triForm.motifRejet
     };
-    try {
-      await exportReceptionPdf(updatedReception);
-    } catch (e) {
-      console.error('Erreur export bon tri:', e);
-    }
-
+    setPendingPrintReception(updatedReception as any);
     setShowTriModal(null);
   };
 
@@ -6436,17 +6431,19 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
         </div>
       )}
 
-      {/* Modal de confirmation d'impression — Réception Matière Première */}
+      {/* Modal de confirmation d'impression — Réception Matière Première / Certificat de Tri */}
       <PrintConfirmModal
         isOpen={!!pendingPrintReception}
-        title="Réception Enregistrée avec Succès"
-        subtitle="La réception de matière première a été créée dans le système."
+        title={pendingPrintReception?.statutTri === 'TRI_EFFECTUE' ? "Certificat de Tri & Conformité Qualité Validé" : "Réception Quai Enregistrée (Avant Triage)"}
+        subtitle={pendingPrintReception?.statutTri === 'TRI_EFFECTUE' ? "Le triage a été validé avec succès. La matière conforme est officiellement admise au pulpeur." : "La pesée brute sur quai a été enregistrée sous réserve de tri obligatoire (CDC 6.2)."}
         reference={pendingPrintReception?.numeroBon}
         dateHeure={pendingPrintReception ? `${pendingPrintReception.date} à ${pendingPrintReception.heure || '—'}` : undefined}
-        details={pendingPrintReception ? `${pendingPrintReception.quantiteBruteReceptionneeKg?.toLocaleString()} kg réceptionnés — ${pendingPrintReception.modeApprovisionnement === 'FOURNISSEUR_LIVRAISON' ? 'Livraison Fournisseur' : 'Collecte Usine'}` : undefined}
+        details={pendingPrintReception ? (pendingPrintReception.statutTri === 'TRI_EFFECTUE'
+          ? `Tri validé : ${pendingPrintReception.quantiteExploitableKg?.toLocaleString()} kg conformes (${pendingPrintReception.rendementTriPourcent}% rdt) • Rebuts : ${pendingPrintReception.quantiteRejeteeKg?.toLocaleString()} kg`
+          : `${pendingPrintReception.quantiteBruteReceptionneeKg?.toLocaleString()} kg pesés sur quai — ${pendingPrintReception.modeApprovisionnement === 'FOURNISSEUR_LIVRAISON' ? 'Livraison Fournisseur' : 'Collecte Usine'}`) : undefined}
         onPrint={() => pendingPrintReception && exportReceptionPdf(pendingPrintReception)}
         onClose={() => setPendingPrintReception(null)}
-        printButtonText="Imprimer le Bon de Réception A4"
+        printButtonText={pendingPrintReception?.statutTri === 'TRI_EFFECTUE' ? "Imprimer le Certificat de Tri A4" : "Imprimer le Bon de Réception Quai A4"}
       />
 
       {/* Modal de confirmation d'impression — Achat Additif */}

@@ -881,7 +881,10 @@ export async function exportInvoicePdf(invoice: Invoice, themeHex: string = '#1E
 // ── Export Bon de Réception Matière Première (Section 1.1) ───────────
 export async function exportReceptionPdf(rec: any, themeHex: string = '#059669'): Promise<void> {
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const [pr, pg, pb] = hexToRgb(themeHex);
+  const isTriEffectue = rec.statutTri === 'TRI_EFFECTUE';
+  // Différenciation visuelle forte : Ambre/Orange pour l'Avant-Triage (Quai), Vert Émeraude pour l'Après-Triage (Certifié)
+  const docThemeHex = isTriEffectue ? themeHex : '#d97706';
+  const [pr, pg, pb] = hexToRgb(docThemeHex);
   const pageW = pdf.internal.pageSize.getWidth();
   const pageH = pdf.internal.pageSize.getHeight();
   const marginL = 14;
@@ -907,30 +910,54 @@ export async function exportReceptionPdf(rec: any, themeHex: string = '#059669')
   pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
   pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
-  const isTriEffectue = rec.statutTri === 'TRI_EFFECTUE';
   const headerTitle = isTriEffectue 
-    ? 'RÉCEPTION & CERTIFICAT DE TRI' 
-    : 'BON DE RÉCEPTION QUAI (BRUT)';
+    ? 'CERTIFICAT DE TRI & CONFORMITÉ QUALITÉ' 
+    : 'BON DE RÉCEPTION QUAI (AVANT TRIAGE)';
 
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(9.5);
+  pdf.setFontSize(9);
   pdf.setTextColor(pr, pg, pb);
-  pdf.text(headerTitle, pageW - marginL, 10.5, { align: 'right' });
+  pdf.text(headerTitle, pageW - marginL, 10, { align: 'right' });
   pdf.setFontSize(8);
   pdf.setTextColor(255, 255, 255);
-  pdf.text(`N° ${rec.numeroBon || 'REC-2026-001'}`, pageW - marginL, 16, { align: 'right' });
+  pdf.text(`N° ${rec.numeroBon || 'REC-2026-001'}`, pageW - marginL, 15.5, { align: 'right' });
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7);
   pdf.setTextColor(255, 255, 255);
-  pdf.text(`Reçu le : ${formatPdfDate(rec.date)} à ${rec.heure || '10:00'}`, pageW - marginL, 21, { align: 'right' });
+  pdf.text(`Reçu quai le : ${formatPdfDate(rec.date)} à ${rec.heure || '10:00'}`, pageW - marginL, 20.5, { align: 'right' });
   if (isTriEffectue) {
     const heureTriAffichee = rec.heureTri || rec.heure || '10:00';
-    pdf.text(`Tri validé le : ${formatPdfDate(rec.dateTri || rec.date)} à ${heureTriAffichee}`, pageW - marginL, 25.5, { align: 'right' });
+    pdf.setTextColor(187, 247, 208);
+    pdf.text(`Tri validé le : ${formatPdfDate(rec.dateTri || rec.date)} à ${heureTriAffichee}`, pageW - marginL, 25, { align: 'right' });
+  } else {
+    pdf.setTextColor(253, 230, 138);
+    pdf.text(`Tri usine : EN ATTENTE DE CONTRÔLE`, pageW - marginL, 25, { align: 'right' });
+  }
+
+  // TITRE OFFICIEL DU DOCUMENT
+  let y = 35;
+  pdf.setFontSize(12);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(15, 23, 42);
+  if (isTriEffectue) {
+    pdf.text('BON DE RÉCEPTION DÉFINITIF & CERTIFICAT DE TRI QUALITÉ', marginL, y);
+    y += 5;
+    pdf.setFontSize(7.5);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(22, 101, 52);
+    pdf.text('Procès-verbal de triage physique contradictoire • Admission officielle au pulpeur validée • CDC Section 6.3', marginL, y);
+  } else {
+    pdf.text('BON DE RÉCEPTION SUR QUAI & PESÉE BRUTE (AVANT TRIAGE)', marginL, y);
+    y += 5;
+    pdf.setFontSize(7.5);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(180, 83, 9);
+    pdf.text('Marchandise brute pesée sous réserve de tri obligatoire • Interdiction d\'admission directe au pulpeur • CDC Section 6.2', marginL, y);
   }
 
   // Informations générales
-  let y = 36;
-  pdf.setFontSize(9.5);
+  y += 7;
+  pdf.setFontSize(9);
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(15, 23, 42);
   pdf.text('1. INFORMATIONS D\'APPROVISIONNEMENT & PESÉE QUAI', marginL, y);
@@ -996,92 +1023,192 @@ export async function exportReceptionPdf(rec: any, themeHex: string = '#059669')
   // CADRE 3 : RÉSULTATS DU TRI QUALITÉ OU STATUT EN ATTENTE
   y += 17;
   if (isTriEffectue) {
-    const boxTriH = 34;
+    const boxTriH = 36;
     pdf.setFillColor(240, 253, 244);
     pdf.setDrawColor(187, 247, 208);
     pdf.roundedRect(marginL, y, contentW, boxTriH, 2, 2, 'FD');
 
     pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(8);
+    pdf.setFontSize(8.5);
     pdf.setTextColor(22, 101, 52);
-    pdf.text('3. RÉSULTATS DU TRI QUALITÉ & CONFORMITÉ VALIDÉE D\'ATELIER', marginL + 4, y + 6);
+    pdf.text('3. RÉSULTATS DU TRI QUALITÉ & CONFORMITÉ VALIDÉE D\'ATELIER (CERTIFIÉ)', marginL + 4, y + 6);
 
     const heureTriAffichage = rec.heureTri || rec.heure || '10:00';
-    pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(7.5);
-    pdf.setTextColor(21, 128, 61);
-    pdf.text(fitText(pdf, `Date & Heure Réception Quai : ${formatPdfDate(rec.date)} à ${rec.heure || '10:00'}`, halfW), marginL + 4, y + 13);
-    pdf.text(fitText(pdf, `Date & Heure Validation Tri : ${formatPdfDate(rec.dateTri || rec.date)} à ${heureTriAffichage}`, halfW), marginL + 4, y + 19);
+
+    // Colonne gauche
     pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Date & Heure Réception Quai : ', marginL + 4, y + 13);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text(`${formatPdfDate(rec.date)} à ${rec.heure || '10:00'}`, marginL + 46, y + 13);
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
+    pdf.text('Date & Heure Validation Tri : ', marginL + 4, y + 19);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(22, 101, 52);
+    pdf.text(`${formatPdfDate(rec.dateTri || rec.date)} à ${heureTriAffichage}`, marginL + 46, y + 19);
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(71, 85, 105);
     pdf.text(fitText(pdf, `Responsable Tri : ${rec.responsableTri || 'Chef d\'Équipe Tri Usine'}`, halfW), marginL + 4, y + 25);
     pdf.text(fitText(pdf, `Motif Rejet : ${rec.motifRejet || 'Éléments non exploitables éliminés'}`, halfW), marginL + 4, y + 31);
 
+    // Colonne droite
     const col2TriX = marginL + contentW / 2;
     pdf.setFont('helvetica', 'bold');
-    pdf.text(fitText(pdf, `Brut Pesé : ${formatPdfNumber(rec.quantiteBruteReceptionneeKg)} kg`, halfW), col2TriX, y + 13);
+    pdf.setTextColor(15, 23, 42);
+    pdf.text(fitText(pdf, `Poids Brut Initial Pesé : ${formatPdfNumber(rec.quantiteBruteReceptionneeKg)} kg`, halfW), col2TriX, y + 13);
     pdf.setTextColor(22, 101, 52);
     pdf.text(fitText(pdf, `Conforme Admis Pulpeur : +${formatPdfNumber(rec.quantiteExploitableKg || 0)} kg`, halfW), col2TriX, y + 19);
     pdf.setTextColor(185, 28, 28);
     pdf.text(fitText(pdf, `Rebuts Rejetés Déclassés : -${formatPdfNumber(rec.quantiteRejeteeKg || 0)} kg`, halfW), col2TriX, y + 25);
     pdf.setTextColor(22, 101, 52);
-    pdf.text(fitText(pdf, `Rendement Net du Tri : ${rec.rendementTriPourcent || 0}%`, halfW), col2TriX, y + 31);
+    const rdt = rec.rendementTriPourcent !== undefined ? rec.rendementTriPourcent : (rec.quantiteBruteReceptionneeKg > 0 ? Number(((rec.quantiteExploitableKg || 0) / rec.quantiteBruteReceptionneeKg * 100).toFixed(1)) : 0);
+    pdf.text(fitText(pdf, `Rendement Net Réel du Tri : ${rdt}%`, halfW), col2TriX, y + 31);
 
     y += boxTriH + 6;
   } else {
-    const boxTriH = 22;
+    // CAS AVANT TRIAGE : Mention d'attente explicite, interdiction pulpeur
+    const boxTriH = 34;
     pdf.setFillColor(254, 243, 199);
     pdf.setDrawColor(251, 191, 36);
     pdf.roundedRect(marginL, y, contentW, boxTriH, 2, 2, 'FD');
 
     pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(8);
+    pdf.setFontSize(8.5);
     pdf.setTextColor(146, 64, 14);
-    pdf.text('3. STATUT DU LOT SUR QUAI : EN ATTENTE DE TRIAGE PHYSIQUE', marginL + 4, y + 6);
+    pdf.text('3. STATUT DU LOT SUR QUAI : EN ATTENTE DE CONTRÔLE & TRIAGE PHYSIQUE', marginL + 4, y + 6);
 
-    pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(7.5);
-    pdf.setTextColor(146, 64, 14);
-    pdf.text(`Date & Heure de Réception Quai : ${formatPdfDate(rec.date)} à ${rec.heure || '10:00'}  •  Statut : Pesée brute enregistrée, tri non effectué`, marginL + 4, y + 12);
+
+    // Colonne gauche
     pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(7.2);
-    pdf.text('Directive qualité (CDC 6.2 & 6.3) : Cette marchandise est acceptée sous réserve de tri. Seule la matière jugée', marginL + 4, y + 16.5);
-    pdf.text('exploitable sera officiellement admise au pulpeur après enregistrement et validation du rendement net.', marginL + 4, y + 20.5);
+    pdf.setTextColor(146, 64, 14);
+    pdf.text('Date & Heure Réception Quai : ', marginL + 4, y + 13);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text(`${formatPdfDate(rec.date)} à ${rec.heure || '10:00'}`, marginL + 46, y + 13);
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(146, 64, 14);
+    pdf.text('Validation Triage Usine : ', marginL + 4, y + 19);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(185, 28, 28);
+    pdf.text('NON EFFECTUÉ (EN ATTENTE DE PASSAGE TABLE DE TRI)', marginL + 38, y + 19);
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(146, 64, 14);
+    pdf.text('Zone de Déchargement : Quai B (Zone Tampon Réception)', marginL + 4, y + 25);
+
+    // Colonne droite
+    const col2TriX = marginL + contentW / 2;
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(15, 23, 42);
+    pdf.text(fitText(pdf, `Poids Brut Pesé sur Quai : ${formatPdfNumber(rec.quantiteBruteReceptionneeKg)} kg`, halfW), col2TriX, y + 13);
+    pdf.setTextColor(180, 83, 9);
+    pdf.text('Conforme Admis Pulpeur : En attente du tri (0 kg admis)', col2TriX, y + 19);
+    pdf.text('Rendement Net Estimé : Non calculé (Tri non validé)', col2TriX, y + 25);
+
+    // Avertissement CDC
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(6.8);
+    pdf.setTextColor(120, 53, 15);
+    pdf.text('Directive CDC Section 6.2 & 6.3 : Marchandise réceptionnée sous réserve de tri contradictoire. Aucune balle ne doit', marginL + 4, y + 30);
+    pdf.text('être introduite dans le pulpeur sans l\'émission préalable du Certificat de Tri attestant le rendement net conforme.', marginL + 4, y + 33);
 
     y += boxTriH + 6;
   }
 
-  // Signatures
-  y += 24;
-  const boxW = contentW / 2 - 4;
-  pdf.setDrawColor(203, 213, 225);
-  pdf.roundedRect(marginL, y, boxW, 30, 2, 2, 'D');
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(8);
-  pdf.setTextColor(15, 23, 42);
-  pdf.text('LE TRANSPORTEUR / LIVREUR', marginL + 4, y + 6);
-  pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(7);
-  pdf.setTextColor(100, 116, 139);
-  pdf.text(`Nom : ${rec.chauffeurNom || 'Chauffeur'}`, marginL + 4, y + 12);
-  pdf.text('Signature & mention « Lu et approuvé »', marginL + 4, y + 25);
+  // SIGNATURES ADAPTÉES AVANT / APRÈS TRI
+  y += 18;
+  if (isTriEffectue) {
+    // 3 blocs de signatures après triage
+    const sigW = (contentW - 8) / 3;
+    
+    // Bloc 1 : Transporteur
+    pdf.setDrawColor(203, 213, 225);
+    pdf.roundedRect(marginL, y, sigW, 30, 2, 2, 'D');
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('1. TRANSPORTEUR / LIVREUR', marginL + 3, y + 6);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(6.5);
+    pdf.setTextColor(100, 116, 139);
+    pdf.text(fitText(pdf, `Nom : ${rec.chauffeurNom || 'Chauffeur'}`, sigW - 6), marginL + 3, y + 12);
+    pdf.text('Signature & mention « Lu et approuvé »', marginL + 3, y + 25);
 
-  const rightB = marginL + boxW + 8;
-  pdf.roundedRect(rightB, y, boxW, 30, 2, 2, 'D');
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(8);
-  pdf.setTextColor(15, 23, 42);
-  pdf.text('RÉCEPTIONNAIRE USINE BS ALVÉOLES DU SÉNÉGAL', rightB + 4, y + 6);
-  pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(7);
-  pdf.setTextColor(100, 116, 139);
-  pdf.text(`Agent : ${rec.utilisateurReception || rec.magasinierReception || 'Modou Faye'}`, rightB + 4, y + 12);
-  pdf.text('Cachet du quai & signature magasin', rightB + 4, y + 25);
+    // Bloc 2 : Réceptionnaire quai
+    const b2X = marginL + sigW + 4;
+    pdf.roundedRect(b2X, y, sigW, 30, 2, 2, 'D');
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('2. RÉCEPTIONNAIRE QUAI', b2X + 3, y + 6);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(6.5);
+    pdf.setTextColor(100, 116, 139);
+    pdf.text(fitText(pdf, `Agent : ${rec.utilisateurReception || rec.magasinierReception || 'Modou Faye'}`, sigW - 6), b2X + 3, y + 12);
+    pdf.text('Cachet pesée brute quai', b2X + 3, y + 25);
 
+    // Bloc 3 : Chef d'équipe Tri
+    const b3X = b2X + sigW + 4;
+    pdf.setDrawColor(187, 247, 208);
+    pdf.setFillColor(240, 253, 244);
+    pdf.roundedRect(b3X, y, sigW, 30, 2, 2, 'FD');
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(22, 101, 52);
+    pdf.text('3. CHEF ÉQUIPE TRI USINE', b3X + 3, y + 6);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(6.5);
+    pdf.setTextColor(22, 101, 52);
+    pdf.text(fitText(pdf, `Responsable : ${rec.responsableTri || 'Chef Tri'}`, sigW - 6), b3X + 3, y + 12);
+    pdf.text(`Validé le : ${formatPdfDate(rec.dateTri || rec.date)}`, b3X + 3, y + 17);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(22, 101, 52);
+    pdf.text('Visa & Bon à pulper certifié', b3X + 3, y + 25);
+  } else {
+    // 2 blocs de signatures avant triage
+    const sigW = (contentW - 6) / 2;
+
+    pdf.setDrawColor(203, 213, 225);
+    pdf.roundedRect(marginL, y, sigW, 30, 2, 2, 'D');
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8);
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('LE TRANSPORTEUR / LIVREUR', marginL + 4, y + 6);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7);
+    pdf.setTextColor(100, 116, 139);
+    pdf.text(`Nom : ${rec.chauffeurNom || 'Chauffeur'}`, marginL + 4, y + 12);
+    pdf.text('Signature pesée brute & déchargement quai', marginL + 4, y + 25);
+
+    const b2X = marginL + sigW + 6;
+    pdf.roundedRect(b2X, y, sigW, 30, 2, 2, 'D');
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8);
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('RÉCEPTIONNAIRE QUAI BS ALVÉOLES DU SÉNÉGAL', b2X + 4, y + 6);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7);
+    pdf.setTextColor(100, 116, 139);
+    pdf.text(`Agent Quai : ${rec.utilisateurReception || rec.magasinierReception || 'Modou Faye'}`, b2X + 4, y + 12);
+    pdf.text('Cachet pesée brute • Document provisoire avant tri', b2X + 4, y + 25);
+  }
+
+  pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7);
   pdf.setTextColor(148, 163, 184);
   pdf.text('BS DISTRIBUTION SARL — Document interne scellé et auditable • Logiciel ERP/MES v1.0', pageW / 2, pageH - 8, { align: 'center' });
 
-  pdf.save(`BON_RECEPTION_${rec.numeroBon || 'REC'}.pdf`);
+  const fileName = isTriEffectue
+    ? `CERTIFICAT_TRI_${rec.numeroBon || 'REC'}.pdf`
+    : `BON_RECEPTION_QUAI_${rec.numeroBon || 'REC'}.pdf`;
+  pdf.save(fileName);
 }
 
 /**
@@ -1107,6 +1234,8 @@ export async function exportBonSortieProductionPdf(sortie: {
   heureReception?: string;
   receptionnePar?: string;
   statut?: string;
+  refReceptionSource?: string;
+  numeroBonReception?: string;
 }, themeHex = '#dc2626'): Promise<void> {
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = pdf.internal.pageSize.getWidth();
@@ -1115,7 +1244,9 @@ export async function exportBonSortieProductionPdf(sortie: {
   const marginR = 15;
   const contentW = pageW - marginL - marginR;
 
-  const [pr, pg, pb] = hexToRgb(themeHex);
+  const isEnAttente = sortie.statut === 'EN_ATTENTE_AUTORISATION';
+  const effectiveThemeHex = isEnAttente ? '#d97706' : themeHex;
+  const [pr, pg, pb] = hexToRgb(effectiveThemeHex);
   const logoUrl = await getLogoBase64();
 
   const isAdditif = sortie.motifBesoins?.toLowerCase().includes('additif') ||
@@ -1127,15 +1258,19 @@ export async function exportBonSortieProductionPdf(sortie: {
     sortie.mpNom?.toLowerCase().includes('eau') ||
     sortie.unite === 'Litre' || sortie.unite === 'Bidon';
 
-  const docTitle = isAdditif 
-    ? "BON D'EXPRESSION DES BESOINS ADDITIFS & SORTIE STOCK" 
-    : "BON DE SORTIE DE STOCK POUR LA PRODUCTION";
+  const docTitle = isEnAttente 
+    ? (isAdditif ? "DEMANDE D'EXPRESSION DES BESOINS ADDITIFS (EN ATTENTE)" : "DEMANDE D'AUTORISATION DE SORTIE MATIÈRE VERS PULPEUR")
+    : (isAdditif ? "BON DE SORTIE OFFICIEL D'ADDITIFS CHIMIQUES (VALIDÉ)" : "BON DE SORTIE DE STOCK POUR LA PRODUCTION (VALIDÉ)");
+
+  const badgeTitle = isEnAttente 
+    ? "DEMANDE DE SORTIE (EN ATTENTE)" 
+    : (isAdditif ? "BON DE SORTIE ADDITIFS" : "BON DE SORTIE PULPEUR");
 
   // HEADER BANDEAU A4 AVEC LOGO
-  pdf.setFillColor(pr, pg, pb);
+  pdf.setFillColor(15, 23, 42);
   pdf.rect(0, 0, pageW, 28, 'F');
-  pdf.setFillColor(217, 119, 6);
-  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 26, pageW, 2, 'F');
 
   const textX = drawProfessionalLogoBadge(pdf, logoUrl, marginL, 3.5);
 
@@ -1146,29 +1281,64 @@ export async function exportBonSortieProductionPdf(sortie: {
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.text('Fabrication Industrielle d\'Alvéoles en Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16);
-  pdf.text(isAdditif ? 'CIRCUIT INTRANTS & ADDITIFS CHIMIQUES' : 'APPROVISIONNEMENT MATIÈRE PREMIÈRE PULPEUR', textX, 22);
+  pdf.setTextColor(203, 213, 225);
+  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text(isAdditif ? 'Circuit Intrants & Additifs Chimiques' : 'Approvisionnement Matière Première Pulpeur', textX, 22);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(9);
+  pdf.setTextColor(pr, pg, pb);
+  pdf.text(badgeTitle, pageW - marginR, 10, { align: 'right' });
+
+  pdf.setFontSize(8);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text(`N° ${sortie.numeroDemande}`, pageW - marginR, 15, { align: 'right' });
 
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7);
-  pdf.text(`Émis le : ${formatPdfDate(sortie.date)} ${sortie.heure ? `à ${sortie.heure}` : ''}`, pageW - marginR, 17, { align: 'right' });
-  pdf.setFont('helvetica', 'normal');
-  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
+  pdf.text(`Émis le : ${formatPdfDate(sortie.date)} ${sortie.heure ? `à ${sortie.heure}` : ''}`, pageW - marginR, 19.5, { align: 'right' });
+
+  if (isEnAttente) {
+    pdf.setTextColor(253, 230, 138);
+    pdf.text('Visa magasinier : EN ATTENTE', pageW - marginR, 24, { align: 'right' });
+  } else {
+    pdf.setTextColor(187, 247, 208);
+    pdf.text(`Validé le : ${formatPdfDate(sortie.dateAutorisation || sortie.date)} à ${sortie.heureAutorisation || sortie.heure || '08:45'}`, pageW - marginR, 24, { align: 'right' });
+  }
 
   // TITRE DU BON
-  let y = 38;
+  let y = 35;
   pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(13);
+  pdf.setFontSize(12);
   pdf.setFont('helvetica', 'bold');
   pdf.text(docTitle, marginL, y);
-  y += 5.5;
+  y += 5;
 
-  pdf.setFontSize(8.5);
+  pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(100, 116, 139);
-  pdf.text(`Réf. Bon officiel : ${sortie.numeroDemande} • ${isAdditif ? "Expression des besoins additifs validée" : "Conforme au circuit d'approvisionnement pulpeur"}`, marginL, y);
+  const sousTitre = isEnAttente
+    ? `Demande émise par la Production • En attente de validation du magasinier • CDC Section 6.4`
+    : `${isAdditif ? "Sortie d'additifs chimiques validée et déstockée" : "Approvisionnement matière première pulpeur validé et déstocké"} • CDC Section 6.4`;
+  pdf.text(sousTitre, marginL, y);
 
-  y += 8;
+  // RÉFÉRENCE AU BON DE RÉCEPTION SOURCE
+  const refRec = sortie.refReceptionSource || sortie.numeroBonReception || sortie.motifBesoins?.match(/REC-[A-Za-z0-9-]+|BR-[A-Za-z0-9-]+/)?.[0];
+  if (refRec) {
+    y += 4.5;
+    pdf.setFontSize(7.5);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(pr, pg, pb);
+    pdf.text(`Réf. Bon de Réception Quai d'origine : ${refRec}`, marginL, y);
+  } else {
+    y += 4.5;
+    pdf.setFontSize(7.5);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 116, 139);
+    pdf.text(`Réf. Format Bon de Réception : Formulaire officiel Quai CDC Section 6.2 & 6.4`, marginL, y);
+  }
+
+  y += 6;
 
   // CADRE EN-TÊTE DEMANDE & VALIDATION
   pdf.setDrawColor(226, 232, 240);
@@ -1205,7 +1375,6 @@ export async function exportBonSortieProductionPdf(sortie: {
   pdf.text(`${formatPdfDate(sortie.dateAutorisation || sortie.date)} à ${sortie.heureAutorisation || sortie.heure || '08:45'}`, col2Bx + 38, y + 20);
 
   pdf.setFont('helvetica', 'normal');
-  const isEnAttente = sortie.statut === 'EN_ATTENTE_AUTORISATION';
   pdf.text('Statut Déstockage : ', col2Bx, y + 26);
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(isEnAttente ? 180 : 5, isEnAttente ? 83 : 150, isEnAttente ? 9 : 105);
@@ -1317,7 +1486,10 @@ export async function exportBonSortieProductionPdf(sortie: {
   pdf.setTextColor(148, 163, 184);
   pdf.text('BS DISTRIBUTION SARL — Document interne officiel scellé et auditable • Logiciel ERP/MES v1.0', pageW / 2, pageH - 8, { align: 'center' });
 
-  pdf.save(`BON_SORTIE_${sortie.numeroDemande || 'PROD'}.pdf`);
+  const fileName = isEnAttente
+    ? `DEMANDE_SORTIE_${sortie.numeroDemande || 'PROD'}.pdf`
+    : `BON_SORTIE_${sortie.numeroDemande || 'PROD'}.pdf`;
+  pdf.save(fileName);
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -2303,9 +2475,11 @@ export async function exportDeliveryNotePdf(
   pdf.text("Unité Industrielle de Fabrication d'Alvéoles • Diass / Sindia / Mbour / Dakar", textX, 16);
   pdf.text("BON DE LIVRAISON OFFICIEL & BORDEREAU DE DÉCHARGE CLIENT", textX, 21.5);
 
+  pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7.5);
   pdf.text(`RÉF : ${bl.numeroBL}`, pageW - marginR, 11, { align: 'right' });
-  pdf.text(`Date : ${bl.dateLivraisonEffective || bl.dateLivraisonPrevue || bl.date}`, pageW - marginR, 16.5, { align: 'right' });
+  pdf.text(`Date : ${formatPdfDate(bl.dateLivraisonEffective || bl.dateLivraisonPrevue || bl.date)}`, pageW - marginR, 16.5, { align: 'right' });
+  pdf.setFont('helvetica', 'normal');
   pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
 
   let y = 35;
@@ -2319,6 +2493,21 @@ export async function exportDeliveryNotePdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(100, 116, 139);
   pdf.text('Transfert de propriété et décharge de réception marchandises • Section 7.7 CDC', marginL, y);
+
+  const refRecBl = (bl as any).bonReceptionRef || (bl as any).numeroBonReception;
+  if (refRecBl) {
+    y += 4.5;
+    pdf.setFontSize(7.5);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(pr, pg, pb);
+    pdf.text(`Réf. Bon de Réception Quai d'origine : ${refRecBl}`, marginL, y);
+  } else {
+    y += 4.5;
+    pdf.setFontSize(7.5);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 116, 139);
+    pdf.text(`Réf. Format Bon de Réception : Formulaire officiel Quai CDC Section 6.2 & 7.7`, marginL, y);
+  }
 
   // 2 CARTES SYMETRIQUES (CLIENT / LOGISTIQUE)
   y += 6;
@@ -2511,14 +2700,26 @@ export async function exportCommercialExitVoucherPdf(
   const contentW = pageW - marginL - marginR;
   const cardW = (contentW - 6) / 2;
 
-  const [pr, pg, pb] = hexToRgb(themeHex);
+  const isEnAttente = v.statut === 'EN_ATTENTE_VALIDATION_DIRECTION';
+  const effectiveThemeHex = isEnAttente ? '#d97706' : '#1e3a8a';
+  const [pr, pg, pb] = hexToRgb(effectiveThemeHex);
   const logoUrl = await getLogoBase64();
 
+  const badgeTitle = isEnAttente
+    ? "DEMANDE DE SORTIE (EN ATTENTE)"
+    : "BON DE SORTIE COMMERCIALE (VALIDÉ)";
+  const docTitle = isEnAttente
+    ? `DEMANDE D'AUTORISATION DE SORTIE COMMERCIALE N° ${v.numeroBon}`
+    : `BON DE SORTIE COMMERCIALE N° ${v.numeroBon}`;
+  const docSub = isEnAttente
+    ? "Mise à disposition de produits finis soumise au visa exclusif du Chef d'Entreprise • CDC Section 7.8"
+    : "Mise à disposition de produits finis validée pour tournée commerciale • CDC Section 7.8";
+
   // BANDEAU EN-TÊTE
-  pdf.setFillColor(pr, pg, pb);
+  pdf.setFillColor(15, 23, 42);
   pdf.rect(0, 0, pageW, 28, 'F');
-  pdf.setFillColor(30, 58, 138);
-  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 26, pageW, 2, 'F');
 
   const textX = drawProfessionalLogoBadge(pdf, logoUrl, marginL, 3.5);
 
@@ -2529,29 +2730,59 @@ export async function exportCommercialExitVoucherPdf(
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
-  pdf.text("Unité Industrielle de Fabrication d'Alvéoles • Diass / Sindia / Mbour / Dakar", textX, 16);
-  pdf.text("BON DE SORTIE COMMERCIALE (PRISE EN CHARGE DE TOURNÉE)", textX, 21.5);
+  pdf.setTextColor(203, 213, 225);
+  pdf.text("Unité Industrielle de Fabrication d'Alvéoles • Diass / Sindia / Mbour / Dakar", textX, 16.5);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(7.5);
-  pdf.text(`RÉF : ${v.numeroBon}`, pageW - marginR, 11, { align: 'right' });
-  pdf.text(`Date : ${formatPdfDate(v.date)} ${v.heure ? 'à ' + v.heure : ''}`, pageW - marginR, 16.5, { align: 'right' });
-  pdf.setFont('helvetica', 'normal');
-  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
+  pdf.setFontSize(9);
+  pdf.setTextColor(pr, pg, pb);
+  pdf.text(badgeTitle, pageW - marginR, 10, { align: 'right' });
+
+  pdf.setFontSize(8);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text(`RÉF : ${v.numeroBon}`, pageW - marginR, 15, { align: 'right' });
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7);
+  pdf.text(`Date : ${formatPdfDate(v.date)} ${v.heure ? 'à ' + v.heure : ''}`, pageW - marginR, 19.5, { align: 'right' });
+
+  if (isEnAttente) {
+    pdf.setTextColor(253, 230, 138);
+    pdf.text('Visa Direction : EN ATTENTE', pageW - marginR, 24, { align: 'right' });
+  } else {
+    pdf.setTextColor(187, 247, 208);
+    pdf.text(`Direction : ${v.valideParDirection || 'Validé'} le ${formatPdfDate(v.dateValidationDirection || v.date)}`, pageW - marginR, 24, { align: 'right' });
+  }
 
   let y = 35;
   pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(13);
+  pdf.setFontSize(12);
   pdf.setFont('helvetica', 'bold');
-  pdf.text(`BON DE SORTIE COMMERCIALE N° ${v.numeroBon}`, marginL, y);
+  pdf.text(docTitle, marginL, y);
 
-  y += 5.5;
-  pdf.setFontSize(8);
+  y += 5;
+  pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(100, 116, 139);
-  pdf.text('Mise à disposition de produits finis pour tournée commerciale • CDC Section 7.8', marginL, y);
+  pdf.text(docSub, marginL, y);
 
-  // 2 CARTES SYMETRIQUES (COMMERCIAL / MAGASIN)
+  // RÉFÉRENCE AU BON DE RÉCEPTION SOURCE
+  const refRec = (v as any).bonReceptionRef || (v as any).numeroBonReception || (v as any).motif?.match(/REC-[A-Za-z0-9-]+|BR-[A-Za-z0-9-]+/)?.[0];
+  if (refRec) {
+    y += 4.5;
+    pdf.setFontSize(7.5);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(pr, pg, pb);
+    pdf.text(`Réf. Bon de Réception Quai d'origine : ${refRec}`, marginL, y);
+  } else {
+    y += 4.5;
+    pdf.setFontSize(7.5);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 116, 139);
+    pdf.text(`Réf. Format Bon de Réception : Formulaire officiel Quai CDC Section 6.2 & 7.8`, marginL, y);
+  }
+
   y += 6;
   const cardH = 34;
   const card2X = marginL + cardW + 6;
@@ -2705,7 +2936,10 @@ export async function exportCommercialExitVoucherPdf(
   pdf.setTextColor(148, 163, 184);
   pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Bon de Sortie Commerciale A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
-  pdf.save(`BSC_${v.numeroBon}.pdf`);
+  const fileName = isEnAttente
+    ? `DEMANDE_SORTIE_COMMERCIALE_${v.numeroBon}.pdf`
+    : `BON_SORTIE_COMMERCIALE_${v.numeroBon}.pdf`;
+  pdf.save(fileName);
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -3627,6 +3861,15 @@ export async function exportStockMovementPdf(
   const logoB64 = await getLogoBase64();
   drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
 
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(11);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', mg + 38, 12);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(203, 213, 225);
+  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', mg + 38, 17);
+
   let heureMvt = movement.heure;
   if (!heureMvt && movement.id) {
     const idTs = Number(movement.id.split('-').pop());
@@ -3644,7 +3887,7 @@ export async function exportStockMovementPdf(
   pdf.text(movement.id.slice(0, 22), pageW - mg, 17, { align: 'right' });
   pdf.setFontSize(6.5); pdf.setFont('helvetica', 'bold');
   pdf.text(`Enregistré le : ${formatPdfDate(movement.date)}${heureMvt ? ' à ' + heureMvt : ''}`, pageW - mg, 23, { align: 'right' });
-  pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
+  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
 
   const isRejet = movement.type === 'TRI_NON_CONFORME_REJET';
   const isSortie = movement.type.includes('SORTIE') || isRejet;
@@ -3670,6 +3913,10 @@ export async function exportStockMovementPdf(
     movement.type === 'ENTREE_RECEPTION' || movement.type === 'RECEPTION_BRUTE' ? 'Entrée Brute Réception Quai' :
     movement.type.replace(/_/g, ' ');
 
+  const refRecSource = (movement as any).numeroBonReception || 
+    movement.referenceLot?.match(/REC-[A-Za-z0-9-]+|BR-[A-Za-z0-9-]+/)?.[0] ||
+    movement.motif?.match(/REC-[A-Za-z0-9-]+|BR-[A-Za-z0-9-]+/)?.[0];
+
   const infos = [
     ['Identifiant Mouvement', movement.id],
     ['Date & Heure Enregistrement', `${formatPdfDate(movement.date)}${heureMvt ? ' à ' + heureMvt : ''}`],
@@ -3680,6 +3927,7 @@ export async function exportStockMovementPdf(
     ['Responsable Opérationnel', movement.responsable || 'Magasinier Usine'],
     ['Motif / Destination', movement.motif || '—'],
     ['Référence Lot Associé', movement.referenceLot || '—'],
+    ['Réf. Bon de Réception Quai d\'origine', refRecSource || 'Format Quai CDC Section 6.2'],
   ];
 
   for (const [lbl, val] of infos) {
@@ -3964,6 +4212,15 @@ export async function exportIntrantStockMovementPdf(
   const logoB64 = await getLogoBase64();
   drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
 
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(11);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', mg + 38, 12);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(203, 213, 225);
+  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', mg + 38, 17);
+
   const isEntree = mvt.type === 'ENTREE_ACHAT' || mvt.type === 'ENTREE_RETOUR_PRODUCTION' || mvt.type === 'ENTREE_AJUSTEMENT';
 
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
@@ -4002,6 +4259,7 @@ export async function exportIntrantStockMovementPdf(
     ['Conformité & Contrôle Qualité', mvt.conformiteQualite || 'CONFORME'],
     ['Certificat d\'Analyse (CoA)', mvt.numeroCertificatAnalyse || 'Non renseigné'],
     ['Lot Fabricant / Péremption', `${mvt.lotFabricant || '—'} | Exp: ${mvt.datePeremption || 'N/A'}`],
+    ['Réf. Bon de Réception Quai d\'origine', mvt.numeroBonGenere || mvt.lotFabricant || 'Format Quai CDC Section 6.2'],
   ];
 
   for (const [lbl, val] of infos) {
