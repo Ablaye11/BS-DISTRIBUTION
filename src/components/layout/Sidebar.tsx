@@ -179,7 +179,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               />
             </div>
             <div>
-              <div className="font-black text-xs text-white tracking-tight leading-none">BS ALVÉOLES</div>
+              <div className="font-black text-xs text-white tracking-tight leading-none">BS ALVÉOLES DU SÉNÉGAL</div>
               <div className="text-[9px] text-slate-400 mt-0.5 font-medium">Bécaye Saliou · SARL</div>
             </div>
           </div>
@@ -271,7 +271,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </a>
 
           <div className="text-[10px] text-center text-slate-600 pt-0.5">
-            BS ALVÉOLES · Dakar, Sénégal
+            BS ALVÉOLES DU SÉNÉGAL SARL · Dakar, Sénégal
           </div>
         </div>
       </aside>

@@ -3579,7 +3579,7 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
               <div className="flex items-center gap-3">
                 <img
                   src="/logo-bs-alveoles.png"
-                  alt="BS ALVÉOLES"
+                  alt="BS ALVÉOLES DU SÉNÉGAL"
                   className="h-12 w-auto max-w-[120px] object-contain rounded-lg border border-slate-100 bg-white p-0.5"
                   onError={(e) => {
                     // Fallback si l'image ne charge pas
@@ -3587,7 +3587,7 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                   }}
                 />
                 <div>
-                  <h3 className="text-lg font-black text-slate-900 tracking-tight">BS ALVÉOLES SARL</h3>
+                  <h3 className="text-lg font-black text-slate-900 tracking-tight">BS ALVÉOLES DU SÉNÉGAL SARL</h3>
                   <p className="text-[11px] text-slate-500">Fabrication d'Alvéoles en Pâte Moulée 100% Recyclée • Sénégal</p>
                 </div>
               </div>
@@ -3709,7 +3709,7 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
               <div className="text-center p-4 border border-dashed border-slate-200 rounded-xl">
                 <span>Signature & Cachet Usine</span>
                 <div className="h-14 flex items-center justify-center font-bold text-slate-400 italic">
-                  BS ALVÉOLES SARL
+                  BS ALVÉOLES DU SÉNÉGAL SARL
                 </div>
               </div>
               <div className="text-center p-4 border border-dashed border-slate-200 rounded-xl">

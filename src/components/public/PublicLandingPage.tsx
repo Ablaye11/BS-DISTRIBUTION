@@ -157,7 +157,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onOpenLogi
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="text-xl font-black tracking-tight text-slate-950">BS ALVÉOLES</span>
+                <span className="text-xl font-black tracking-tight text-slate-950">BS ALVÉOLES DU SÉNÉGAL</span>
                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
                   SÉNÉGAL
                 </span>
@@ -523,7 +523,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({ onOpenLogi
               <Factory className="w-5 h-5" />
             </div>
             <div>
-              <span className="font-black text-base">BS ALVÉOLES SÉNÉGAL</span>
+              <span className="font-black text-base">BS ALVÉOLES DU SÉNÉGAL</span>
               <p className="text-xs text-slate-400">Unité de Production d'Emballages en Pâte Moulée</p>
             </div>
           </div>

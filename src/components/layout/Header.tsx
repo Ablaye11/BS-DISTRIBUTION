@@ -59,7 +59,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="hidden sm:flex flex-col">
             <div className="flex items-center gap-1.5">
               <span className="font-black text-slate-900 text-xs sm:text-sm tracking-tight">
-                BS ALVÉOLES
+                BS ALVÉOLES DU SÉNÉGAL
               </span>
               <span className="text-[9px] font-black bg-slate-900 text-amber-400 px-1.5 py-0.2 rounded-md">
                 ERP/MES

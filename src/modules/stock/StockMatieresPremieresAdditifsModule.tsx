@@ -18,8 +18,10 @@ import {
   exportStockMovementPdf,
   exportStockMovementsJournalPdf,
   exportUnifiedMovementsJournalPdf,
-  exportIntrantStockMovementPdf
+  exportIntrantStockMovementPdf,
+  formatPdfDate
 } from '../../services/pdfExport';
+import { PrintConfirmModal } from '../../components/common/PrintConfirmModal';
 import { 
   Boxes, Plus, Minus, Search, Filter, Truck, CheckCircle2, 
   AlertTriangle, DollarSign, RotateCcw, Clock, Calendar, User, 
@@ -74,6 +76,8 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
   const [showMpSortieModal, setShowMpSortieModal] = useState(false);
   const [showTriModal, setShowTriModal] = useState<RawMaterialReceptionVoucher | null>(null);
   const [lastGeneratedSortie, setLastGeneratedSortie] = useState<MaterialExitRequest | null>(null);
+  const [pendingPrintReception, setPendingPrintReception] = useState<RawMaterialReceptionVoucher | null>(null);
+  const [pendingPrintAdditif, setPendingPrintAdditif] = useState<IntrantStockMovement | null>(null);
 
   // ─── Formulaire ENTRÉE Matière Première (Fournisseur OU Collectée) ─────────
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -710,6 +714,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
     });
 
     setShowMpEntreeModal(false);
+    setPendingPrintReception(newVoucher);
   };
 
   // 2. Validation de la Phase de Triage (OBLIGATOIRE - NB Client)
@@ -953,7 +958,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
     });
 
     // Enregistrer le mouvement d'intrant
-    await db.intrantMovements.add({
+    const newAdditifMvt: IntrantStockMovement = {
       id: `intrant-mvt-${Date.now()}`,
       numeroMouvement: mvtNum,
       date: additifEntreeForm.date,
@@ -979,7 +984,8 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
       observations: additifEntreeForm.observations,
       enregistrePar: additifEntreeForm.magasinierReception,
       valide: true
-    });
+    };
+    await db.intrantMovements.add(newAdditifMvt);
 
     await db.auditLogs.add({
       id: `audit-${Date.now()}`,
@@ -992,6 +998,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
     });
 
     setShowAdditifEntreeModal(false);
+    setPendingPrintAdditif(newAdditifMvt);
   };
 
   // 2. Sortie Additif vers Production
@@ -6477,6 +6484,32 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Modal de confirmation d'impression — Réception Matière Première */}
+      <PrintConfirmModal
+        isOpen={!!pendingPrintReception}
+        title="Réception Enregistrée avec Succès"
+        subtitle="La réception de matière première a été créée dans le système."
+        reference={pendingPrintReception?.numeroBon}
+        dateHeure={pendingPrintReception ? `${pendingPrintReception.date} à ${pendingPrintReception.heure || '—'}` : undefined}
+        details={pendingPrintReception ? `${pendingPrintReception.quantiteBruteReceptionneeKg?.toLocaleString()} kg réceptionnés — ${pendingPrintReception.modeApprovisionnement === 'FOURNISSEUR_LIVRAISON' ? 'Livraison Fournisseur' : 'Collecte Usine'}` : undefined}
+        onPrint={() => pendingPrintReception && exportReceptionPdf(pendingPrintReception)}
+        onClose={() => setPendingPrintReception(null)}
+        printButtonText="Imprimer le Bon de Réception A4"
+      />
+
+      {/* Modal de confirmation d'impression — Achat Additif */}
+      <PrintConfirmModal
+        isOpen={!!pendingPrintAdditif}
+        title="Entrée Additif Enregistrée"
+        subtitle="Le mouvement d'achat d'additif chimique a été enregistré."
+        reference={pendingPrintAdditif?.numeroMouvement}
+        dateHeure={pendingPrintAdditif ? `${pendingPrintAdditif.date} à ${pendingPrintAdditif.heure || '—'}` : undefined}
+        details={pendingPrintAdditif ? `${pendingPrintAdditif.quantite} ${pendingPrintAdditif.unite} de ${pendingPrintAdditif.intrantNom} — ${pendingPrintAdditif.fournisseurNom || 'Fournisseur'}` : undefined}
+        onPrint={() => pendingPrintAdditif && exportIntrantStockMovementPdf(pendingPrintAdditif, '#4F46E5')}
+        onClose={() => setPendingPrintAdditif(null)}
+        printButtonText="Imprimer la Fiche A4 Entrée Additif"
+      />
 
     </div>
   );

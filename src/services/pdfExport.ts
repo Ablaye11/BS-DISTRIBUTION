@@ -1,6 +1,6 @@
 /**
  * pdfExport.ts
- * Service d'export PDF pour BS ALVÉOLES SARL
+ * Service d'export PDF pour BS ALVÉOLES DU SÉNÉGAL SARL
  * Utilise jsPDF pour générer des rapports professionnels
  */
 
@@ -91,6 +91,27 @@ export function formatDateTimeFull(d?: Date | string): string {
   }) + ' à ' + dt.toLocaleTimeString('fr-FR', {
     hour: '2-digit', minute: '2-digit', second: '2-digit'
   });
+}
+
+/**
+ * Formate une date au format français canonique (Jour, Mois, Année - ex: 28/10/2026)
+ * Élimine l'affichage brut ISO 2026-10-28
+ */
+export function formatPdfDate(d?: string | Date): string {
+  if (!d) return '';
+  const str = String(d).trim();
+  const isoMatch = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (isoMatch) {
+    const [_, y, m, day] = isoMatch;
+    return `${day.padStart(2, '0')}/${m.padStart(2, '0')}/${y}`;
+  }
+  const dt = new Date(str);
+  if (!isNaN(dt.getTime())) {
+    return dt.toLocaleDateString('fr-FR', {
+      day: '2-digit', month: '2-digit', year: 'numeric'
+    });
+  }
+  return str;
 }
 
 function formatDate(): string {
@@ -199,7 +220,7 @@ export function generatePdfReport(config: PdfReportConfig): void {
   pdf.setTextColor(255, 255, 255);
   pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('BS ALVÉOLES SARL', textX, 11);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 11);
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
@@ -336,7 +357,7 @@ export function generatePdfReport(config: PdfReportConfig): void {
   pdf.setFontSize(7);
   pdf.setTextColor(100, 116, 139);
   pdf.setFont('helvetica', 'normal');
-  pdf.text('BS ALVÉOLES SARL · Document confidentiel à usage interne uniquement', marginL, footerY + 2);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL · Document confidentiel à usage interne uniquement', marginL, footerY + 2);
   pdf.text(
     `${footer ?? title} · Page ${pdf.getCurrentPageInfo().pageNumber}`,
     pageW - marginR,
@@ -534,7 +555,7 @@ export async function exportInvoicePdf(invoice: Invoice, themeHex: string = '#1E
   pdf.setTextColor(255, 255, 255);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(13);
-  pdf.text('BS ALVÉOLES SARL', textX, 10.5);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
@@ -816,7 +837,7 @@ export async function exportInvoicePdf(invoice: Invoice, themeHex: string = '#1E
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7.5);
   pdf.setTextColor(15, 23, 42);
-  pdf.text('POUR L\'USINE — BS ALVÉOLES SARL', marginL + 4, y + 5.5);
+  pdf.text('POUR L\'USINE — BS ALVÉOLES DU SÉNÉGAL SARL', marginL + 4, y + 5.5);
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
@@ -845,7 +866,7 @@ export async function exportInvoicePdf(invoice: Invoice, themeHex: string = '#1E
     pdf.setFont('helvetica', 'normal');
     pdf.setTextColor(148, 163, 184);
     pdf.text(
-      `BS ALVÉOLES SARL — Diass - Sindia - Mbour / Dakar  •  Page ${i} sur ${pageCount}  •  Certifié conforme CDC v1.0`,
+      `BS ALVÉOLES DU SÉNÉGAL SARL — Diass - Sindia - Mbour / Dakar  •  Page ${i} sur ${pageCount}  •  Certifié conforme CDC v1.0`,
       pageW / 2,
       pageH - 6,
       { align: 'center' }
@@ -879,7 +900,7 @@ export async function exportReceptionPdf(rec: any, themeHex: string = '#059669')
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(13);
   pdf.setTextColor(255, 255, 255);
-  pdf.text('BS ALVÉOLES SARL', textX, 10.5);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(203, 213, 225);
@@ -898,12 +919,13 @@ export async function exportReceptionPdf(rec: any, themeHex: string = '#059669')
   pdf.setFontSize(8);
   pdf.setTextColor(255, 255, 255);
   pdf.text(`N° ${rec.numeroBon || 'REC-2026-001'}`, pageW - marginL, 16, { align: 'right' });
+  pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7);
-  pdf.setTextColor(203, 213, 225);
-  pdf.text(`Reçu le : ${rec.date} à ${rec.heure || '10:00'}`, pageW - marginL, 21, { align: 'right' });
+  pdf.setTextColor(255, 255, 255);
+  pdf.text(`Reçu le : ${formatPdfDate(rec.date)} à ${rec.heure || '10:00'}`, pageW - marginL, 21, { align: 'right' });
   if (isTriEffectue) {
     const heureTriAffichee = rec.heureTri || rec.heure || '10:00';
-    pdf.text(`Tri validé le : ${rec.dateTri || rec.date} à ${heureTriAffichee}`, pageW - marginL, 25.5, { align: 'right' });
+    pdf.text(`Tri validé le : ${formatPdfDate(rec.dateTri || rec.date)} à ${heureTriAffichee}`, pageW - marginL, 25.5, { align: 'right' });
   }
 
   // Informations générales
@@ -919,10 +941,12 @@ export async function exportReceptionPdf(rec: any, themeHex: string = '#059669')
   pdf.roundedRect(marginL, y, contentW, 36, 3, 3, 'FD');
 
   pdf.setFontSize(7.5);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(15, 23, 42);
+  const halfW = (contentW / 2) - 8;
+  pdf.text(fitText(pdf, `Date & Heure Réception : ${formatPdfDate(rec.date)} à ${rec.heure || '10:00'}`, halfW), marginL + 5, y + 7);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(71, 85, 105);
-  const halfW = (contentW / 2) - 8;
-  pdf.text(fitText(pdf, `Date & Heure Réception : ${rec.date} à ${rec.heure || '10:00'}`, halfW), marginL + 5, y + 7);
   pdf.text(fitText(pdf, `Mode : ${rec.modeApprovisionnement === 'FOURNISSEUR_LIVRAISON' ? 'Livraison Fournisseur' : 'Collecte Usine'}`, halfW), marginL + 5, y + 14);
   pdf.text(fitText(pdf, `Fournisseur / Source : ${rec.fournisseurNom || 'Fournisseur Agréé'}`, halfW), marginL + 5, y + 21);
   pdf.text(fitText(pdf, `Statut Lot : ${isTriEffectue ? 'TRI QUALITÉ VALIDÉ • ADMIS' : 'EN ATTENTE DE TRIAGE'}`, halfW), marginL + 5, y + 28);
@@ -983,11 +1007,12 @@ export async function exportReceptionPdf(rec: any, themeHex: string = '#059669')
     pdf.text('3. RÉSULTATS DU TRI QUALITÉ & CONFORMITÉ VALIDÉE D\'ATELIER', marginL + 4, y + 6);
 
     const heureTriAffichage = rec.heureTri || rec.heure || '10:00';
-    pdf.setFont('helvetica', 'normal');
+    pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(7.5);
     pdf.setTextColor(21, 128, 61);
-    pdf.text(fitText(pdf, `Date & Heure Réception Quai : ${rec.date} à ${rec.heure || '10:00'}`, halfW), marginL + 4, y + 13);
-    pdf.text(fitText(pdf, `Date & Heure Validation Tri : ${rec.dateTri || rec.date} à ${heureTriAffichage}`, halfW), marginL + 4, y + 19);
+    pdf.text(fitText(pdf, `Date & Heure Réception Quai : ${formatPdfDate(rec.date)} à ${rec.heure || '10:00'}`, halfW), marginL + 4, y + 13);
+    pdf.text(fitText(pdf, `Date & Heure Validation Tri : ${formatPdfDate(rec.dateTri || rec.date)} à ${heureTriAffichage}`, halfW), marginL + 4, y + 19);
+    pdf.setFont('helvetica', 'normal');
     pdf.text(fitText(pdf, `Responsable Tri : ${rec.responsableTri || 'Chef d\'Équipe Tri Usine'}`, halfW), marginL + 4, y + 25);
     pdf.text(fitText(pdf, `Motif Rejet : ${rec.motifRejet || 'Éléments non exploitables éliminés'}`, halfW), marginL + 4, y + 31);
 
@@ -1013,9 +1038,12 @@ export async function exportReceptionPdf(rec: any, themeHex: string = '#059669')
     pdf.setTextColor(146, 64, 14);
     pdf.text('3. STATUT DU LOT SUR QUAI : EN ATTENTE DE TRIAGE PHYSIQUE', marginL + 4, y + 6);
 
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(146, 64, 14);
+    pdf.text(`Date & Heure de Réception Quai : ${formatPdfDate(rec.date)} à ${rec.heure || '10:00'}  •  Statut : Pesée brute enregistrée, tri non effectué`, marginL + 4, y + 12);
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(7.2);
-    pdf.text(`Date & Heure de Réception Quai : ${rec.date} à ${rec.heure || '10:00'}  •  Statut : Pesée brute enregistrée, tri non effectué`, marginL + 4, y + 12);
     pdf.text('Directive qualité (CDC 6.2 & 6.3) : Cette marchandise est acceptée sous réserve de tri. Seule la matière jugée', marginL + 4, y + 16.5);
     pdf.text('exploitable sera officiellement admise au pulpeur après enregistrement et validation du rendement net.', marginL + 4, y + 20.5);
 
@@ -1042,7 +1070,7 @@ export async function exportReceptionPdf(rec: any, themeHex: string = '#059669')
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(8);
   pdf.setTextColor(15, 23, 42);
-  pdf.text('RÉCEPTIONNAIRE USINE BS ALVÉOLES', rightB + 4, y + 6);
+  pdf.text('RÉCEPTIONNAIRE USINE BS ALVÉOLES DU SÉNÉGAL', rightB + 4, y + 6);
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7);
   pdf.setTextColor(100, 116, 139);
@@ -1114,7 +1142,7 @@ export async function exportBonSortieProductionPdf(sortie: {
   pdf.setTextColor(255, 255, 255);
   pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('BS ALVÉOLES SARL', textX, 10.5);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
@@ -1303,7 +1331,7 @@ export async function exportFicheJournalierePdf(
   pdf.setTextColor(255, 255, 255);
   pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('BS ALVÉOLES SARL', textX, 10.5);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
@@ -1576,7 +1604,7 @@ export async function exportWaterRecyclingCyclePdf(
   pdf.setTextColor(255, 255, 255);
   pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('BS ALVÉOLES SARL', textX, 10.5);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
@@ -1740,7 +1768,7 @@ export async function exportWaterRecyclingCyclePdf(
   // FOOTER A4
   pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES SARL — Fiche Officielle Circuit Fermé A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Fiche Officielle Circuit Fermé A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`FICHE_RECYCLAGE_EAU_${cycle.numeroCycle}.pdf`);
 }
@@ -1773,7 +1801,7 @@ export async function exportAuditLogPdf(
   pdf.setTextColor(255, 255, 255);
   pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('BS ALVÉOLES SARL', textX, 10.5);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
@@ -1863,7 +1891,7 @@ export async function exportAuditLogPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(71, 85, 105);
-  pdf.text('Cet enregistrement est certifié authentique et horodaté par le système de gestion de l\'usine BS ALVÉOLES.', marginL + 3, y + 10);
+  pdf.text('Cet enregistrement est certifié authentique et horodaté par le système de gestion de l\'usine BS ALVÉOLES DU SÉNÉGAL.', marginL + 3, y + 10);
   pdf.text('Toute modification ultérieure non autorisée constitue une altération des registres officiels d\'exploitation.', marginL + 3, y + 14);
 
   y += 25;
@@ -1892,14 +1920,14 @@ export async function exportAuditLogPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(100, 116, 139);
-  pdf.text("Direction Générale BS ALVÉOLES", sigRightX + 3, y + 10);
+  pdf.text("Direction Générale BS ALVÉOLES DU SÉNÉGAL", sigRightX + 3, y + 10);
   pdf.text('Mention : « Enregistrement d\'audit vérifié et conforme »', sigRightX + 3, y + 14);
   pdf.text('Signature & Date :', sigRightX + 3, y + 25);
 
   // FOOTER A4
   pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES SARL — Certificat d'Audit Officiel A4 • Imprimé le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Certificat d'Audit Officiel A4 • Imprimé le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`AUDIT_${log.id}.pdf`);
 }
@@ -1932,7 +1960,7 @@ export async function exportAuditRegisterPdf(
   pdf.setTextColor(255, 255, 255);
   pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('BS ALVÉOLES SARL', textX, 10.5);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
@@ -2022,7 +2050,7 @@ export async function exportAuditRegisterPdf(
     pdf.setPage(i);
     pdf.setFontSize(6.5);
     pdf.setTextColor(148, 163, 184);
-    pdf.text(`BS ALVÉOLES SARL — Registre d'Audit Officiel • Page ${i} / ${pageCount} • Imprimé le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+    pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Registre d'Audit Officiel • Page ${i} / ${pageCount} • Imprimé le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
   }
 
   pdf.save(`REGISTRE_AUDIT_${new Date().toISOString().split('T')[0]}.pdf`);
@@ -2068,7 +2096,7 @@ export async function exportFicheOperationnellePdf(
   pdf.setTextColor(255, 255, 255);
   pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('BS ALVÉOLES SARL', textX, 10.5);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
@@ -2216,7 +2244,7 @@ export async function exportFicheOperationnellePdf(
   // FOOTER A4
   pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES SARL — Fiche Opérationnelle A4 Certifiée • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Fiche Opérationnelle A4 Certifiée • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`FICHE_OP_${fiche.numeroFiche}.pdf`);
 }
@@ -2250,7 +2278,7 @@ export async function exportDeliveryNotePdf(
   pdf.setTextColor(255, 255, 255);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(13);
-  pdf.text('BS ALVÉOLES SARL', textX, 10.5);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
@@ -2422,7 +2450,7 @@ export async function exportDeliveryNotePdf(
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7.5);
   pdf.setTextColor(15, 23, 42);
-  pdf.text("POUR L'EXPÉDITEUR (BS ALVÉOLES)", marginL + 4, y + 5.5);
+  pdf.text("POUR L'EXPÉDITEUR (BS ALVÉOLES DU SÉNÉGAL)", marginL + 4, y + 5.5);
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(100, 116, 139);
@@ -2445,7 +2473,7 @@ export async function exportDeliveryNotePdf(
   // FOOTER A4
   pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES SARL — Bon de Livraison Officiel A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Bon de Livraison Officiel A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`BL_${bl.numeroBL}.pdf`);
 }
@@ -2479,7 +2507,7 @@ export async function exportCommercialExitVoucherPdf(
   pdf.setTextColor(255, 255, 255);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(13);
-  pdf.text('BS ALVÉOLES SARL', textX, 10.5);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
@@ -2653,7 +2681,7 @@ export async function exportCommercialExitVoucherPdf(
   // FOOTER A4
   pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES SARL — Bon de Sortie Commerciale A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Bon de Sortie Commerciale A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`BSC_${v.numeroBon}.pdf`);
 }
@@ -2687,7 +2715,7 @@ export async function exportCommercialReturnVoucherPdf(
   pdf.setTextColor(255, 255, 255);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(13);
-  pdf.text('BS ALVÉOLES SARL', textX, 10.5);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
@@ -2850,7 +2878,7 @@ export async function exportCommercialReturnVoucherPdf(
   // FOOTER A4
   pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES SARL — Bon de Retour Commercial A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Bon de Retour Commercial A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`BRC_${r.numeroRetour}.pdf`);
 }
@@ -2884,7 +2912,7 @@ export async function exportContractPdf(
   pdf.setTextColor(255, 255, 255);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(13);
-  pdf.text('BS ALVÉOLES SARL', textX, 10.5);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
@@ -3049,7 +3077,7 @@ export async function exportContractPdf(
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7.5);
   pdf.setTextColor(15, 23, 42);
-  pdf.text('POUR LE FOURNISSEUR (BS ALVÉOLES)', marginL + 4, y + 5.5);
+  pdf.text('POUR LE FOURNISSEUR (BS ALVÉOLES DU SÉNÉGAL)', marginL + 4, y + 5.5);
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(100, 116, 139);
@@ -3072,7 +3100,7 @@ export async function exportContractPdf(
   // FOOTER A4
   pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES SARL — Contrat Commercial Cadre A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Contrat Commercial Cadre A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`CONTRAT_${ctr.numeroContrat}.pdf`);
 }
@@ -3107,8 +3135,8 @@ export async function exportQualityControlPdf(
   pdf.setFontSize(11);
   pdf.text(qc.numeroControle, pageW - mg, 17, { align: 'right' });
   pdf.setFontSize(6.5);
-  pdf.setFont('helvetica', 'normal');
-  pdf.text(`Enregistré le : ${qc.date} à ${qc.heure}`, pageW - mg, 23, { align: 'right' });
+  pdf.setFont('helvetica', 'bold');
+  pdf.text(`Enregistré le : ${formatPdfDate(qc.date)} à ${qc.heure}`, pageW - mg, 23, { align: 'right' });
   pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
 
   // Statut seuil badge
@@ -3132,7 +3160,7 @@ export async function exportQualityControlPdf(
 
   const info = [
     ['Numéro Contrôle', qc.numeroControle],
-    ['Date & Heure Enregistrement', `${qc.date} à ${qc.heure}`],
+    ['Date & Heure Enregistrement', `${formatPdfDate(qc.date)} à ${qc.heure}`],
     ['Produit Contrôlé', qc.produitNom],
     ['Responsable Contrôle', qc.responsableControle],
     ['Statut Résolution', qc.statutResolution],
@@ -3225,7 +3253,7 @@ export async function exportQualityControlPdf(
 
   // ── FOOTER ──
   pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES SARL — Contrôle Qualité A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Contrôle Qualité A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`QC_${qc.numeroControle}.pdf`);
 }
@@ -3254,8 +3282,8 @@ export async function exportMachineIncidentPdf(
   pdf.text('RAPPORT D\'INCIDENT & ARRÊT MACHINE', pageW - mg, 10, { align: 'right' });
   pdf.setFontSize(11);
   pdf.text(inc.numeroIncident, pageW - mg, 17, { align: 'right' });
-  pdf.setFontSize(6.5); pdf.setFont('helvetica', 'normal');
-  pdf.text(`Enregistré le : ${inc.date} | Début : ${inc.heureDebut} | Fin : ${inc.heureFin}`, pageW - mg, 23, { align: 'right' });
+  pdf.setFontSize(6.5); pdf.setFont('helvetica', 'bold');
+  pdf.text(`Enregistré le : ${formatPdfDate(inc.date)} | Début : ${inc.heureDebut} | Fin : ${inc.heureFin}`, pageW - mg, 23, { align: 'right' });
   pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
 
   const statut = inc.statutCloture;
@@ -3360,7 +3388,7 @@ export async function exportMachineIncidentPdf(
   }
 
   pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES SARL — Rapport Incident A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Rapport Incident A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`INCIDENT_${inc.numeroIncident}.pdf`);
 }
@@ -3389,8 +3417,8 @@ export async function exportExpensePdf(
   pdf.text('BON DE DÉPENSE / DÉCAISSEMENT', pageW - mg, 10, { align: 'right' });
   pdf.setFontSize(11);
   pdf.text(expense.id.toUpperCase(), pageW - mg, 17, { align: 'right' });
-  pdf.setFontSize(6.5); pdf.setFont('helvetica', 'normal');
-  pdf.text(`Enregistré le : ${expense.date}${expense.heure ? ' à ' + expense.heure : ''}`, pageW - mg, 23, { align: 'right' });
+  pdf.setFontSize(6.5); pdf.setFont('helvetica', 'bold');
+  pdf.text(`Enregistré le : ${formatPdfDate(expense.date)}${expense.heure ? ' à ' + expense.heure : ''}`, pageW - mg, 23, { align: 'right' });
   pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
 
   pdf.setFillColor(124, 58, 237);
@@ -3410,7 +3438,7 @@ export async function exportExpensePdf(
 
   const details = [
     ['Référence', expense.id.toUpperCase()],
-    ['Date Enregistrement', `${expense.date}${expense.heure ? ' à ' + expense.heure : ''}`],
+    ['Date Enregistrement', `${formatPdfDate(expense.date)}${expense.heure ? ' à ' + expense.heure : ''}`],
     ['Catégorie', expense.categorie.replace(/_/g, ' ')],
     ['Bénéficiaire', expense.beneficiaire],
     ['Description / Motif', expense.description],
@@ -3463,7 +3491,7 @@ export async function exportExpensePdf(
   }
 
   pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES SARL — Bon de Dépense A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Bon de Dépense A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`DEPENSE_${expense.id.replace(/\s/g, '_')}.pdf`);
 }
@@ -3552,7 +3580,7 @@ export async function exportJournalDepensesPdf(
   pdf.text(`${formatPdfNumber(totalCheck)} FCFA`, mg + cW - 3, y + 6, { align: 'right' });
 
   pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES SARL — Journal Dépenses A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Journal Dépenses A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`JOURNAL_DEPENSES_${periode.replace(/\s/g, '_')}.pdf`);
 }
@@ -3592,8 +3620,8 @@ export async function exportStockMovementPdf(
   pdf.text('BON DE MOUVEMENT DE STOCK', pageW - mg, 10, { align: 'right' });
   pdf.setFontSize(11);
   pdf.text(movement.id.slice(0, 22), pageW - mg, 17, { align: 'right' });
-  pdf.setFontSize(6.5); pdf.setFont('helvetica', 'normal');
-  pdf.text(`Enregistré le : ${movement.date}${heureMvt ? ' à ' + heureMvt : ''}`, pageW - mg, 23, { align: 'right' });
+  pdf.setFontSize(6.5); pdf.setFont('helvetica', 'bold');
+  pdf.text(`Enregistré le : ${formatPdfDate(movement.date)}${heureMvt ? ' à ' + heureMvt : ''}`, pageW - mg, 23, { align: 'right' });
   pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
 
   const isRejet = movement.type === 'TRI_NON_CONFORME_REJET';
@@ -3622,7 +3650,7 @@ export async function exportStockMovementPdf(
 
   const infos = [
     ['Identifiant Mouvement', movement.id],
-    ['Date & Heure Enregistrement', `${movement.date}${heureMvt ? ' à ' + heureMvt : ''}`],
+    ['Date & Heure Enregistrement', `${formatPdfDate(movement.date)}${heureMvt ? ' à ' + heureMvt : ''}`],
     ['Nature du Flux', isSortie ? 'SORTIE DE STOCK' : 'ENTRÉE EN STOCK'],
     ['Type de Mouvement', typeLibelle],
     ['Article / Matière Concernée', movement.articleNom],
@@ -3683,7 +3711,7 @@ export async function exportStockMovementPdf(
   }
 
   pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES SARL — Document A4 Traçabilité Stock • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Document A4 Traçabilité Stock • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`MOUVEMENT_${movement.id.replace(/\s/g, '_')}.pdf`);
 }
@@ -3785,8 +3813,9 @@ export async function exportStockMovementsJournalPdf(
       m.type === 'ENTREE_RECEPTION' || m.type === 'RECEPTION_BRUTE' ? 'Entrée Réception' :
       m.type.replace(/_/g, ' ');
 
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(15, 23, 42);
-    pdf.text(`${m.date}${heureMvt ? ' ' + heureMvt : ''}`, colX[0] + 2, y + 5);
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(6.5); pdf.setTextColor(15, 23, 42);
+    pdf.text(`${formatPdfDate(m.date)}${heureMvt ? ' ' + heureMvt : ''}`, colX[0] + 2, y + 5);
+    pdf.setFont('helvetica', 'normal');
     pdf.text(fitText(pdf, typeCourt, cols[1] - 4), colX[1] + 2, y + 5);
     pdf.text(fitText(pdf, m.articleNom, cols[2] - 4), colX[2] + 2, y + 5);
 
@@ -3804,7 +3833,7 @@ export async function exportStockMovementsJournalPdf(
   });
 
   pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES SARL — Registre des Mouvements A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Registre des Mouvements A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`JOURNAL_MOUVEMENTS_${new Date().toISOString().slice(0, 10)}.pdf`);
 }
@@ -3865,8 +3894,8 @@ export async function exportUnifiedMovementsJournalPdf(
 
     const isEntree = m.typeFlux === 'ENTREE';
 
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(15, 23, 42);
-    pdf.text(`${m.date}${m.heure ? ' ' + m.heure : ''}`, colX[0] + 2, y + 5);
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(6.5); pdf.setTextColor(15, 23, 42);
+    pdf.text(`${formatPdfDate(m.date)}${m.heure ? ' ' + m.heure : ''}`, colX[0] + 2, y + 5);
 
     pdf.setFont('helvetica', 'bold');
     if (isEntree) pdf.setTextColor(5, 150, 105);
@@ -3889,7 +3918,7 @@ export async function exportUnifiedMovementsJournalPdf(
   });
 
   pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES SARL — Historique Consolidé A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Historique Consolidé A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`HISTORIQUE_FLUX_${new Date().toISOString().slice(0, 10)}.pdf`);
 }
@@ -3920,8 +3949,8 @@ export async function exportIntrantStockMovementPdf(
   pdf.text(isEntree ? 'FICHE DE RÉCEPTION & TRAÇABILITÉ INTRANT' : 'BON DE SORTIE INTRANT VERS PRODUCTION', pageW - mg, 10, { align: 'right' });
   pdf.setFontSize(11);
   pdf.text(mvt.numeroBonGenere || mvt.numeroMouvement, pageW - mg, 17, { align: 'right' });
-  pdf.setFontSize(6.5); pdf.setFont('helvetica', 'normal');
-  pdf.text(`Enregistré le : ${mvt.date} à ${mvt.heure}`, pageW - mg, 23, { align: 'right' });
+  pdf.setFontSize(6.5); pdf.setFont('helvetica', 'bold');
+  pdf.text(`Enregistré le : ${formatPdfDate(mvt.date)} à ${mvt.heure}`, pageW - mg, 23, { align: 'right' });
   pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
 
   pdf.setFillColor(isEntree ? 5 : 79, isEntree ? 150 : 70, isEntree ? 105 : 229);
@@ -4023,7 +4052,7 @@ export async function exportIntrantStockMovementPdf(
   }
 
   pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES SARL — Traçabilité Intrants A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Traçabilité Intrants A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`BON_INTRANT_${(mvt.numeroBonGenere || mvt.numeroMouvement).replace(/\s/g, '_')}.pdf`);
 }

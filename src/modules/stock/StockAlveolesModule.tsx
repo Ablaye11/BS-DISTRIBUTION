@@ -18,6 +18,7 @@ import {
   exportStockMovementsJournalPdf,
   exportUnifiedMovementsJournalPdf
 } from '../../services/pdfExport';
+import { PrintConfirmModal } from '../../components/common/PrintConfirmModal';
 import { 
   Boxes, PackagePlus, AlertTriangle, CheckCircle2, ArrowDownRight, 
   ArrowUpRight, Layers, Scale, DollarSign, Plus, Search, Filter, Warehouse,
@@ -54,6 +55,7 @@ export const StockAlveolesModule: React.FC = () => {
 
   // ─── Modals d'actions opérationnelles ─────────────────────────────────────
   const [showReceptionModal, setShowReceptionModal] = useState(false);
+  const [pendingPrintReception, setPendingPrintReception] = useState<RawMaterialReceptionVoucher | null>(null);
   const [showTriModal, setShowTriModal] = useState<RawMaterialReceptionVoucher | null>(null);
   const [showExitVoucherModal, setShowExitVoucherModal] = useState(false);
   const [showReturnVoucherModal, setShowReturnVoucherModal] = useState(false);
@@ -484,6 +486,7 @@ export const StockAlveolesModule: React.FC = () => {
     }
 
     setShowReceptionModal(false);
+    setPendingPrintReception(newReception);
   };
 
   // 2. Validation de l'opération de tri & déclassement (Section 6.3 + Audio Client)
@@ -3018,7 +3021,7 @@ export const StockAlveolesModule: React.FC = () => {
             <div className="flex items-start justify-between border-b-2 border-slate-900 pb-5">
               <div>
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="text-xs font-black uppercase tracking-widest bg-emerald-600 text-white px-2.5 py-0.5 rounded">BS ALVÉOLES SARL</span>
+                  <span className="text-xs font-black uppercase tracking-widest bg-emerald-600 text-white px-2.5 py-0.5 rounded">BS ALVÉOLES DU SÉNÉGAL SARL</span>
                   <span className="text-xs text-slate-400 font-mono">Dakar — Sénégal</span>
                 </div>
                 <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
@@ -4657,6 +4660,18 @@ export const StockAlveolesModule: React.FC = () => {
           </div>
         </div>
       )}
+      {/* Modal de confirmation d'impression — Réception Matière Première */}
+      <PrintConfirmModal
+        isOpen={!!pendingPrintReception}
+        title="Réception Enregistrée avec Succès"
+        subtitle="Le bon de réception de matière première a été créé."
+        reference={pendingPrintReception?.numeroBon}
+        dateHeure={pendingPrintReception ? `${pendingPrintReception.date} à ${pendingPrintReception.heure || '—'}` : undefined}
+        details={pendingPrintReception ? `${pendingPrintReception.quantiteBruteReceptionneeKg?.toLocaleString()} kg pesés — ${pendingPrintReception.fournisseurNom || 'Fournisseur'}` : undefined}
+        onPrint={() => pendingPrintReception && exportReceptionPdf(pendingPrintReception, currentTheme.hex)}
+        onClose={() => setPendingPrintReception(null)}
+        printButtonText="Imprimer le Bon de Réception A4"
+      />
     </div>
   );
 };
