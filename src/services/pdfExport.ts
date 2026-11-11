@@ -1234,8 +1234,6 @@ export async function exportBonSortieProductionPdf(sortie: {
   heureReception?: string;
   receptionnePar?: string;
   statut?: string;
-  refReceptionSource?: string;
-  numeroBonReception?: string;
 }, themeHex = '#dc2626'): Promise<void> {
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageW = pdf.internal.pageSize.getWidth();
@@ -1322,23 +1320,7 @@ export async function exportBonSortieProductionPdf(sortie: {
     : `${isAdditif ? "Sortie d'additifs chimiques validée et déstockée" : "Approvisionnement matière première pulpeur validé et déstocké"} • CDC Section 6.4`;
   pdf.text(sousTitre, marginL, y);
 
-  // RÉFÉRENCE AU BON DE RÉCEPTION SOURCE
-  const refRec = sortie.refReceptionSource || sortie.numeroBonReception || sortie.motifBesoins?.match(/REC-[A-Za-z0-9-]+|BR-[A-Za-z0-9-]+/)?.[0];
-  if (refRec) {
-    y += 4.5;
-    pdf.setFontSize(7.5);
-    pdf.setFont('helvetica', 'bold');
-    pdf.setTextColor(pr, pg, pb);
-    pdf.text(`Réf. Bon de Réception Quai d'origine : ${refRec}`, marginL, y);
-  } else {
-    y += 4.5;
-    pdf.setFontSize(7.5);
-    pdf.setFont('helvetica', 'normal');
-    pdf.setTextColor(100, 116, 139);
-    pdf.text(`Réf. Format Bon de Réception : Formulaire officiel Quai CDC Section 6.2 & 6.4`, marginL, y);
-  }
-
-  y += 6;
+  y += 7;
 
   // CADRE EN-TÊTE DEMANDE & VALIDATION
   pdf.setDrawColor(226, 232, 240);
@@ -2494,21 +2476,6 @@ export async function exportDeliveryNotePdf(
   pdf.setTextColor(100, 116, 139);
   pdf.text('Transfert de propriété et décharge de réception marchandises • Section 7.7 CDC', marginL, y);
 
-  const refRecBl = (bl as any).bonReceptionRef || (bl as any).numeroBonReception;
-  if (refRecBl) {
-    y += 4.5;
-    pdf.setFontSize(7.5);
-    pdf.setFont('helvetica', 'bold');
-    pdf.setTextColor(pr, pg, pb);
-    pdf.text(`Réf. Bon de Réception Quai d'origine : ${refRecBl}`, marginL, y);
-  } else {
-    y += 4.5;
-    pdf.setFontSize(7.5);
-    pdf.setFont('helvetica', 'normal');
-    pdf.setTextColor(100, 116, 139);
-    pdf.text(`Réf. Format Bon de Réception : Formulaire officiel Quai CDC Section 6.2 & 7.7`, marginL, y);
-  }
-
   // 2 CARTES SYMETRIQUES (CLIENT / LOGISTIQUE)
   y += 6;
   const cardH = 34;
@@ -2766,22 +2733,6 @@ export async function exportCommercialExitVoucherPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(100, 116, 139);
   pdf.text(docSub, marginL, y);
-
-  // RÉFÉRENCE AU BON DE RÉCEPTION SOURCE
-  const refRec = (v as any).bonReceptionRef || (v as any).numeroBonReception || (v as any).motif?.match(/REC-[A-Za-z0-9-]+|BR-[A-Za-z0-9-]+/)?.[0];
-  if (refRec) {
-    y += 4.5;
-    pdf.setFontSize(7.5);
-    pdf.setFont('helvetica', 'bold');
-    pdf.setTextColor(pr, pg, pb);
-    pdf.text(`Réf. Bon de Réception Quai d'origine : ${refRec}`, marginL, y);
-  } else {
-    y += 4.5;
-    pdf.setFontSize(7.5);
-    pdf.setFont('helvetica', 'normal');
-    pdf.setTextColor(100, 116, 139);
-    pdf.text(`Réf. Format Bon de Réception : Formulaire officiel Quai CDC Section 6.2 & 7.8`, marginL, y);
-  }
 
   y += 6;
   const cardH = 34;
@@ -3913,10 +3864,6 @@ export async function exportStockMovementPdf(
     movement.type === 'ENTREE_RECEPTION' || movement.type === 'RECEPTION_BRUTE' ? 'Entrée Brute Réception Quai' :
     movement.type.replace(/_/g, ' ');
 
-  const refRecSource = (movement as any).numeroBonReception || 
-    movement.referenceLot?.match(/REC-[A-Za-z0-9-]+|BR-[A-Za-z0-9-]+/)?.[0] ||
-    movement.motif?.match(/REC-[A-Za-z0-9-]+|BR-[A-Za-z0-9-]+/)?.[0];
-
   const infos = [
     ['Identifiant Mouvement', movement.id],
     ['Date & Heure Enregistrement', `${formatPdfDate(movement.date)}${heureMvt ? ' à ' + heureMvt : ''}`],
@@ -3927,7 +3874,6 @@ export async function exportStockMovementPdf(
     ['Responsable Opérationnel', movement.responsable || 'Magasinier Usine'],
     ['Motif / Destination', movement.motif || '—'],
     ['Référence Lot Associé', movement.referenceLot || '—'],
-    ['Réf. Bon de Réception Quai d\'origine', refRecSource || 'Format Quai CDC Section 6.2'],
   ];
 
   for (const [lbl, val] of infos) {
@@ -4259,7 +4205,6 @@ export async function exportIntrantStockMovementPdf(
     ['Conformité & Contrôle Qualité', mvt.conformiteQualite || 'CONFORME'],
     ['Certificat d\'Analyse (CoA)', mvt.numeroCertificatAnalyse || 'Non renseigné'],
     ['Lot Fabricant / Péremption', `${mvt.lotFabricant || '—'} | Exp: ${mvt.datePeremption || 'N/A'}`],
-    ['Réf. Bon de Réception Quai d\'origine', mvt.numeroBonGenere || mvt.lotFabricant || 'Format Quai CDC Section 6.2'],
   ];
 
   for (const [lbl, val] of infos) {
