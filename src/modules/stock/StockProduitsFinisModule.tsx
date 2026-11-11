@@ -7,6 +7,7 @@ import {
 import { useTheme } from '../../context/ThemeContext';
 import { ExportPdfButton } from '../../components/common/ExportPdfButton';
 import { exportStockPdf, exportCommercialExitVoucherPdf } from '../../services/pdfExport';
+import { PrintConfirmModal } from '../../components/common/PrintConfirmModal';
 import { 
   PackageCheck, Boxes, Truck, RotateCcw, Plus, Search, 
   DollarSign, CheckCircle2, AlertTriangle, Layers, Calendar, 
@@ -37,6 +38,7 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
   const [showExitModal, setShowExitModal] = useState(false);
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [selectedReturnForDecision, setSelectedReturnForDecision] = useState<CommercialReturnVoucher | null>(null);
+  const [pendingPrintVoucher, setPendingPrintVoucher] = useState<CommercialExitVoucher | null>(null);
 
   // Formulaire Demande de Bon de Sortie Commercial (par Chef d'Équipe / Magasinier)
   const [exitForm, setExitForm] = useState({
@@ -170,7 +172,7 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
     });
 
     setShowExitModal(false);
-    alert(`✅ Demande de sortie N° ${voucherNum} émise avec succès !\n\nConformément aux règles de l'entreprise, le stock reste en magasin jusqu'à la validation définitive par le Chef d'Entreprise (Direction).`);
+    setPendingPrintVoucher(newVoucher);
   };
 
   // ─── 2. VALIDATION EXCLUSIVE DE LA SORTIE PAR LA DIRECTION (CHEF D'ENTREPRISE) ─
@@ -238,7 +240,15 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
       isRead: false
     });
 
-    alert(`✅ Sortie N° ${voucher.numeroBon} validée et autorisée par la Direction !\n\nLe stock magasin a été décrémenté de ${voucher.quantiteLots} fardeaux.`);
+    const approvedVoucher: CommercialExitVoucher = {
+      ...voucher,
+      statut: 'VALIDE',
+      valideParDirection: approbateur,
+      dateValidationDirection: todayStr,
+      heureValidationDirection: new Date().toTimeString().slice(0, 5)
+    };
+
+    setPendingPrintVoucher(approvedVoucher);
   };
 
   // ─── 3. REFUS DE LA DEMANDE PAR LA DIRECTION ──────────────────────────────
@@ -1305,6 +1315,19 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
           </div>
         </div>
       )}
+
+      {/* Modal de confirmation d'impression — Demande / Bon de Sortie Produits Finis */}
+      <PrintConfirmModal
+        isOpen={!!pendingPrintVoucher}
+        title={pendingPrintVoucher?.statut === 'VALIDE' ? "Bon de Sortie Validé par la Direction" : "Demande de Sortie Enregistrée"}
+        subtitle={pendingPrintVoucher?.statut === 'VALIDE' ? "Le déstockage des produits finis a été validé et acté." : "La demande de sortie commerciale a été soumise à la Direction pour approbation."}
+        reference={pendingPrintVoucher?.numeroBon}
+        dateHeure={pendingPrintVoucher ? `${pendingPrintVoucher.date} à ${pendingPrintVoucher.heure || '—'}` : undefined}
+        details={pendingPrintVoucher ? `${pendingPrintVoucher.quantiteLots} fardeaux (${pendingPrintVoucher.quantiteUnites} alvéoles) de ${pendingPrintVoucher.produitNom} pour ${pendingPrintVoucher.commercialNom}` : undefined}
+        onPrint={() => pendingPrintVoucher && exportCommercialExitVoucherPdf(pendingPrintVoucher, currentTheme.hex)}
+        onClose={() => setPendingPrintVoucher(null)}
+        printButtonText="Imprimer le Bon de Sortie A4"
+      />
 
     </div>
   );

@@ -16,7 +16,8 @@ import {
   exportIntrantStockMovementPdf,
   exportStockMovementPdf,
   exportStockMovementsJournalPdf,
-  exportUnifiedMovementsJournalPdf
+  exportUnifiedMovementsJournalPdf,
+  exportBonSortieProductionPdf
 } from '../../services/pdfExport';
 import { PrintConfirmModal } from '../../components/common/PrintConfirmModal';
 import { 
@@ -56,6 +57,7 @@ export const StockAlveolesModule: React.FC = () => {
   // ─── Modals d'actions opérationnelles ─────────────────────────────────────
   const [showReceptionModal, setShowReceptionModal] = useState(false);
   const [pendingPrintReception, setPendingPrintReception] = useState<RawMaterialReceptionVoucher | null>(null);
+  const [pendingPrintSortie, setPendingPrintSortie] = useState<MaterialExitRequest | null>(null);
   const [showTriModal, setShowTriModal] = useState<RawMaterialReceptionVoucher | null>(null);
   const [showExitVoucherModal, setShowExitVoucherModal] = useState(false);
   const [showReturnVoucherModal, setShowReturnVoucherModal] = useState(false);
@@ -604,7 +606,7 @@ export const StockAlveolesModule: React.FC = () => {
     const nowTime = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     const reqId = `DSM-${new Date().getFullYear()}-${(materialExitRequests.length + 1).toString().padStart(3, '0')}`;
 
-    await db.materialExitRequests.add({
+    const newRequest: MaterialExitRequest = {
       id: `dsm-${Date.now()}`,
       numeroDemande: reqId,
       date: today,
@@ -618,9 +620,12 @@ export const StockAlveolesModule: React.FC = () => {
       motifBesoins: demandeSortieForm.motifBesoins,
       statut: 'EN_ATTENTE_AUTORISATION',
       observations: demandeSortieForm.observations
-    });
+    };
+
+    await db.materialExitRequests.add(newRequest);
 
     setShowDemandeSortieModal(false);
+    setPendingPrintSortie(newRequest);
   };
 
   const handleApprouverDemandeSortie = async (demande: MaterialExitRequest) => {
@@ -639,6 +644,14 @@ export const StockAlveolesModule: React.FC = () => {
     await db.rawMaterials.update(targetMP.id, {
       stockActuel: Math.max(0, targetMP.stockActuel - demande.quantiteKgDemandee)
     });
+
+    const updatedDemande: MaterialExitRequest = {
+      ...demande,
+      statut: 'APPROUVEE_DESTOCKEE',
+      autorisePar: 'Babacar Samb (Chef de l’Entreprise)',
+      dateAutorisation: today,
+      numeroBonSortieGenere: bonSortieId
+    };
 
     // 2. Mettre à jour la demande comme approuvée avec Bon officiel (Validation Chef d'Entreprise)
     await db.materialExitRequests.update(demande.id, {
@@ -661,6 +674,8 @@ export const StockAlveolesModule: React.FC = () => {
       responsable: 'Babacar Samb (Chef de l’Entreprise)',
       motif: `Bon de sortie matière ${bonSortieId} validé par la Direction pour demande ${demande.numeroDemande} émise par ${demande.demandeurNom} (${demande.shift}) : ${demande.motifBesoins}`
     });
+
+    setPendingPrintSortie(updatedDemande);
   };
 
   const handleRefuserDemandeSortie = async (demandeId: string) => {
@@ -3356,28 +3371,60 @@ export const StockAlveolesModule: React.FC = () => {
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-center">
-                      {req.statut === 'EN_ATTENTE_AUTORISATION' ? (
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            onClick={() => handleApprouverDemandeSortie(req)}
-                            title="Validation réservée au Chef d'Entreprise (Babacar Samb)"
-                            className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[10px] shadow-sm flex items-center gap-1 active:scale-95"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            Visa Direction : Valider Sortie
-                          </button>
-                          <button
-                            onClick={() => handleRefuserDemandeSortie(req.id)}
-                            className="px-2 py-1.5 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 font-bold text-[10px] border border-slate-200"
-                          >
-                            Refuser
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-[10px] text-slate-400">
-                          Traité par {req.autorisePar || 'Magasinier'}
-                        </span>
-                      )}
+                      <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                        {req.statut === 'EN_ATTENTE_AUTORISATION' ? (
+                          <>
+                            <button
+                              onClick={() => handleApprouverDemandeSortie(req)}
+                              title="Validation réservée au Chef d'Entreprise (Babacar Samb)"
+                              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[10px] shadow-sm flex items-center gap-1 active:scale-95"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              Visa Direction : Valider Sortie
+                            </button>
+                            <button
+                              onClick={() => handleRefuserDemandeSortie(req.id)}
+                              className="px-2 py-1.5 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-600 hover:text-red-600 font-bold text-[10px] border border-slate-200"
+                            >
+                              Refuser
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-[10px] text-slate-400">
+                            Traité par {req.autorisePar || 'Magasinier'}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            exportBonSortieProductionPdf({
+                              numeroDemande: req.numeroDemande,
+                              date: req.date,
+                              heure: req.heure,
+                              mpNom: req.mpNom,
+                              quantite: req.quantiteKgDemandee,
+                              unite: 'Kg',
+                              shift: req.shift,
+                              ligneProduction: req.ligneProduction,
+                              demandeurNom: req.demandeurNom,
+                              demandeurPoste: 'Responsable de Production',
+                              motifBesoins: req.motifBesoins,
+                              autorisePar: req.autorisePar || 'Babacar Samb (Direction)',
+                              dateAutorisation: req.dateAutorisation || req.date,
+                              heureAutorisation: req.heureAutorisation,
+                              dateReception: req.dateReception || req.date,
+                              heureReception: req.heureReception || req.heureAutorisation || req.heure,
+                              receptionnePar: req.receptionnePar || req.demandeurNom,
+                              statut: req.statut
+                            }, currentTheme.hex);
+                          }}
+                          title="Imprimer la Fiche A4 du Bon de Sortie"
+                          className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-[10px] shadow-sm flex items-center gap-1 active:scale-95 transition-all"
+                        >
+                          <Printer className="w-3 h-3 text-cyan-400" />
+                          <span>Imprimer A4</span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -4671,6 +4718,41 @@ export const StockAlveolesModule: React.FC = () => {
         onPrint={() => pendingPrintReception && exportReceptionPdf(pendingPrintReception, currentTheme.hex)}
         onClose={() => setPendingPrintReception(null)}
         printButtonText="Imprimer le Bon de Réception A4"
+      />
+
+      {/* Modal de confirmation d'impression — Demande / Bon de Sortie Matière */}
+      <PrintConfirmModal
+        isOpen={!!pendingPrintSortie}
+        title={pendingPrintSortie?.statut === 'APPROUVEE_DESTOCKEE' ? "Bon de Sortie Validé & Déstocké" : "Demande de Sortie Enregistrée"}
+        subtitle={pendingPrintSortie?.statut === 'APPROUVEE_DESTOCKEE' ? "L'autorisation de sortie a été validée par la Direction et déstockée." : "La demande d'autorisation de sortie vers la production a été créée."}
+        reference={pendingPrintSortie?.numeroBonSortieGenere || pendingPrintSortie?.numeroDemande}
+        dateHeure={pendingPrintSortie ? `${pendingPrintSortie.date} à ${pendingPrintSortie.heure || '—'}` : undefined}
+        details={pendingPrintSortie ? `${pendingPrintSortie.quantiteKgDemandee.toLocaleString()} kg de ${pendingPrintSortie.mpNom} pour ${pendingPrintSortie.ligneProduction || 'Production'}` : undefined}
+        onPrint={() => {
+          if (!pendingPrintSortie) return;
+          exportBonSortieProductionPdf({
+            numeroDemande: pendingPrintSortie.numeroDemande,
+            date: pendingPrintSortie.date,
+            heure: pendingPrintSortie.heure,
+            mpNom: pendingPrintSortie.mpNom,
+            quantite: pendingPrintSortie.quantiteKgDemandee,
+            unite: 'Kg',
+            shift: pendingPrintSortie.shift,
+            ligneProduction: pendingPrintSortie.ligneProduction,
+            demandeurNom: pendingPrintSortie.demandeurNom,
+            demandeurPoste: 'Responsable de Production',
+            motifBesoins: pendingPrintSortie.motifBesoins,
+            autorisePar: pendingPrintSortie.autorisePar || 'Babacar Samb (Direction)',
+            dateAutorisation: pendingPrintSortie.dateAutorisation || pendingPrintSortie.date,
+            heureAutorisation: pendingPrintSortie.heureAutorisation,
+            dateReception: pendingPrintSortie.dateReception || pendingPrintSortie.date,
+            heureReception: pendingPrintSortie.heureReception || pendingPrintSortie.heureAutorisation || pendingPrintSortie.heure,
+            receptionnePar: pendingPrintSortie.receptionnePar || pendingPrintSortie.demandeurNom,
+            statut: pendingPrintSortie.statut
+          }, currentTheme.hex);
+        }}
+        onClose={() => setPendingPrintSortie(null)}
+        printButtonText="Imprimer la Fiche A4 du Bon de Sortie"
       />
     </div>
   );

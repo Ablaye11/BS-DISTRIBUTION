@@ -78,6 +78,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
   const [lastGeneratedSortie, setLastGeneratedSortie] = useState<MaterialExitRequest | null>(null);
   const [pendingPrintReception, setPendingPrintReception] = useState<RawMaterialReceptionVoucher | null>(null);
   const [pendingPrintAdditif, setPendingPrintAdditif] = useState<IntrantStockMovement | null>(null);
+  const [pendingPrintSortie, setPendingPrintSortie] = useState<MaterialExitRequest | null>(null);
 
   // ─── Formulaire ENTRÉE Matière Première (Fournisseur OU Collectée) ─────────
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -907,33 +908,8 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
       description: `Sortie validée ${sortieNum} : ${qteKg} kg livrés au pulpeur pour ${mpSortieForm.demandeurNom} (${mpSortieForm.shift}).`
     });
 
-    // Génération automatique du Bon de Sortie officiel selon le schéma
-    try {
-      exportBonSortieProductionPdf({
-        numeroDemande: newRequest.numeroDemande,
-        date: newRequest.date,
-        heure: newRequest.heure,
-        mpNom: newRequest.mpNom,
-        quantite: newRequest.quantiteKgDemandee,
-        unite: 'Kg',
-        shift: newRequest.shift,
-        ligneProduction: newRequest.ligneProduction,
-        demandeurNom: newRequest.demandeurNom,
-        demandeurPoste: mpSortieForm.demandeurPoste,
-        motifBesoins: newRequest.motifBesoins,
-        autorisePar: newRequest.autorisePar,
-        dateAutorisation: newRequest.dateAutorisation,
-        heureAutorisation: newRequest.heureAutorisation,
-        dateReception: newRequest.dateReception,
-        heureReception: newRequest.heureReception,
-        receptionnePar: newRequest.receptionnePar,
-        statut: newRequest.statut
-      });
-    } catch (err) {
-      console.warn("Export PDF bon de sortie :", err);
-    }
-
     setShowMpSortieModal(false);
+    setPendingPrintSortie(newRequest);
   };
 
   // ─── Actions Métier Additifs Chimiques ─────────────────────────────────────
@@ -1082,33 +1058,8 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
       description: `Sortie de ${qte} ${currentAdditif.uniteMesure} de ${currentAdditif.nom} pour ${additifSortieForm.destination} (${additifSortieForm.demandeurNom}).`
     });
 
-    // Génération automatique du Bon de Sortie Additif officiel
-    try {
-      exportBonSortieProductionPdf({
-        numeroDemande: newAdditifRequest.numeroDemande,
-        date: newAdditifRequest.date,
-        heure: newAdditifRequest.heure,
-        mpNom: newAdditifRequest.mpNom,
-        quantite: newAdditifRequest.quantiteKgDemandee,
-        unite: currentAdditif.uniteMesure || 'Kg',
-        shift: newAdditifRequest.shift,
-        ligneProduction: newAdditifRequest.ligneProduction,
-        demandeurNom: newAdditifRequest.demandeurNom,
-        demandeurPoste: additifSortieForm.demandeurPoste,
-        motifBesoins: newAdditifRequest.motifBesoins,
-        autorisePar: newAdditifRequest.autorisePar,
-        dateAutorisation: newAdditifRequest.dateAutorisation,
-        heureAutorisation: newAdditifRequest.heureAutorisation,
-        dateReception: newAdditifRequest.dateReception,
-        heureReception: newAdditifRequest.heureReception,
-        receptionnePar: newAdditifRequest.receptionnePar,
-        statut: newAdditifRequest.statut
-      }, '#d97706');
-    } catch (err) {
-      console.warn("Export PDF bon de sortie additif :", err);
-    }
-
     setShowAdditifSortieModal(false);
+    setPendingPrintSortie(newAdditifRequest);
   };
 
   // 3. Enregistrement Cycle Recyclage Eau de Procédé en Circuit Fermé
@@ -6509,6 +6460,41 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
         onPrint={() => pendingPrintAdditif && exportIntrantStockMovementPdf(pendingPrintAdditif, '#4F46E5')}
         onClose={() => setPendingPrintAdditif(null)}
         printButtonText="Imprimer la Fiche A4 Entrée Additif"
+      />
+
+      {/* Modal de confirmation d'impression — Demande / Bon de Sortie */}
+      <PrintConfirmModal
+        isOpen={!!pendingPrintSortie}
+        title="Demande & Bon de Sortie Enregistré"
+        subtitle="L'expression de besoin et la sortie de stock ont été enregistrées avec succès."
+        reference={pendingPrintSortie?.numeroDemande}
+        dateHeure={pendingPrintSortie ? `${pendingPrintSortie.date} à ${pendingPrintSortie.heure || '—'}` : undefined}
+        details={pendingPrintSortie ? `${pendingPrintSortie.quantiteKgDemandee} kg/unités de ${pendingPrintSortie.mpNom} pour ${pendingPrintSortie.ligneProduction || 'Production'}` : undefined}
+        onPrint={() => {
+          if (!pendingPrintSortie) return;
+          exportBonSortieProductionPdf({
+            numeroDemande: pendingPrintSortie.numeroDemande,
+            date: pendingPrintSortie.date,
+            heure: pendingPrintSortie.heure,
+            mpNom: pendingPrintSortie.mpNom,
+            quantite: pendingPrintSortie.quantiteKgDemandee,
+            unite: 'Kg',
+            shift: pendingPrintSortie.shift,
+            ligneProduction: pendingPrintSortie.ligneProduction,
+            demandeurNom: pendingPrintSortie.demandeurNom,
+            demandeurPoste: 'Responsable de Production',
+            motifBesoins: pendingPrintSortie.motifBesoins,
+            autorisePar: pendingPrintSortie.autorisePar || 'Modou Faye (Magasin)',
+            dateAutorisation: pendingPrintSortie.dateAutorisation || pendingPrintSortie.date,
+            heureAutorisation: pendingPrintSortie.heureAutorisation,
+            dateReception: pendingPrintSortie.dateReception || pendingPrintSortie.date,
+            heureReception: pendingPrintSortie.heureReception || pendingPrintSortie.heureAutorisation || pendingPrintSortie.heure,
+            receptionnePar: pendingPrintSortie.receptionnePar || pendingPrintSortie.demandeurNom,
+            statut: pendingPrintSortie.statut
+          });
+        }}
+        onClose={() => setPendingPrintSortie(null)}
+        printButtonText="Imprimer le Bon de Sortie A4"
       />
 
     </div>

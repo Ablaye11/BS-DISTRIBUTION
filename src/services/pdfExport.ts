@@ -1149,8 +1149,10 @@ export async function exportBonSortieProductionPdf(sortie: {
   pdf.text('Fabrication Industrielle d\'Alvéoles en Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16);
   pdf.text(isAdditif ? 'CIRCUIT INTRANTS & ADDITIFS CHIMIQUES' : 'APPROVISIONNEMENT MATIÈRE PREMIÈRE PULPEUR', textX, 22);
 
+  pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7);
-  pdf.text(`Reçu / Émis : ${sortie.date} ${sortie.heure ? `à ${sortie.heure}` : ''}`, pageW - marginR, 17, { align: 'right' });
+  pdf.text(`Émis le : ${formatPdfDate(sortie.date)} ${sortie.heure ? `à ${sortie.heure}` : ''}`, pageW - marginR, 17, { align: 'right' });
+  pdf.setFont('helvetica', 'normal');
   pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
 
   // TITRE DU BON
@@ -1179,25 +1181,41 @@ export async function exportBonSortieProductionPdf(sortie: {
   pdf.text('1. DEMANDE & EXPRESSION DU BESOIN', marginL + 5, y + 7);
   pdf.text('2. VALIDATION MAGASINIER & DÉSTOCKAGE', marginL + contentW / 2 + 5, y + 7);
 
+  const colHalfW = (contentW / 2) - 8;
+
+  // Colonne gauche : Demandeur Production
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(8);
   pdf.setTextColor(71, 85, 105);
+  pdf.text('Date & Heure Demande : ', marginL + 5, y + 14);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text(`${formatPdfDate(sortie.date)} à ${sortie.heure || '08:30'}`, marginL + 42, y + 14);
 
-  // Colonne gauche : Demandeur Production
-  const colHalfW = (contentW / 2) - 8;
-  pdf.text(fitText(pdf, `Date & Heure Réception : ${sortie.date} à ${sortie.heure || '08:30'}`, colHalfW), marginL + 5, y + 14);
+  pdf.setFont('helvetica', 'normal');
   pdf.text(fitText(pdf, `Demandeur : ${sortie.demandeurNom} (${sortie.demandeurPoste || 'Responsable Prod'})`, colHalfW), marginL + 5, y + 20);
   pdf.text(fitText(pdf, `Shift / Quart : ${sortie.shift || 'Shift Unique (08h - 17h)'}`, colHalfW), marginL + 5, y + 26);
   pdf.text(fitText(pdf, `Destination : ${sortie.ligneProduction || 'Ligne Moulage Shuliy'}`, colHalfW), marginL + 5, y + 32);
 
-  // Colonne droite : Validateur Assistant
+  // Colonne droite : Validateur Direction / Magasin
   const col2Bx = marginL + contentW / 2 + 5;
-  pdf.text(fitText(pdf, `Assistant Magasin : ${sortie.autorisePar || 'Modou Faye (Assistant Magasinier)'}`, colHalfW), col2Bx, y + 14);
-  pdf.text(fitText(pdf, `Date & Heure Validation : ${sortie.dateAutorisation || sortie.date} à ${sortie.heureAutorisation || sortie.heure || '08:45'}`, colHalfW), col2Bx, y + 20);
-  pdf.text(fitText(pdf, `Statut : ${sortie.statut === 'EN_ATTENTE_AUTORISATION' ? 'EN ATTENTE DE VALIDATION' : 'VALIDÉ & DÉSTOCKÉ'}`, colHalfW), col2Bx, y + 26);
-  pdf.text(fitText(pdf, `Réception Physique : ${sortie.dateReception || sortie.dateAutorisation || sortie.date} à ${sortie.heureReception || sortie.heureAutorisation || sortie.heure || '09:00'}`, colHalfW), col2Bx, y + 32);
-  pdf.text(fitText(pdf, `Statut : SORTIE VALIDÉE & DÉSTOCKÉE`, colHalfW), col2Bx, y + 26);
-  pdf.text(fitText(pdf, `Enregistrement Stock : EFFECTUÉ DANS L'ERP`, colHalfW), col2Bx, y + 32);
+  pdf.text(fitText(pdf, `Assistant / Responsable : ${sortie.autorisePar || 'Modou Faye (Magasin)'}`, colHalfW), col2Bx, y + 14);
+  
+  pdf.text('Date & Heure Validation : ', col2Bx, y + 20);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text(`${formatPdfDate(sortie.dateAutorisation || sortie.date)} à ${sortie.heureAutorisation || sortie.heure || '08:45'}`, col2Bx + 38, y + 20);
+
+  pdf.setFont('helvetica', 'normal');
+  const isEnAttente = sortie.statut === 'EN_ATTENTE_AUTORISATION';
+  pdf.text('Statut Déstockage : ', col2Bx, y + 26);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(isEnAttente ? 180 : 5, isEnAttente ? 83 : 150, isEnAttente ? 9 : 105);
+  pdf.text(isEnAttente ? 'EN ATTENTE DE VALIDATION' : 'VALIDÉ & DÉSTOCKÉ DANS L\'ERP', col2Bx + 30, y + 26);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(71, 85, 105);
+  pdf.text('Réception Atelier / Quai : ', col2Bx, y + 32);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text(`${formatPdfDate(sortie.dateReception || sortie.dateAutorisation || sortie.date)} à ${sortie.heureReception || sortie.heureAutorisation || sortie.heure || '09:00'}`, col2Bx + 38, y + 32);
 
   y += 44;
 
@@ -2514,9 +2532,11 @@ export async function exportCommercialExitVoucherPdf(
   pdf.text("Unité Industrielle de Fabrication d'Alvéoles • Diass / Sindia / Mbour / Dakar", textX, 16);
   pdf.text("BON DE SORTIE COMMERCIALE (PRISE EN CHARGE DE TOURNÉE)", textX, 21.5);
 
+  pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7.5);
   pdf.text(`RÉF : ${v.numeroBon}`, pageW - marginR, 11, { align: 'right' });
-  pdf.text(`Date : ${v.date} ${v.heure ? 'à ' + v.heure : ''}`, pageW - marginR, 16.5, { align: 'right' });
+  pdf.text(`Date : ${formatPdfDate(v.date)} ${v.heure ? 'à ' + v.heure : ''}`, pageW - marginR, 16.5, { align: 'right' });
+  pdf.setFont('helvetica', 'normal');
   pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
 
   let y = 35;
@@ -2569,7 +2589,9 @@ export async function exportCommercialExitVoucherPdf(
   pdf.text(fitText(pdf, `Magasinier : ${v.magasinierNom}`, cardW - 8), card2X + 4, y + 13);
   pdf.text(fitText(pdf, `Validation Direction : ${v.valideParDirection || 'Validé Direction Usine'}`, cardW - 8), card2X + 4, y + 19);
   pdf.text(fitText(pdf, `Statut Bon : ${v.statut}`, cardW - 8), card2X + 4, y + 25);
-  pdf.text(fitText(pdf, `Date validation : ${v.dateValidationDirection || v.date}`, cardW - 8), card2X + 4, y + 31);
+  pdf.text('Date validation : ', card2X + 4, y + 31);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text(`${formatPdfDate(v.dateValidationDirection || v.date)} ${v.heureValidationDirection ? 'à ' + v.heureValidationDirection : ''}`, card2X + 27, y + 31);
 
   y += cardH + 7;
 
