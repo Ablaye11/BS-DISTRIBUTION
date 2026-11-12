@@ -2931,6 +2931,32 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                                         numeroBonSortieGenere: req.numeroDemande
                                       };
                                       await db.materialExitRequests.put(updatedReq);
+
+                                      // Décrémenter le stock correspondant si trouvé
+                                      try {
+                                        const rm = await db.rawMaterials.get(req.mpId);
+                                        if (rm) {
+                                          await db.rawMaterials.update(req.mpId, {
+                                            stockActuel: Math.max(0, rm.stockActuel - req.quantiteKgDemandee)
+                                          });
+                                        }
+                                        await db.stockMovements.add({
+                                          id: `mvt-sort-mp-${Date.now()}`,
+                                          date: dateStr,
+                                          heure: timeStr,
+                                          type: 'SORTIE_PULPEUR',
+                                          articleType: 'MATIERE_PREMIERE',
+                                          articleId: req.mpId,
+                                          articleNom: req.mpNom,
+                                          quantite: req.quantiteKgDemandee,
+                                          unite: req.mpNom.toLowerCase().includes('eau') || req.mpNom.toLowerCase().includes('mousse') ? 'Litre' : 'Kg',
+                                          responsable: 'Modou Faye (Magasinier Usine)',
+                                          motif: `Validation sortie vers ${req.ligneProduction || 'Ligne Shuliy'} (${req.numeroDemande})`
+                                        });
+                                      } catch (errStock) {
+                                        console.warn('Erreur décrémentation stock:', errStock);
+                                      }
+
                                       await db.auditLogs.add({
                                         id: `audit-val-${Date.now()}`,
                                         timestamp: now.toISOString(),

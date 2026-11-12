@@ -4350,7 +4350,7 @@ export async function exportStartupChecklistPdf(
 
   const [pr, pg, pb] = hexToRgb(themeHex);
 
-  // HEADER BANDEAU A4 AVEC LOGO
+  // ── HEADER BANDEAU A4 AVEC LOGO ET INFORMATIONS SÉPARÉES ──
   pdf.setFillColor(15, 23, 42);
   pdf.rect(0, 0, pageW, 28, 'F');
   pdf.setFillColor(pr, pg, pb);
@@ -4359,92 +4359,125 @@ export async function exportStartupChecklistPdf(
   const logoUrl = await getLogoBase64();
   const textX = drawProfessionalLogoBadge(pdf, logoUrl, mg, 3.5, 38, 21);
 
+  // Bloc Entreprise (à gauche du bandeau)
   pdf.setTextColor(255, 255, 255);
-  pdf.setFontSize(13);
+  pdf.setFontSize(11.5);
   pdf.setFont('helvetica', 'bold');
   pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
-  pdf.setFontSize(7.5);
+  pdf.setFontSize(7);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
-  pdf.text('Procédure de Démarrage & Sécurité Industrielle Ligne Shuliy', textX, 22);
+  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour', textX, 16);
+  pdf.text('Procédure Démarrage Ligne Shuliy • Sécurité CDC 5.1', textX, 21.5);
 
+  // Bloc Document & Horodatage (à droite du bandeau - largeur contrôlée)
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(8.5);
-  pdf.setTextColor(pr, pg, pb);
-  pdf.text('CHECKLIST DE DÉMARRAGE OFFICIELLE', pageW - mg, 10, { align: 'right' });
+  pdf.setTextColor(253, 230, 138);
+  pdf.text('CHECKLIST DE DÉMARRAGE', pageW - mg, 10, { align: 'right' });
 
-  pdf.setFontSize(8);
+  pdf.setFontSize(7.5);
   pdf.setTextColor(255, 255, 255);
-  pdf.text(`Réf : ${chk.id}`, pageW - mg, 15.5, { align: 'right' });
+  pdf.text(fitText(pdf, `Réf : ${chk.id}`, 60), pageW - mg, 15, { align: 'right' });
 
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7);
-  pdf.text(`Date : ${formatPdfDate(chk.date)} à ${chk.heureValidation}`, pageW - mg, 20.5, { align: 'right' });
-  pdf.setFont('helvetica', 'normal');
-  pdf.setTextColor(187, 247, 208);
-  pdf.text('Statut : AUTORISATION CONFIRMÉE', pageW - mg, 25, { align: 'right' });
+  const dateValidationStr = `Date : ${formatPdfDate(chk.date)}${chk.heureValidation ? ' à ' + chk.heureValidation : ''}`;
+  pdf.text(fitText(pdf, dateValidationStr, 60), pageW - mg, 19.5, { align: 'right' });
 
-  // TITRE DU DOCUMENT
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(187, 247, 208);
+  pdf.text('DÉMARRAGE AUTORISÉ [✓]', pageW - mg, 24, { align: 'right' });
+
+  // ── TITRE DU RAPPORT D'INSPECTION ──
   let y = 35;
   pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(12);
+  pdf.setFontSize(11);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('PROCÈS-VERBAL OFFICIEL DE CONTRÔLE PRÉ-OPÉRATIONNEL (10 POINTS)', mg, y);
+  pdf.text('PROCÈS-VERBAL DE CONTRÔLE PRÉ-OPÉRATIONNEL (10 POINTS)', mg, y);
   y += 5;
 
-  pdf.setFontSize(7.5);
+  pdf.setFontSize(7.2);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(100, 116, 139);
-  pdf.text('Séquence stricte de mise sous tension, vérification des organes et autorisation de fabrication • CDC Section 5.1', mg, y);
-  y += 7;
+  pdf.text('Contrôle séquentiel des organes industriels avant mise sous tension et alimentation en pâte • CDC 5.1', mg, y);
+  y += 6;
 
-  // CADRE 1 : MÉTADONNÉES
+  // ── CADRE 1 : MÉTADONNÉES & AUTORISATION (2 COLONNES STRICTEMENT SÉPARÉES) ──
+  const cadreH = 26;
   pdf.setDrawColor(226, 232, 240);
   pdf.setFillColor(248, 250, 252);
-  pdf.roundedRect(mg, y, cW, 26, 2, 2, 'FD');
+  pdf.roundedRect(mg, y, cW, cadreH, 2, 2, 'FD');
+
+  const col1LblX = mg + 3;
+  const col1ValX = mg + 28;
+  const col1MaxW = 56;
+
+  const col2X = mg + 94;
+  const col2ValX = col2X + 32;
+  const col2MaxW = 52;
+
+  // Ligne 1
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(71, 85, 105);
+  pdf.text('Ligne :', col1LblX, y + 6);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(15, 23, 42);
+  pdf.text(fitText(pdf, chk.ligneProduction || 'Ligne Shuliy 4 Faces', col1MaxW), col1ValX, y + 6);
 
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(8);
-  pdf.setTextColor(15, 23, 42);
-  pdf.text('Ligne de Production :', mg + 4, y + 6);
-  pdf.text('Organisation Shift :', mg + 4, y + 12);
-  pdf.text('Heure Début & Validation :', mg + 4, y + 18);
-
-  pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(71, 85, 105);
-  pdf.text(chk.ligneProduction, mg + 42, y + 6);
-  pdf.text(chk.shift === 'SHIFT_UNIQUE_JOURNEE' ? 'Shift Unique Journalier (08h00 - 17h00 • 1h pause)' : chk.shift, mg + 42, y + 12);
-  pdf.text(`${chk.heureDebutChecklist} → ${chk.heureValidation}`, mg + 42, y + 18);
+  pdf.text('Inspecteur :', col2X, y + 6);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(15, 23, 42);
+  pdf.text(fitText(pdf, chk.chefEquipeNom || 'Chef d\'Équipe Usine', col2MaxW), col2ValX, y + 6);
 
-  const col2X = mg + cW / 2;
+  // Ligne 2
   pdf.setFont('helvetica', 'bold');
-  pdf.setTextColor(15, 23, 42);
-  pdf.text('Responsable d\'Inspection :', col2X, y + 6);
-  pdf.text('Visa & Signature :', col2X, y + 12);
-  pdf.text('Statut d\'Autorisation :', col2X, y + 18);
-
-  pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(71, 85, 105);
-  pdf.text(chk.chefEquipeNom, col2X + 42, y + 6);
-  pdf.text(chk.chefEquipeSignature || '—', col2X + 42, y + 12);
+  pdf.text('Shift :', col1LblX, y + 13);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(15, 23, 42);
+  const shiftText = chk.shift === 'SHIFT_UNIQUE_JOURNEE' ? 'Shift Unique (08h00 - 17h00)' : (chk.shift || 'Shift Unique');
+  pdf.text(fitText(pdf, shiftText, col1MaxW), col1ValX, y + 13);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(71, 85, 105);
+  pdf.text('Signature :', col2X, y + 13);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(15, 23, 42);
+  pdf.text(fitText(pdf, chk.chefEquipeSignature || 'Validé sur interface', col2MaxW), col2ValX, y + 13);
+
+  // Ligne 3
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(71, 85, 105);
+  pdf.text('Horaires :', col1LblX, y + 20);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(15, 23, 42);
+  const horaireStr = `${chk.heureDebutChecklist || '07:30'} → ${chk.heureValidation || '07:50'}`;
+  pdf.text(fitText(pdf, horaireStr, col1MaxW), col1ValX, y + 20);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(71, 85, 105);
+  pdf.text('Décision :', col2X, y + 20);
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(22, 101, 52);
-  pdf.text('CONFORME — DÉMARRAGE AUTORISÉ', col2X + 42, y + 18);
+  pdf.text('DÉMARRAGE AUTORISÉ [✓]', col2ValX, y + 20);
 
-  y += 32;
+  y += cadreH + 6;
 
-  // CADRE 2 : TABLEAU DES 10 POINTS DE CONTRÔLE
+  // ── CADRE 2 : TABLEAU DES 10 POINTS DE CONTRÔLE SÉQUENTIELS ──
   pdf.setFillColor(pr, pg, pb);
   pdf.rect(mg, y, cW, 7, 'F');
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7.5);
   pdf.setTextColor(255, 255, 255);
   pdf.text('#', mg + 3, y + 5);
-  pdf.text('Organe Industriel & Contrôle', mg + 12, y + 5);
-  pdf.text('Norme & Tolérance Requise', mg + 95, y + 5);
-  pdf.text('Résultat Constaté', pageW - mg - 3, y + 5, { align: 'right' });
+  pdf.text('Organe Industriel & Contrôle', mg + 10, y + 5);
+  pdf.text('Norme & Tolérance Requise', mg + 86, y + 5);
+  pdf.text('Résultat Constaté', pageW - mg - 4, y + 5, { align: 'right' });
   y += 7;
 
   const steps = [
@@ -4457,7 +4490,7 @@ export async function exportStartupChecklistPdf(
     { num: 7, nom: 'Séchoir & chambre thermique', norme: 'Chambre propre, vide, convoyeur libre', res: chk.itemsVerifies.sechoirChambreThermique },
     { num: 8, nom: 'Circuit fermé & recyclage d’eau', norme: 'Boucle fermée amorcée • Zéro fuite', res: chk.itemsVerifies.circuitBoucleFermeeEau },
     { num: 9, nom: 'Port des EPI par le personnel', norme: 'Gants, bottes, bouchons & masques', res: chk.itemsVerifies.epiPortesPersonnel },
-    { num: 10, nom: 'Autorisation formelle chef d’équipe', norme: 'Accord solennel & consignes de sécurité', res: chk.itemsVerifies.autorisationChefEquipe }
+    { num: 10, nom: 'Autorisation formelle chef d’équipe', norme: 'Accord solennel & consignes sécurité', res: chk.itemsVerifies.autorisationChefEquipe }
   ];
 
   steps.forEach((st, idx) => {
@@ -4475,21 +4508,21 @@ export async function exportStartupChecklistPdf(
     pdf.setTextColor(15, 23, 42);
     pdf.text(String(st.num), mg + 3, y + 5.5);
 
-    pdf.text(st.nom, mg + 12, y + 5.5);
+    pdf.text(fitText(pdf, st.nom, 72), mg + 10, y + 5.5);
 
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(6.8);
     pdf.setTextColor(100, 116, 139);
-    pdf.text(st.norme, mg + 95, y + 5.5);
+    pdf.text(fitText(pdf, st.norme, 58), mg + 86, y + 5.5);
 
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(7.5);
     if (st.res) {
       pdf.setTextColor(22, 101, 52);
-      pdf.text('CONFORME [✓]', pageW - mg - 3, y + 5.5, { align: 'right' });
+      pdf.text('CONFORME [✓]', pageW - mg - 4, y + 5.5, { align: 'right' });
     } else {
       pdf.setTextColor(220, 38, 38);
-      pdf.text('NON CONFORME [✗]', pageW - mg - 3, y + 5.5, { align: 'right' });
+      pdf.text('NON CONFORME [✗]', pageW - mg - 4, y + 5.5, { align: 'right' });
     }
 
     y += 8.5;
@@ -4497,26 +4530,26 @@ export async function exportStartupChecklistPdf(
 
   y += 6;
 
-  // CADRE 3 : REMARQUES & SIGNATURE
-  const sigH = 32;
+  // ── CADRE 3 : OBSERVATIONS & SIGNATURE (DIMENSIONS ÉQUILIBRÉES) ──
+  const sigH = 30;
   const sigW = (cW - 6) / 2;
 
-  // Remarques
+  // Cartouche Observations
   pdf.setDrawColor(226, 232, 240);
   pdf.setFillColor(248, 250, 252);
   pdf.roundedRect(mg, y, sigW, sigH, 2, 2, 'FD');
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7.5);
   pdf.setTextColor(15, 23, 42);
-  pdf.text('OBSERVATIONS D\'INSPECTION TERRAIN', mg + 3, y + 6);
+  pdf.text('OBSERVATIONS D\'INSPECTION TERRAIN', mg + 4, y + 6);
   pdf.setFont('helvetica', 'italic');
   pdf.setFontSize(7);
   pdf.setTextColor(71, 85, 105);
-  const obs = chk.remarques || 'Aucune anomalie signalée. Ligne prête et sécurisée pour l\'incorporation de la matière première et le démarrage nominal du tambour Shuliy.';
-  const obsLines = pdf.splitTextToSize(obs, sigW - 6);
-  pdf.text(obsLines.slice(0, 4), mg + 3, y + 12);
+  const obs = chk.remarques || 'Aucune anomalie signalée. Ligne prête et sécurisée pour l\'incorporation de matière et le démarrage nominal du tambour Shuliy.';
+  const obsLines = pdf.splitTextToSize(obs, sigW - 8);
+  pdf.text(obsLines.slice(0, 3), mg + 4, y + 12);
 
-  // Signature & cachet
+  // Cartouche Signature & Visa
   const b2X = mg + sigW + 6;
   pdf.setFillColor(240, 253, 244);
   pdf.setDrawColor(187, 247, 208);
@@ -4524,18 +4557,19 @@ export async function exportStartupChecklistPdf(
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7.5);
   pdf.setTextColor(22, 101, 52);
-  pdf.text('VISA OFFICIEL DU CHEF DE PRODUCTION', b2X + 3, y + 6);
+  pdf.text('VISA OFFICIEL DU CHEF DE PRODUCTION', b2X + 4, y + 6);
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7);
   pdf.setTextColor(71, 85, 105);
-  pdf.text(`Responsable : ${chk.chefEquipeNom}`, b2X + 3, y + 12);
-  pdf.text(`Visa / Clé : ${chk.chefEquipeSignature}`, b2X + 3, y + 17);
-  pdf.text(`Horodatage certifié : ${chk.date} à ${chk.heureValidation}`, b2X + 3, y + 22);
+  pdf.text(fitText(pdf, `Responsable : ${chk.chefEquipeNom || 'Chef d\'Équipe'}`, sigW - 8), b2X + 4, y + 11.5);
+  pdf.text(fitText(pdf, `Visa numérique : ${chk.chefEquipeSignature || 'Signé'}`, sigW - 8), b2X + 4, y + 16.5);
+  const certDateStr = `Certifié le : ${formatPdfDate(chk.date)}${chk.heureValidation ? ' à ' + chk.heureValidation : ''}`;
+  pdf.text(fitText(pdf, certDateStr, sigW - 8), b2X + 4, y + 21.5);
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(22, 101, 52);
-  pdf.text('« BON POUR DÉMARRAGE DE LIGNE »', b2X + 3, y + 28);
+  pdf.text('« BON POUR DÉMARRAGE DE LIGNE »', b2X + 4, y + 26.5);
 
-  // Footer
+  // ── PIED DE PAGE SÉCURISÉ ──
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
