@@ -3,18 +3,20 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { 
   ProductionShiftRecord, ShiftType, ShiftValidationStatus,
-  QualityControlRecord, MachineIncidentRecord, DefautQualiteType, IncidentNatureType
+  QualityControlRecord, MachineIncidentRecord, DefautQualiteType, IncidentNatureType,
+  MaterialExitRequest
 } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { ExportPdfButton } from '../../components/common/ExportPdfButton';
-import { exportProductionPdf, exportFicheJournalierePdf, exportQualityControlPdf, exportMachineIncidentPdf } from '../../services/pdfExport';
+import { exportProductionPdf, exportFicheJournalierePdf, exportQualityControlPdf, exportMachineIncidentPdf, exportBonSortieProductionPdf } from '../../services/pdfExport';
+import { PrintConfirmModal } from '../../components/common/PrintConfirmModal';
 import { 
   Gauge, TrendingUp, AlertTriangle, CheckCircle2, Clock, 
   Layers, Zap, Droplets, RefreshCw, Plus, Filter, Factory,
   BarChart3, Activity, Award, ShieldAlert, Check, X, Wrench, Bug, FileText,
   ClipboardList, Power, WashingMachine, ShieldCheck, AlertOctagon, Unlock, BookOpen,
   Calendar, CheckSquare, Search, ArrowRight, Eye, Shield, AlertCircle, Info, ChevronDown,
-  Boxes, PackageCheck, Truck, Package, Printer, Download
+  Boxes, PackageCheck, Truck, Package, Printer, Download, Lock
 } from 'lucide-react';
 import { 
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, 
@@ -40,6 +42,7 @@ export const ProductiviteModule: React.FC = () => {
   // ── Navigation entre onglets du Module 2 (Ordonnée selon la Procédure Obligatoire) ───
   type TabType = 
     | 'PROCEDURE_DEMARRAGE'
+    | 'EXPRESSION_BESOINS'
     | 'FICHES_JOURNALIERES'
     | 'AUDIT_CONTROLE_OP'
     | 'STRATEGIE_PERFORMANCE'
@@ -55,6 +58,28 @@ export const ProductiviteModule: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabType>('PROCEDURE_DEMARRAGE');
 
   const startupChecklists = useLiveQuery(() => db.startupChecklists.orderBy('date').reverse().toArray()) || [];
+  const materialExitRequests = useLiveQuery(() => db.materialExitRequests.orderBy('date').reverse().toArray()) || [];
+
+  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+
+  const checklistAujourdhui = useMemo(() => {
+    return startupChecklists.find(c => c.date === todayStr && c.statutValidation === 'VALIDE');
+  }, [startupChecklists, todayStr]);
+
+  // ── Modal & État Expression des Besoins (Étape 2) ──
+  const [showExpressionModal, setShowExpressionModal] = useState(false);
+  const [pendingPrintDemande, setPendingPrintDemande] = useState<MaterialExitRequest | null>(null);
+  const [expressionForm, setExpressionForm] = useState({
+    categorie: 'MATIERE_PREMIERE' as 'MATIERE_PREMIERE' | 'ADDITIF',
+    mpId: 'mp-occ-01',
+    mpNom: 'Balles Cartons Recyclés OCC 100%',
+    quantiteKgDemandee: 1500,
+    unite: 'Kg',
+    destinationLigne: 'Hydrapulpeur Shuliy (Alimentation continue)',
+    shift: 'SHIFT_UNIQUE_JOURNEE' as ShiftType,
+    demandeurNom: 'Chef d\'Équipe Production Usine',
+    motifBesoins: 'Expression de besoin matière première pour shift unique journalier (Objectif 11 900 alvéoles)'
+  });
 
   // ── Maintenance Préventive : Compteurs d'heures machines ────────────
   const [heuresMoules, setHeuresMoules] = useState<number>(() => {
@@ -92,7 +117,6 @@ export const ProductiviteModule: React.FC = () => {
   const CIBLE_MOIS = CIBLE_JOUR * (factorySettings?.joursProductionParMois || 26); // 26 jours = 309 400 alvéoles/mois
 
   // ── Filtres de liste ────────────────────────────────────────────────
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
   const [selectedShiftFilter, setSelectedShiftFilter] = useState<string>('TOUS');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('TOUS');
 
@@ -728,6 +752,50 @@ export const ProductiviteModule: React.FC = () => {
     heureDescente: '14:05'
   });
 
+  // ── Handler Soumission Expression des Besoins (Étape 2) ──
+  const handleCreateExpressionBesoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const now = new Date();
+      const currentDateStr = now.toISOString().slice(0, 10);
+      const currentTimeStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      const numDemande = `DSM-${currentDateStr.replace(/-/g, '')}-${String(materialExitRequests.length + 1).padStart(2, '0')}`;
+
+      const newReq: MaterialExitRequest = {
+        id: `dsm-prod-${Date.now()}`,
+        numeroDemande: numDemande,
+        date: currentDateStr,
+        heure: currentTimeStr,
+        mpId: expressionForm.mpId,
+        mpNom: expressionForm.mpNom,
+        quantiteKgDemandee: Number(expressionForm.quantiteKgDemandee),
+        shift: expressionForm.shift,
+        ligneProduction: expressionForm.destinationLigne,
+        demandeurNom: checklistAujourdhui?.chefEquipeNom || expressionForm.demandeurNom,
+        motifBesoins: expressionForm.motifBesoins,
+        statut: 'EN_ATTENTE_AUTORISATION',
+        observations: `Demande émise depuis la Production & TRS suite à la checklist validée (${checklistAujourdhui?.id || 'OK'}).`
+      };
+
+      await db.materialExitRequests.add(newReq);
+
+      await db.auditLogs.add({
+        id: `audit-dsm-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        userNom: checklistAujourdhui?.chefEquipeNom || expressionForm.demandeurNom,
+        userRole: 'RESPONSABLE_PRODUCTION',
+        action: 'CREATION_EXPRESSION_BESOIN',
+        entite: 'STOCK',
+        description: `Demande d'expression des besoins ${numDemande} soumise au magasin : ${newReq.quantiteKgDemandee} ${expressionForm.unite} de ${newReq.mpNom} pour ${newReq.ligneProduction}.`
+      });
+
+      setShowExpressionModal(false);
+      setPendingPrintDemande(newReq);
+    } catch (err: any) {
+      alert("Erreur lors de l'enregistrement de l'expression de besoin : " + err?.message);
+    }
+  };
+
   // ── 5.6 Indicateurs Automatisés (Journalier / Hebdo / Mensuel) ─────
   type TimeScale = 'JOUR' | 'SEMAINE' | 'MOIS';
   const [kpiScale, setKpiScale] = useState<TimeScale>('JOUR');
@@ -860,6 +928,30 @@ export const ProductiviteModule: React.FC = () => {
         </button>
 
         <button
+          onClick={() => setActiveTab('EXPRESSION_BESOINS')}
+          className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all shrink-0 flex items-center gap-2 ${
+            activeTab === 'EXPRESSION_BESOINS'
+              ? 'bg-amber-600 text-white shadow-md'
+              : checklistAujourdhui
+                ? 'bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200'
+                : 'bg-slate-100 text-slate-400 border border-slate-200 opacity-80'
+          }`}
+          title={checklistAujourdhui ? "Expression des besoins matières & additifs" : "Veuillez d'abord valider la checklist de démarrage"}
+        >
+          {checklistAujourdhui ? (
+            <ClipboardList className="w-4 h-4 text-amber-300" />
+          ) : (
+            <Lock className="w-4 h-4 text-slate-400" />
+          )}
+          <span>2. Expression des Besoins</span>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+            checklistAujourdhui ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-500'
+          }`}>
+            Étape 2 {checklistAujourdhui ? '✓' : '🔒'}
+          </span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('FICHES_JOURNALIERES')}
           className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all shrink-0 flex items-center gap-2 ${
             activeTab === 'FICHES_JOURNALIERES'
@@ -868,7 +960,7 @@ export const ProductiviteModule: React.FC = () => {
           }`}
         >
           <FileText className="w-4 h-4" />
-          <span>2. Fiches Opérationnelles (1 à 6)</span>
+          <span>3. Fiches Opérationnelles (1 à 6)</span>
         </button>
 
         <button
@@ -880,7 +972,7 @@ export const ProductiviteModule: React.FC = () => {
           }`}
         >
           <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          <span>3. Audit & Contrôle (7 Outils)</span>
+          <span>4. Audit & Contrôle (7 Outils)</span>
         </button>
 
         <button
@@ -892,7 +984,7 @@ export const ProductiviteModule: React.FC = () => {
           }`}
         >
           <Award className="w-4 h-4" />
-          <span>4. Stratégie & Primes</span>
+          <span>5. Stratégie & Primes</span>
         </button>
 
         <button
@@ -990,11 +1082,205 @@ export const ProductiviteModule: React.FC = () => {
           CONTENU : ÉTAPE 1 OBLIGATOIRE - PROCÉDURE DE DÉMARRAGE LIGNE
           ══════════════════════════════════════════════════════════════════ */}
       {activeTab === 'PROCEDURE_DEMARRAGE' && (
-        <ProcedureDemarrageSection onWorkflowUnlocked={() => setActiveTab('FICHES_JOURNALIERES')} />
+        <ProcedureDemarrageSection onWorkflowUnlocked={() => setActiveTab('EXPRESSION_BESOINS')} />
       )}
 
       {/* ══════════════════════════════════════════════════════════════════
-          CONTENU : ÉTAPE 2 - LES 6 FICHES OPÉRATIONNELLES JOURNALIÈRES
+          CONTENU : ÉTAPE 2 - EXPRESSION DES BESOINS DE PRODUCTION
+          (ACCESSIBLE UNIQUEMENT APRÈS VALIDATION DE LA CHECKLIST DE DÉMARRAGE)
+          ══════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'EXPRESSION_BESOINS' && (
+        <div className="space-y-6 animate-fadeIn">
+          {!checklistAujourdhui ? (
+            <div className="bg-amber-50 border-2 border-amber-300 rounded-3xl p-8 text-center max-w-2xl mx-auto space-y-4 shadow-sm my-6">
+              <div className="w-16 h-16 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto shadow-inner">
+                <Lock className="w-8 h-8" />
+              </div>
+              <div className="space-y-1.5">
+                <span className="px-3 py-1 rounded-full text-xs font-black bg-amber-200 text-amber-900 uppercase tracking-wider">
+                  Accès Verrouillé • Procédure Séquentielle Usine
+                </span>
+                <h3 className="text-lg font-black text-slate-900 mt-2">
+                  Checklist de Démarrage Non Validée
+                </h3>
+                <p className="text-xs text-slate-600 max-w-lg mx-auto leading-relaxed">
+                  Conformément au protocole d'exploitation de <strong>BS ALVÉOLES DU SÉNÉGAL SARL</strong>, le Chef d'Équipe / Responsable de Production doit impérativement avoir inspecté et validé la checklist des 10 points de contrôle avant de pouvoir émettre toute expression des besoins en matières premières ou additifs.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('PROCEDURE_DEMARRAGE')}
+                className="px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-lg inline-flex items-center gap-2 transition-all cursor-pointer active:scale-95"
+              >
+                <Power className="w-4 h-4" />
+                <span>Accéder à la Procédure de Démarrage Ligne</span>
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* Bannière de l'Étape 2 Validée */}
+              <div className="bg-gradient-to-r from-amber-950 via-slate-900 to-slate-950 rounded-3xl p-6 text-white shadow-xl border border-amber-800/40 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="px-3 py-1 rounded-full bg-emerald-500 text-slate-950 text-xs font-black">
+                      ✓ Checklist Validée ({checklistAujourdhui.heureValidation})
+                    </span>
+                    <span className="px-3 py-1 rounded-full bg-amber-500 text-slate-950 text-xs font-black">
+                      Étape 2 : Expression des Besoins
+                    </span>
+                  </div>
+                  <h3 className="text-xl font-black tracking-tight">
+                    Expression des Besoins de Production (Matières & Additifs)
+                  </h3>
+                  <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
+                    Émise par le Chef d'Équipe (<strong>{checklistAujourdhui.chefEquipeNom}</strong>) pour approvisionner le pulpeur et les cuves de préparation. Toute demande émise ici est immédiatement transmise au Magasin pour préparation, validation et déstockage officiel.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowExpressionModal(true)}
+                  className="px-5 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg flex items-center gap-2 shrink-0 self-start md:self-auto active:scale-95 transition-all cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>+ Exprimer un Besoin Matière / Additif</span>
+                </button>
+              </div>
+
+              {/* Tableau des Demandes d'Expression des Besoins */}
+              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-black text-slate-900">
+                      Registre des Expressions des Besoins Émises ({materialExitRequests.length})
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Circuit officiel : Production (Émission) → Magasin (Validation & Déstockage)
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+                      {materialExitRequests.filter(r => r.statut === 'EN_ATTENTE_AUTORISATION').length} en attente magasin
+                    </span>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-100">
+                      <tr>
+                        <th className="py-3 px-5">Réf & Horodatage</th>
+                        <th className="py-3 px-4">Matière / Additif</th>
+                        <th className="py-3 px-4 text-center">Quantité</th>
+                        <th className="py-3 px-4">Destination & Shift</th>
+                        <th className="py-3 px-4">Chef Demandeur</th>
+                        <th className="py-3 px-4 text-center">Statut Magasin</th>
+                        <th className="py-3 px-5 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium">
+                      {materialExitRequests.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-8 text-center text-slate-400">
+                            Aucune expression des besoins enregistrée pour le moment. Cliquez sur « + Exprimer un Besoin Matière / Additif ».
+                          </td>
+                        </tr>
+                      ) : (
+                        materialExitRequests.map(req => {
+                          const isEnAttente = req.statut === 'EN_ATTENTE_AUTORISATION';
+                          const isApprouvee = req.statut === 'APPROUVEE_DESTOCKEE';
+
+                          return (
+                            <tr key={req.id} className="hover:bg-slate-50/80 transition-colors">
+                              <td className="py-3.5 px-5">
+                                <span className="font-bold text-slate-900 font-mono">{req.numeroDemande}</span>
+                                <div className="text-[10px] text-slate-500 font-semibold">
+                                  {req.date} {req.heure ? `à ${req.heure}` : ''}
+                                </div>
+                              </td>
+                              <td className="py-3.5 px-4">
+                                <strong className="text-slate-900 block">{req.mpNom}</strong>
+                                <span className="text-[10px] text-slate-500 truncate max-w-xs block">
+                                  {req.motifBesoins}
+                                </span>
+                              </td>
+                              <td className="py-3.5 px-4 text-center font-black text-amber-700 text-sm">
+                                {req.quantiteKgDemandee.toLocaleString()} {req.mpNom.toLowerCase().includes('eau') || req.mpNom.toLowerCase().includes('mousse') ? 'L' : 'kg'}
+                              </td>
+                              <td className="py-3.5 px-4">
+                                <div className="font-bold text-slate-800 text-[11px]">{req.ligneProduction}</div>
+                                <span className="text-[10px] text-slate-400 font-semibold">{req.shift}</span>
+                              </td>
+                              <td className="py-3.5 px-4">
+                                <div className="font-bold text-slate-800">{req.demandeurNom}</div>
+                                <span className="text-[10px] text-slate-400">Chef de Production</span>
+                              </td>
+                              <td className="py-3.5 px-4 text-center">
+                                {isEnAttente ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300">
+                                    <Clock className="w-3 h-3 text-amber-600" />
+                                    En attente magasinier
+                                  </span>
+                                ) : isApprouvee ? (
+                                  <div>
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                      Validée & Déstockée
+                                    </span>
+                                    <div className="text-[9px] text-slate-400 mt-0.5 font-medium">
+                                      Par {req.autorisePar || 'Magasinier'}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-red-100 text-red-800">
+                                    Rejetée
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    exportBonSortieProductionPdf({
+                                      numeroDemande: req.numeroDemande,
+                                      date: req.date,
+                                      heure: req.heure,
+                                      mpNom: req.mpNom,
+                                      quantite: req.quantiteKgDemandee,
+                                      unite: req.mpNom.toLowerCase().includes('eau') || req.mpNom.toLowerCase().includes('mousse') ? 'Litre' : 'Kg',
+                                      shift: req.shift,
+                                      ligneProduction: req.ligneProduction,
+                                      demandeurNom: req.demandeurNom,
+                                      demandeurPoste: 'Chef d\'Équipe / Responsable de Production',
+                                      motifBesoins: req.motifBesoins,
+                                      autorisePar: req.autorisePar,
+                                      dateAutorisation: req.dateAutorisation,
+                                      heureAutorisation: req.heureAutorisation,
+                                      statut: req.statut
+                                    });
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-[10px] inline-flex items-center gap-1 transition-all shadow-xs cursor-pointer"
+                                  title="Télécharger / Imprimer la Fiche A4"
+                                >
+                                  <Printer className="w-3 h-3 text-white" />
+                                  <span>Fiche A4</span>
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════════
+          CONTENU : ÉTAPE 3 - LES 6 FICHES OPÉRATIONNELLES JOURNALIÈRES
           ══════════════════════════════════════════════════════════════════ */}
       {activeTab === 'FICHES_JOURNALIERES' && (
         <FichesOperationnellesSection />
@@ -3122,6 +3408,245 @@ export const ProductiviteModule: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* ── MODAL NOUVELLE EXPRESSION DE BESOINS (PRODUCTION) ── */}
+      {showExpressionModal && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto overscroll-contain animate-fadeIn">
+          <div className="bg-white rounded-3xl max-w-xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 my-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-2xl bg-amber-100 text-amber-800">
+                  <ClipboardList className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Nouvelle Expression des Besoins</h3>
+                  <p className="text-xs text-slate-500">Approvisionnement Ligne Shuliy (Étape 2)</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowExpressionModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-2 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateExpressionBesoin} className="mt-4 space-y-4">
+              <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1">
+                <span className="font-black flex items-center gap-1 text-[11px] text-amber-900">
+                  <ShieldCheck className="w-3.5 h-3.5 text-amber-700" />
+                  Règle de Production :
+                </span>
+                <p className="text-[11px] leading-relaxed">
+                  Cette demande sera transmise au <strong>Magasinier</strong> pour validation physique et déstockage. Le bon provisoire d'expression des besoins peut être imprimé ou téléchargé dès validation.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Catégorie de Besoin *</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExpressionForm(prev => ({
+                        ...prev,
+                        categorie: 'MATIERE_PREMIERE',
+                        mpId: 'mp-occ-01',
+                        mpNom: 'Balles Cartons Recyclés OCC 100%',
+                        unite: 'Kg',
+                        destinationLigne: 'Hydrapulpeur Shuliy (Alimentation continue)'
+                      }));
+                    }}
+                    className={`py-2 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                      expressionForm.categorie === 'MATIERE_PREMIERE'
+                        ? 'bg-amber-500 text-white border-amber-600 shadow-sm'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    📦 Matière Première (Cartons / Papiers)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExpressionForm(prev => ({
+                        ...prev,
+                        categorie: 'ADDITIF',
+                        mpId: 'mp-amidon-cat-04',
+                        mpNom: 'Amidon Cationique (Résistance & Rétention)',
+                        unite: 'Kg',
+                        destinationLigne: 'Cuve d\'Homogénéisation Shuliy (Dosage)'
+                      }));
+                    }}
+                    className={`py-2 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                      expressionForm.categorie === 'ADDITIF'
+                        ? 'bg-indigo-600 text-white border-indigo-700 shadow-sm'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    🧪 Additif Chimique / Eau
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Désignation de la Matière / Additif *</label>
+                {expressionForm.categorie === 'MATIERE_PREMIERE' ? (
+                  <select
+                    value={expressionForm.mpId}
+                    onChange={e => {
+                      const id = e.target.value;
+                      const nom = id === 'mp-occ-01' ? 'Balles Cartons Recyclés OCC 100%' :
+                        id === 'mp-kraft-02' ? 'Chutes & Rognures Kraft Pur' : 'Vieux Papiers & Journaux Recyclés';
+                      setExpressionForm(prev => ({ ...prev, mpId: id, mpNom: nom }));
+                    }}
+                    className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300 bg-white"
+                  >
+                    <option value="mp-occ-01">Balles Cartons Recyclés OCC 100%</option>
+                    <option value="mp-kraft-02">Chutes & Rognures Kraft Pur</option>
+                    <option value="mp-journaux-03">Vieux Papiers & Journaux Recyclés</option>
+                  </select>
+                ) : (
+                  <select
+                    value={expressionForm.mpId}
+                    onChange={e => {
+                      const id = e.target.value;
+                      const nom = id === 'mp-amidon-cat-04' ? 'Amidon Cationique (Résistance & Rétention)' :
+                        id === 'mp-akd-03' ? 'Résine Hydrofuge AKD (Agent imperméabilisant)' :
+                        id === 'mp-cmc-05' ? 'Carboxyméthylcellulose CMC (Liant structurel)' :
+                        id === 'mp-talc-06' ? 'Talc Industriel Fin 3000 mesh (Lissage & Charge)' :
+                        id === 'mp-defoamer-07' ? 'Anti-Mousse Défoamer Silicosé' :
+                        'Eau Industrielle de Procédé';
+                      const unite = (id === 'mp-eau-08' || id === 'mp-defoamer-07') ? 'Litre' : 'Kg';
+                      setExpressionForm(prev => ({ ...prev, mpId: id, mpNom: nom, unite }));
+                    }}
+                    className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300 bg-white"
+                  >
+                    <option value="mp-amidon-cat-04">Amidon Cationique (Résistance & Rétention)</option>
+                    <option value="mp-akd-03">Résine Hydrofuge AKD (Agent imperméabilisant)</option>
+                    <option value="mp-cmc-05">Carboxyméthylcellulose CMC (Liant structurel)</option>
+                    <option value="mp-talc-06">Talc Industriel Fin 3000 mesh (Lissage & Charge)</option>
+                    <option value="mp-defoamer-07">Anti-Mousse Défoamer Silicosé</option>
+                    <option value="mp-eau-08">Eau Industrielle de Procédé</option>
+                  </select>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Quantité Demandée ({expressionForm.unite}) *
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={expressionForm.quantiteKgDemandee}
+                    onChange={e => setExpressionForm(prev => ({ ...prev, quantiteKgDemandee: Number(e.target.value) }))}
+                    className="w-full text-xs font-black p-2.5 rounded-xl border border-slate-300 bg-white"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Organisation du Shift *</label>
+                  <select
+                    value={expressionForm.shift}
+                    onChange={e => setExpressionForm(prev => ({ ...prev, shift: e.target.value as ShiftType }))}
+                    className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300 bg-white"
+                  >
+                    <option value="SHIFT_UNIQUE_JOURNEE">Shift Unique (08h00 – 17h00)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Destination de la Matière sur Ligne *</label>
+                <input
+                  type="text"
+                  value={expressionForm.destinationLigne}
+                  onChange={e => setExpressionForm(prev => ({ ...prev, destinationLigne: e.target.value }))}
+                  className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300 bg-white"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Chef Demandeur *</label>
+                  <input
+                    type="text"
+                    value={expressionForm.demandeurNom}
+                    onChange={e => setExpressionForm(prev => ({ ...prev, demandeurNom: e.target.value }))}
+                    className="w-full text-xs font-black p-2.5 rounded-xl border border-slate-300 bg-slate-50"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Statut Initial</label>
+                  <span className="w-full text-xs font-bold p-2.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 block text-center">
+                    En attente validation magasin
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Motif / Justification du Besoin</label>
+                <input
+                  type="text"
+                  value={expressionForm.motifBesoins}
+                  onChange={e => setExpressionForm(prev => ({ ...prev, motifBesoins: e.target.value }))}
+                  className="w-full text-xs font-medium p-2.5 rounded-xl border border-slate-300 bg-white"
+                  placeholder="Ex: Approvisionnement shift unique pour lot 11 900 alvéoles"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowExpressionModal(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-600 font-bold text-xs hover:bg-slate-50 cursor-pointer"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md transition-all cursor-pointer active:scale-95"
+                >
+                  Transmettre au Magasinier & Imprimer
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL CONFIRMATION IMPRESSION DEMANDE DE SORTIE ── */}
+      <PrintConfirmModal
+        isOpen={!!pendingPrintDemande}
+        title="Expression des Besoins Transmise au Magasin"
+        subtitle="Votre demande a été enregistrée avec succès. Vous pouvez imprimer ou télécharger le justificatif d'émission."
+        reference={pendingPrintDemande?.numeroDemande}
+        dateHeure={pendingPrintDemande ? `${pendingPrintDemande.date} à ${pendingPrintDemande.heure}` : undefined}
+        details={pendingPrintDemande ? `${pendingPrintDemande.quantiteKgDemandee} ${pendingPrintDemande.mpNom.toLowerCase().includes('eau') || pendingPrintDemande.mpNom.toLowerCase().includes('mousse') ? 'L' : 'kg'} de ${pendingPrintDemande.mpNom} vers ${pendingPrintDemande.ligneProduction}` : undefined}
+        onPrint={() => {
+          if (!pendingPrintDemande) return;
+          exportBonSortieProductionPdf({
+            numeroDemande: pendingPrintDemande.numeroDemande,
+            date: pendingPrintDemande.date,
+            heure: pendingPrintDemande.heure,
+            mpNom: pendingPrintDemande.mpNom,
+            quantite: pendingPrintDemande.quantiteKgDemandee,
+            unite: pendingPrintDemande.mpNom.toLowerCase().includes('eau') || pendingPrintDemande.mpNom.toLowerCase().includes('mousse') ? 'Litre' : 'Kg',
+            shift: pendingPrintDemande.shift,
+            ligneProduction: pendingPrintDemande.ligneProduction,
+            demandeurNom: pendingPrintDemande.demandeurNom,
+            demandeurPoste: 'Chef d\'Équipe / Responsable de Production',
+            motifBesoins: pendingPrintDemande.motifBesoins,
+            statut: pendingPrintDemande.statut
+          });
+        }}
+        onClose={() => setPendingPrintDemande(null)}
+        printButtonText="Imprimer / Télécharger la Fiche A4"
+      />
 
     </div>
   );

@@ -125,15 +125,15 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
     uniteMesure: 'Kg',
     magasinierReception: 'Modou Faye (Magasinier Usine)',
     observations: 'Réception brute sur quai. Tri obligatoire avant admission en stock utile.',
-    // Géolocalisation & Itinéraire GPS (CDC & Audio Client)
-    latitude: '14.716700',
-    longitude: '-17.467700',
-    altitude: '24 m'
+    // Géolocalisation & Itinéraire GPS (Optionnelle)
+    latitude: '',
+    longitude: '',
+    altitude: ''
   });
 
   const [isCapturingGps, setIsCapturingGps] = useState(false);
 
-  // Capture GPS avec calcul de l'altitude et localisation de l'itinéraire
+  // Capture GPS avec calcul de l'altitude et localisation de l'itinéraire (Optionnelle)
   const handleCaptureGps = () => {
     if (!navigator.geolocation) {
       alert("La géolocalisation n'est pas supportée par votre navigateur.");
@@ -157,7 +157,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
         setIsCapturingGps(false);
       },
       (err) => {
-        alert("Information GPS : " + err.message + ". Des coordonnées par défaut (Dakar) sont appliquées.");
+        alert("Information GPS : " + err.message + ". La saisie des coordonnées reste optionnelle.");
         setIsCapturingGps(false);
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
@@ -643,14 +643,14 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
       numeroBonPesee: mpEntreeForm.numeroBonPesee,
       numeroFactureFournisseur: mpEntreeForm.numeroFactureFournisseur,
 
-      // Géolocalisation & Itinéraire GPS (CDC & Spécification Client)
-      latitude: mpEntreeForm.latitude,
-      longitude: mpEntreeForm.longitude,
-      altitude: mpEntreeForm.altitude,
-      coordonneesGPS: mpEntreeForm.latitude && mpEntreeForm.longitude ? {
-        latitude: parseFloat(mpEntreeForm.latitude) || 14.7167,
-        longitude: parseFloat(mpEntreeForm.longitude) || -17.4677,
-        altitude: parseFloat(mpEntreeForm.altitude) || 24
+      // Géolocalisation & Itinéraire GPS (Optionnelle)
+      latitude: mpEntreeForm.latitude.trim() || undefined,
+      longitude: mpEntreeForm.longitude.trim() || undefined,
+      altitude: mpEntreeForm.altitude.trim() || undefined,
+      coordonneesGPS: (mpEntreeForm.latitude.trim() && mpEntreeForm.longitude.trim()) ? {
+        latitude: parseFloat(mpEntreeForm.latitude) || 0,
+        longitude: parseFloat(mpEntreeForm.longitude) || 0,
+        altitude: parseFloat(mpEntreeForm.altitude) || 0
       } : undefined,
       
       // Collecte Usine
@@ -2877,53 +2877,109 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                               </span>
                             </td>
                             <td className="py-3.5 px-4">
-                              <div className="font-bold text-slate-800">{req.autorisePar || 'Modou Faye (Assistant)'}</div>
-                              <span className="text-[10px] text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded font-bold block mt-0.5">
-                                Validé le {req.dateAutorisation || req.date} {req.heureAutorisation ? `à ${req.heureAutorisation}` : ''}
-                              </span>
-                            </td>
-                            <td className="py-3.5 px-4 text-center">
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">
-                                <CheckSquare className="w-3 h-3 text-emerald-600" />
-                                Réception attestée
-                              </span>
-                              {(req.heureReception || req.heureAutorisation) && (
-                                <div className="text-[9px] text-slate-400 mt-0.5">
-                                  à {req.heureReception || req.heureAutorisation}
-                                </div>
+                              {req.statut === 'EN_ATTENTE_AUTORISATION' ? (
+                                <span className="text-[10px] text-amber-700 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200 font-bold block">
+                                  ⏳ En attente validation
+                                </span>
+                              ) : (
+                                <>
+                                  <div className="font-bold text-slate-800">{req.autorisePar || 'Modou Faye (Assistant)'}</div>
+                                  <span className="text-[10px] text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded font-bold block mt-0.5">
+                                    Validé le {req.dateAutorisation || req.date} {req.heureAutorisation ? `à ${req.heureAutorisation}` : ''}
+                                  </span>
+                                </>
                               )}
                             </td>
-                            <td className="py-3.5 px-5 text-right">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  exportBonSortieProductionPdf({
-                                    numeroDemande: req.numeroDemande,
-                                    date: req.date,
-                                    heure: req.heure,
-                                    mpNom: req.mpNom,
-                                    quantite: req.quantiteKgDemandee,
-                                    unite: 'Kg',
-                                    shift: req.shift,
-                                    ligneProduction: req.ligneProduction,
-                                    demandeurNom: req.demandeurNom,
-                                    demandeurPoste: 'Responsable de Production',
-                                    motifBesoins: req.motifBesoins,
-                                    autorisePar: req.autorisePar || 'Modou Faye',
-                                    dateAutorisation: req.dateAutorisation || req.date,
-                                    heureAutorisation: req.heureAutorisation,
-                                    dateReception: req.dateReception || req.date,
-                                    heureReception: req.heureReception || req.heureAutorisation || req.heure,
-                                    receptionnePar: req.receptionnePar || req.demandeurNom,
-                                    statut: req.statut
-                                  });
-                                }}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-sm transition-all active:scale-95"
-                                title="Imprimer le Bon Officiel avec Date & Heure Réception et Date & Heure Validation"
-                              >
-                                <Printer className="w-3 h-3" />
-                                <span>Imprimer Bon</span>
-                              </button>
+                            <td className="py-3.5 px-4 text-center">
+                              {req.statut === 'EN_ATTENTE_AUTORISATION' ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300">
+                                  <Clock className="w-3 h-3 text-amber-600" />
+                                  À déstocker
+                                </span>
+                              ) : (
+                                <>
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">
+                                    <CheckSquare className="w-3 h-3 text-emerald-600" />
+                                    Réception attestée
+                                  </span>
+                                  {(req.heureReception || req.heureAutorisation) && (
+                                    <div className="text-[9px] text-slate-400 mt-0.5">
+                                      à {req.heureReception || req.heureAutorisation}
+                                    </div>
+                                  )}
+                                </>
+                              )}
+                            </td>
+                            <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-1.5">
+                                {req.statut === 'EN_ATTENTE_AUTORISATION' && (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      const now = new Date();
+                                      const dateStr = now.toISOString().slice(0, 10);
+                                      const timeStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+                                      const updatedReq: MaterialExitRequest = {
+                                        ...req,
+                                        statut: 'APPROUVEE_DESTOCKEE',
+                                        autorisePar: 'Modou Faye (Magasinier Usine)',
+                                        dateAutorisation: dateStr,
+                                        heureAutorisation: timeStr,
+                                        dateReception: dateStr,
+                                        heureReception: timeStr,
+                                        receptionnePar: req.demandeurNom,
+                                        numeroBonSortieGenere: req.numeroDemande
+                                      };
+                                      await db.materialExitRequests.put(updatedReq);
+                                      await db.auditLogs.add({
+                                        id: `audit-val-${Date.now()}`,
+                                        timestamp: now.toISOString(),
+                                        userNom: 'Modou Faye (Magasinier Usine)',
+                                        userRole: 'RESPONSABLE_STOCK',
+                                        action: 'VALIDATION_SORTIE_STOCK',
+                                        entite: 'STOCK',
+                                        description: `Sortie ${req.numeroDemande} validée et déstockée pour ${req.demandeurNom} (${req.quantiteKgDemandee} kg/L de ${req.mpNom}).`
+                                      });
+                                      setPendingPrintSortie(updatedReq);
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm transition-all active:scale-95 cursor-pointer"
+                                    title="Valider et déstocker physiquement"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    <span>Valider & Déstocker</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    exportBonSortieProductionPdf({
+                                      numeroDemande: req.numeroDemande,
+                                      date: req.date,
+                                      heure: req.heure,
+                                      mpNom: req.mpNom,
+                                      quantite: req.quantiteKgDemandee,
+                                      unite: req.mpNom.toLowerCase().includes('eau') || req.mpNom.toLowerCase().includes('mousse') ? 'Litre' : 'Kg',
+                                      shift: req.shift,
+                                      ligneProduction: req.ligneProduction,
+                                      demandeurNom: req.demandeurNom,
+                                      demandeurPoste: 'Responsable de Production',
+                                      motifBesoins: req.motifBesoins,
+                                      autorisePar: req.autorisePar || 'Modou Faye',
+                                      dateAutorisation: req.dateAutorisation || req.date,
+                                      heureAutorisation: req.heureAutorisation,
+                                      dateReception: req.dateReception || req.date,
+                                      heureReception: req.heureReception || req.heureAutorisation || req.heure,
+                                      receptionnePar: req.receptionnePar || req.demandeurNom,
+                                      statut: req.statut
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-sm transition-all active:scale-95 cursor-pointer"
+                                  title="Imprimer / Télécharger le Bon A4"
+                                >
+                                  <Printer className="w-3 h-3" />
+                                  <span>{req.statut === 'EN_ATTENTE_AUTORISATION' ? 'Demande A4' : 'Bon A4'}</span>
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))
@@ -4662,24 +4718,24 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                     <div>
                       <label className="block text-[11px] font-bold text-slate-700 mb-1 flex items-center gap-1">
                         <MapPin className="w-3.5 h-3.5 text-red-500" />
-                        Localisation / Adresse du Site Collecté
+                        Localisation / Adresse du Site (Optionnelle)
                       </label>
                       <input
                         type="text"
                         value={mpEntreeForm.siteCollecteAdresse}
                         onChange={e => setMpEntreeForm({ ...mpEntreeForm, siteCollecteAdresse: e.target.value })}
-                        placeholder="Ex: Km 24, Rufisque Nord, Dakar"
+                        placeholder="Ex: Km 24, Rufisque Nord, Dakar (Optionnel)"
                         className="w-full text-xs p-2.5 rounded-xl border border-slate-300 font-medium"
                       />
                     </div>
                   </div>
 
-                  {/* Capture Géolocalisation GPS & Itinéraire Google Maps (Exigence Client Audio) */}
+                  {/* Capture Géolocalisation GPS & Itinéraire Google Maps (Optionnelle) */}
                   <div className="p-3.5 rounded-2xl bg-purple-100/70 border border-purple-200 space-y-2.5">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 text-xs font-black text-purple-950">
                         <Compass className="w-4 h-4 text-purple-700 shrink-0" />
-                        <span>Position GPS & Calcul Altitude (Site Collecté)</span>
+                        <span>Position GPS & Calcul Altitude (Optionnelle)</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <button
@@ -4689,7 +4745,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-[11px] font-bold shadow-sm active:scale-95 transition-all"
                         >
                           <Crosshair className={`w-3.5 h-3.5 ${isCapturingGps ? 'animate-spin' : ''}`} />
-                          <span>{isCapturingGps ? 'Capture en cours...' : '📍 Capturer Emplacement GPS'}</span>
+                          <span>{isCapturingGps ? 'Capture en cours...' : '📍 Capturer GPS (Optionnel)'}</span>
                         </button>
                         {mpEntreeForm.latitude && mpEntreeForm.longitude && (
                           <a

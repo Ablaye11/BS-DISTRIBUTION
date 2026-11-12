@@ -5,8 +5,9 @@ import { StartupChecklistRecord, ShiftType } from '../../types';
 import { 
   ShieldCheck, Power, AlertTriangle, CheckCircle2, Clock, 
   UserCheck, FileText, Check, AlertOctagon, History, Printer, Sparkles, ChevronRight,
-  Lock, Unlock
+  Lock, Unlock, Download
 } from 'lucide-react';
+import { exportStartupChecklistPdf } from '../../services/pdfExport';
 
 interface ProcedureDemarrageSectionProps {
   onWorkflowUnlocked?: () => void;
@@ -279,14 +280,23 @@ export const ProcedureDemarrageSection: React.FC<ProcedureDemarrageSectionProps>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              <button
+                type="button"
+                onClick={() => exportStartupChecklistPdf(checklistAujourdhui)}
+                className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center gap-1.5 transition-all shadow-md cursor-pointer"
+                title="Télécharger la fiche officielle en PDF sur ordinateur ou mobile"
+              >
+                <Download className="w-4 h-4" />
+                <span>Télécharger PDF</span>
+              </button>
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/20 flex items-center gap-1.5 transition-all"
+                className="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/20 flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
-                <span>Imprimer l'Audit</span>
+                <span>Imprimer</span>
               </button>
             </div>
           </div>
@@ -649,7 +659,16 @@ export const ProcedureDemarrageSection: React.FC<ProcedureDemarrageSectionProps>
                   )}
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => exportStartupChecklistPdf(item)}
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] inline-flex items-center gap-1 transition-all shadow-xs cursor-pointer"
+                    title="Télécharger cette checklist en PDF"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>PDF</span>
+                  </button>
                   <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-200">
                     Audit certifié
                   </span>

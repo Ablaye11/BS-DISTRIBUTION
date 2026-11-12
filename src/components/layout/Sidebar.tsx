@@ -56,7 +56,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Stock Matières & Additifs',
     sublabel: 'Cartons, papiers & chimie',
     icon: Boxes,
-    roles: ['DIRECTEUR_USINE', 'RESPONSABLE_STOCK', 'RESPONSABLE_PRODUCTION', 'RESPONSABLE_COMMERCIAL', 'COMMERCIAL', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
+    roles: ['DIRECTEUR_USINE', 'RESPONSABLE_STOCK', 'RESPONSABLE_COMMERCIAL', 'COMMERCIAL', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
     color: 'text-orange-400',
   },
   {

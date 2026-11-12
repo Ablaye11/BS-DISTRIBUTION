@@ -27,7 +27,7 @@ import { MobileBottomNav } from './components/layout/MobileBottomNav';
 const ROLE_ALLOWED_TABS: Record<UserRole, ModuleTab[]> = {
   DIRECTEUR_USINE: ['dashboard', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges', 'users', 'parametres', 'audit_logs'],
   SUPER_ADMIN: ['dashboard', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges', 'users', 'parametres', 'audit_logs'],
-  RESPONSABLE_PRODUCTION: ['dashboard', 'stock', 'productivite', 'produits_finis', 'inventaire', 'cahier_charges', 'parametres'],
+  RESPONSABLE_PRODUCTION: ['dashboard', 'productivite', 'produits_finis', 'inventaire', 'cahier_charges', 'parametres'],
   RESPONSABLE_STOCK: ['stock', 'produits_finis', 'inventaire', 'cahier_charges'],
   COMMERCIAL: ['commercial', 'produits_finis', 'stock'],
   RESPONSABLE_COMMERCIAL: ['commercial', 'produits_finis', 'stock', 'cahier_charges', 'parametres'],
@@ -251,6 +251,7 @@ export function App() {
       {/* Barre de navigation mobile ancrée en bas */}
       <MobileBottomNav
         activeTab={activeTab}
+        allowedTabs={allowedTabs}
         onSelectTab={(tab) => {
           setActiveTab(tab);
           setIsMobileMenuOpen(false);

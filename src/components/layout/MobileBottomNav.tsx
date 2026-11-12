@@ -4,6 +4,7 @@ import { LayoutDashboard, Gauge, Boxes, ShoppingBag, Menu, PackageCheck } from '
 
 interface MobileBottomNavProps {
   activeTab: ModuleTab;
+  allowedTabs?: ModuleTab[];
   onSelectTab: (tab: ModuleTab) => void;
   onToggleMenu: () => void;
   isMenuOpen: boolean;
@@ -11,6 +12,7 @@ interface MobileBottomNavProps {
 
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   activeTab,
+  allowedTabs,
   onSelectTab,
   onToggleMenu,
   isMenuOpen
@@ -24,9 +26,13 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     { id: 'menu', label: 'Plus...', icon: Menu },
   ];
 
+  const displayedItems = navItems.filter(
+    item => item.id === 'menu' || !allowedTabs || allowedTabs.includes(item.id as ModuleTab)
+  );
+
   return (
     <nav className="md:hidden fixed bottom-0 left-0 right-0 z-[180] bg-slate-900/95 backdrop-blur-md border-t border-slate-800 text-slate-400 px-2 py-1.5 flex items-center justify-around shadow-2xl safe-area-pb">
-      {navItems.map(item => {
+      {displayedItems.map(item => {
         const Icon = item.icon;
         const isActive = item.id === 'menu' ? isMenuOpen : activeTab === item.id;
 

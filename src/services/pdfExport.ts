@@ -9,7 +9,8 @@ import {
   Invoice, ProductionShiftRecord, WaterRecyclingCycleRecord, AuditLog, 
   DailyOperationalSheetRecord, DeliveryNote, CommercialExitVoucher, 
   CommercialReturnVoucher, CommercialContract, QualityControlRecord,
-  MachineIncidentRecord, StockMovement, Expense, IntrantStockMovement 
+  MachineIncidentRecord, StockMovement, Expense, IntrantStockMovement,
+  StartupChecklistRecord
 } from '../types';
 
 // ── Types ────────────────────────────────────────────────────────────
@@ -1069,10 +1070,10 @@ export async function exportReceptionPdf(rec: any, themeHex: string = '#059669')
     const rdt = rec.rendementTriPourcent !== undefined ? rec.rendementTriPourcent : (rec.quantiteBruteReceptionneeKg > 0 ? Number(((rec.quantiteExploitableKg || 0) / rec.quantiteBruteReceptionneeKg * 100).toFixed(1)) : 0);
     pdf.text(fitText(pdf, `Rendement Net Réel du Tri : ${rdt}%`, halfW), col2TriX, y + 31);
 
-    y += boxTriH + 6;
+    y += boxTriH + 8;
   } else {
     // CAS AVANT TRIAGE : Mention d'attente explicite, interdiction pulpeur
-    const boxTriH = 34;
+    const boxTriH = 38;
     pdf.setFillColor(254, 243, 199);
     pdf.setDrawColor(251, 191, 36);
     pdf.roundedRect(marginL, y, contentW, boxTriH, 2, 2, 'FD');
@@ -1097,7 +1098,7 @@ export async function exportReceptionPdf(rec: any, themeHex: string = '#059669')
     pdf.text('Validation Triage Usine : ', marginL + 4, y + 19);
     pdf.setFont('helvetica', 'bold');
     pdf.setTextColor(185, 28, 28);
-    pdf.text('NON EFFECTUÉ (EN ATTENTE DE PASSAGE TABLE DE TRI)', marginL + 38, y + 19);
+    pdf.text(fitText(pdf, 'NON EFFECTUÉ (EN ATTENTE DE TRI)', halfW - 38), marginL + 38, y + 19);
 
     pdf.setFont('helvetica', 'normal');
     pdf.setTextColor(146, 64, 14);
@@ -1109,21 +1110,20 @@ export async function exportReceptionPdf(rec: any, themeHex: string = '#059669')
     pdf.setTextColor(15, 23, 42);
     pdf.text(fitText(pdf, `Poids Brut Pesé sur Quai : ${formatPdfNumber(rec.quantiteBruteReceptionneeKg)} kg`, halfW), col2TriX, y + 13);
     pdf.setTextColor(180, 83, 9);
-    pdf.text('Conforme Admis Pulpeur : En attente du tri (0 kg admis)', col2TriX, y + 19);
-    pdf.text('Rendement Net Estimé : Non calculé (Tri non validé)', col2TriX, y + 25);
+    pdf.text(fitText(pdf, 'Conforme Admis Pulpeur : 0 kg (En attente du tri)', halfW), col2TriX, y + 19);
+    pdf.text(fitText(pdf, 'Rendement Net Estimé : Non calculé (Tri non validé)', halfW), col2TriX, y + 25);
 
     // Avertissement CDC
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(6.8);
+    pdf.setFont('helvetica', 'italic');
+    pdf.setFontSize(6.5);
     pdf.setTextColor(120, 53, 15);
-    pdf.text('Directive CDC Section 6.2 & 6.3 : Marchandise réceptionnée sous réserve de tri contradictoire. Aucune balle ne doit', marginL + 4, y + 30);
-    pdf.text('être introduite dans le pulpeur sans l\'émission préalable du Certificat de Tri attestant le rendement net conforme.', marginL + 4, y + 33);
+    pdf.text('Directive CDC Section 6.2 & 6.3 : Marchandise réceptionnée sous réserve de tri contradictoire. Aucune balle ne doit', marginL + 4, y + 31);
+    pdf.text('être introduite dans le pulpeur sans l\'émission préalable du Certificat de Tri attestant le rendement net conforme.', marginL + 4, y + 35);
 
-    y += boxTriH + 6;
+    y += boxTriH + 8;
   }
 
   // SIGNATURES ADAPTÉES AVANT / APRÈS TRI
-  y += 18;
   if (isTriEffectue) {
     // 3 blocs de signatures après triage
     const sigW = (contentW - 8) / 3;
@@ -3332,7 +3332,17 @@ export async function exportQualityControlPdf(
 
   // Logo badge
   const logoB64 = await getLogoBase64();
-  drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
+  const textX = drawProfessionalLogoBadge(pdf, logoB64, mg, 4.5, 38, 21);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(11);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 11);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(203, 213, 225);
+  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   // Titre droit
   pdf.setFont('helvetica', 'bold');
@@ -3344,16 +3354,15 @@ export async function exportQualityControlPdf(
   pdf.setFontSize(6.5);
   pdf.setFont('helvetica', 'bold');
   pdf.text(`Enregistré le : ${formatPdfDate(qc.date)} à ${qc.heure}`, pageW - mg, 23, { align: 'right' });
-  pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
 
   // Statut seuil badge
   const seuil = qc.statutSeuil;
   const seuilColor: [number, number, number] = seuil === 'VERT' ? [5, 150, 105] : seuil === 'ORANGE' ? [217, 119, 6] : [220, 38, 38];
   pdf.setFillColor(...seuilColor);
-  pdf.roundedRect(mg, 30, 30, 8, 1.5, 1.5, 'F');
+  pdf.roundedRect(mg, 29, 38, 8, 1.5, 1.5, 'F');
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
   pdf.setTextColor(255, 255, 255);
-  pdf.text(`SEUIL ${seuil}`, mg + 15, 35.5, { align: 'center' });
+  pdf.text(`SEUIL ${seuil}`, mg + 19, 34.5, { align: 'center' });
 
   let y = 50;
 
@@ -3482,7 +3491,17 @@ export async function exportMachineIncidentPdf(
   pdf.rect(0, 0, pageW, 42, 'F');
 
   const logoB64 = await getLogoBase64();
-  drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
+  const textX = drawProfessionalLogoBadge(pdf, logoB64, mg, 4.5, 38, 21);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(11);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 11);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(203, 213, 225);
+  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
   pdf.setTextColor(255, 255, 255);
@@ -3491,14 +3510,13 @@ export async function exportMachineIncidentPdf(
   pdf.text(inc.numeroIncident, pageW - mg, 17, { align: 'right' });
   pdf.setFontSize(6.5); pdf.setFont('helvetica', 'bold');
   pdf.text(`Enregistré le : ${formatPdfDate(inc.date)} | Début : ${inc.heureDebut} | Fin : ${inc.heureFin}`, pageW - mg, 23, { align: 'right' });
-  pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
 
   const statut = inc.statutCloture;
   const statutColor: [number, number, number] = statut === 'CLOTURE' ? [5, 150, 105] : statut === 'RESOLU' ? [59, 130, 246] : [220, 38, 38];
   pdf.setFillColor(...statutColor);
-  pdf.roundedRect(mg, 30, 32, 8, 1.5, 1.5, 'F');
+  pdf.roundedRect(mg, 29, 38, 8, 1.5, 1.5, 'F');
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(255, 255, 255);
-  pdf.text(statut, mg + 16, 35.5, { align: 'center' });
+  pdf.text(statut, mg + 19, 34.5, { align: 'center' });
 
   let y = 50;
 
@@ -3617,7 +3635,17 @@ export async function exportExpensePdf(
   pdf.rect(0, 0, pageW, 42, 'F');
 
   const logoB64 = await getLogoBase64();
-  drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
+  const textX = drawProfessionalLogoBadge(pdf, logoB64, mg, 4.5, 38, 21);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(11);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 11);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(203, 213, 225);
+  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
   pdf.setTextColor(255, 255, 255);
@@ -3626,12 +3654,11 @@ export async function exportExpensePdf(
   pdf.text(expense.id.toUpperCase(), pageW - mg, 17, { align: 'right' });
   pdf.setFontSize(6.5); pdf.setFont('helvetica', 'bold');
   pdf.text(`Enregistré le : ${formatPdfDate(expense.date)}${expense.heure ? ' à ' + expense.heure : ''}`, pageW - mg, 23, { align: 'right' });
-  pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
 
   pdf.setFillColor(124, 58, 237);
-  pdf.roundedRect(mg, 30, 32, 8, 1.5, 1.5, 'F');
+  pdf.roundedRect(mg, 29, 38, 8, 1.5, 1.5, 'F');
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7); pdf.setTextColor(255, 255, 255);
-  pdf.text(expense.categorie.replace(/_/g, ' ').toUpperCase(), mg + 16, 35.5, { align: 'center' });
+  pdf.text(fitText(pdf, expense.categorie.replace(/_/g, ' ').toUpperCase(), 34), mg + 19, 34.5, { align: 'center' });
 
   let y = 50;
 
@@ -3721,15 +3748,24 @@ export async function exportJournalDepensesPdf(
   pdf.rect(0, 0, pageW, 42, 'F');
 
   const logoB64 = await getLogoBase64();
-  drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
+  const textX = drawProfessionalLogoBadge(pdf, logoB64, mg, 4.5, 38, 21);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(11);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 11);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(203, 213, 225);
+  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
   pdf.setTextColor(255, 255, 255);
   pdf.text('JOURNAL DES DÉPENSES & DÉCAISSEMENTS', pageW - mg, 10, { align: 'right' });
-  pdf.setFontSize(10); pdf.text(periode, pageW - mg, 17, { align: 'right' });
+  pdf.setFontSize(10); pdf.text(fitText(pdf, periode, 60), pageW - mg, 17, { align: 'right' });
   pdf.setFontSize(6.5); pdf.setFont('helvetica', 'normal');
   pdf.text(`${expenses.length} dépense(s) enregistrée(s)`, pageW - mg, 23, { align: 'right' });
-  pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
 
   let y = 50;
 
@@ -3810,16 +3846,17 @@ export async function exportStockMovementPdf(
   pdf.rect(0, 0, pageW, 42, 'F');
 
   const logoB64 = await getLogoBase64();
-  drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
+  const textX = drawProfessionalLogoBadge(pdf, logoB64, mg, 4.5, 38, 21);
 
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(11);
   pdf.setTextColor(255, 255, 255);
-  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', mg + 38, 12);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 11);
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', mg + 38, 17);
+  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   let heureMvt = movement.heure;
   if (!heureMvt && movement.id) {
@@ -3838,15 +3875,14 @@ export async function exportStockMovementPdf(
   pdf.text(movement.id.slice(0, 22), pageW - mg, 17, { align: 'right' });
   pdf.setFontSize(6.5); pdf.setFont('helvetica', 'bold');
   pdf.text(`Enregistré le : ${formatPdfDate(movement.date)}${heureMvt ? ' à ' + heureMvt : ''}`, pageW - mg, 23, { align: 'right' });
-  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
 
   const isRejet = movement.type === 'TRI_NON_CONFORME_REJET';
   const isSortie = movement.type.includes('SORTIE') || isRejet;
   const badgeColor: [number, number, number] = isRejet ? [225, 29, 72] : isSortie ? [220, 38, 38] : [5, 150, 105];
   pdf.setFillColor(...badgeColor);
-  pdf.roundedRect(mg, 30, 40, 8, 1.5, 1.5, 'F');
+  pdf.roundedRect(mg, 29, 38, 8, 1.5, 1.5, 'F');
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7); pdf.setTextColor(255, 255, 255);
-  pdf.text(movement.type.replace(/_/g, ' '), mg + 20, 35.5, { align: 'center' });
+  pdf.text(fitText(pdf, movement.type.replace(/_/g, ' '), 34), mg + 19, 34.5, { align: 'center' });
 
   let y = 50;
 
@@ -3950,16 +3986,25 @@ export async function exportStockMovementsJournalPdf(
   pdf.rect(0, 0, pageW, 42, 'F');
 
   const logoB64 = await getLogoBase64();
-  drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
+  const textX = drawProfessionalLogoBadge(pdf, logoB64, mg, 4.5, 38, 21);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(11);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 11);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(203, 213, 225);
+  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
   pdf.setTextColor(255, 255, 255);
   pdf.text('REGISTRE DE TRAÇABILITÉ DES MOUVEMENTS', pageW - mg, 10, { align: 'right' });
   pdf.setFontSize(10);
-  pdf.text(fitText(pdf, titre, 110), pageW - mg, 17, { align: 'right' });
+  pdf.text(fitText(pdf, titre, 70), pageW - mg, 17, { align: 'right' });
   pdf.setFontSize(6.5); pdf.setFont('helvetica', 'normal');
   pdf.text(`${movements.length} mouvement(s) consigné(s)`, pageW - mg, 23, { align: 'right' });
-  pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
 
   let y = 50;
 
@@ -4072,16 +4117,25 @@ export async function exportUnifiedMovementsJournalPdf(
   pdf.rect(0, 0, pageW, 42, 'F');
 
   const logoB64 = await getLogoBase64();
-  drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
+  const textX = drawProfessionalLogoBadge(pdf, logoB64, mg, 4.5, 38, 21);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(11);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 11);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(203, 213, 225);
+  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
   pdf.setTextColor(255, 255, 255);
-  pdf.text('HISTORIQUE CONSOLIDÉ DES FLUX MATIÈRES & ADDITIFS', pageW - mg, 10, { align: 'right' });
+  pdf.text('HISTORIQUE CONSOLIDÉ DES FLUX', pageW - mg, 10, { align: 'right' });
   pdf.setFontSize(10);
-  pdf.text(fitText(pdf, titre, 110), pageW - mg, 17, { align: 'right' });
+  pdf.text(fitText(pdf, titre, 70), pageW - mg, 17, { align: 'right' });
   pdf.setFontSize(6.5); pdf.setFont('helvetica', 'normal');
   pdf.text(`${movements.length} flux consolidé(s)`, pageW - mg, 23, { align: 'right' });
-  pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
 
   let y = 50;
 
@@ -4156,16 +4210,17 @@ export async function exportIntrantStockMovementPdf(
   pdf.rect(0, 0, pageW, 42, 'F');
 
   const logoB64 = await getLogoBase64();
-  drawProfessionalLogoBadge(pdf, logoB64, mg, 5, 34, 11.9);
+  const textX = drawProfessionalLogoBadge(pdf, logoB64, mg, 4.5, 38, 21);
 
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(11);
   pdf.setTextColor(255, 255, 255);
-  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', mg + 38, 12);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 11);
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', mg + 38, 17);
+  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   const isEntree = mvt.type === 'ENTREE_ACHAT' || mvt.type === 'ENTREE_RETOUR_PRODUCTION' || mvt.type === 'ENTREE_AJUSTEMENT';
 
@@ -4176,10 +4231,9 @@ export async function exportIntrantStockMovementPdf(
   pdf.text(mvt.numeroBonGenere || mvt.numeroMouvement, pageW - mg, 17, { align: 'right' });
   pdf.setFontSize(6.5); pdf.setFont('helvetica', 'bold');
   pdf.text(`Enregistré le : ${formatPdfDate(mvt.date)} à ${mvt.heure}`, pageW - mg, 23, { align: 'right' });
-  pdf.text(`Généré le : ${formatDateTimeFull()}`, pageW - mg, 28, { align: 'right' });
 
   pdf.setFillColor(isEntree ? 5 : 79, isEntree ? 150 : 70, isEntree ? 105 : 229);
-  pdf.roundedRect(mg, 30, 42, 8, 1.5, 1.5, 'F');
+  pdf.roundedRect(mg, 29, 38, 8, 1.5, 1.5, 'F');
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7); pdf.setTextColor(255, 255, 255);
   pdf.text(mvt.type.replace(/_/g, ' '), mg + 21, 35.5, { align: 'center' });
 
@@ -4280,4 +4334,212 @@ export async function exportIntrantStockMovementPdf(
   pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Traçabilité Intrants A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`BON_INTRANT_${(mvt.numeroBonGenere || mvt.numeroMouvement).replace(/\s/g, '_')}.pdf`);
+}
+
+// ============================================================
+// CHECKLIST DE DÉMARRAGE LIGNE SHULIY — Fiche A4 Officielle
+// ============================================================
+export async function exportStartupChecklistPdf(
+  chk: StartupChecklistRecord,
+  themeHex: string = '#059669'
+): Promise<void> {
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = 210; const pageH = 297;
+  const mg = 14; const cW = pageW - 2 * mg;
+
+  const [pr, pg, pb] = hexToRgb(themeHex);
+
+  // HEADER BANDEAU A4 AVEC LOGO
+  pdf.setFillColor(15, 23, 42);
+  pdf.rect(0, 0, pageW, 28, 'F');
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 26, pageW, 2, 'F');
+
+  const logoUrl = await getLogoBase64();
+  const textX = drawProfessionalLogoBadge(pdf, logoUrl, mg, 3.5, 38, 21);
+
+  pdf.setTextColor(255, 255, 255);
+  pdf.setFontSize(13);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
+
+  pdf.setFontSize(7.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(203, 213, 225);
+  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text('Procédure de Démarrage & Sécurité Industrielle Ligne Shuliy', textX, 22);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8.5);
+  pdf.setTextColor(pr, pg, pb);
+  pdf.text('CHECKLIST DE DÉMARRAGE OFFICIELLE', pageW - mg, 10, { align: 'right' });
+
+  pdf.setFontSize(8);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text(`Réf : ${chk.id}`, pageW - mg, 15.5, { align: 'right' });
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7);
+  pdf.text(`Date : ${formatPdfDate(chk.date)} à ${chk.heureValidation}`, pageW - mg, 20.5, { align: 'right' });
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(187, 247, 208);
+  pdf.text('Statut : AUTORISATION CONFIRMÉE', pageW - mg, 25, { align: 'right' });
+
+  // TITRE DU DOCUMENT
+  let y = 35;
+  pdf.setTextColor(15, 23, 42);
+  pdf.setFontSize(12);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text('PROCÈS-VERBAL OFFICIEL DE CONTRÔLE PRÉ-OPÉRATIONNEL (10 POINTS)', mg, y);
+  y += 5;
+
+  pdf.setFontSize(7.5);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(100, 116, 139);
+  pdf.text('Séquence stricte de mise sous tension, vérification des organes et autorisation de fabrication • CDC Section 5.1', mg, y);
+  y += 7;
+
+  // CADRE 1 : MÉTADONNÉES
+  pdf.setDrawColor(226, 232, 240);
+  pdf.setFillColor(248, 250, 252);
+  pdf.roundedRect(mg, y, cW, 26, 2, 2, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('Ligne de Production :', mg + 4, y + 6);
+  pdf.text('Organisation Shift :', mg + 4, y + 12);
+  pdf.text('Heure Début & Validation :', mg + 4, y + 18);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(71, 85, 105);
+  pdf.text(chk.ligneProduction, mg + 42, y + 6);
+  pdf.text(chk.shift === 'SHIFT_UNIQUE_JOURNEE' ? 'Shift Unique Journalier (08h00 - 17h00 • 1h pause)' : chk.shift, mg + 42, y + 12);
+  pdf.text(`${chk.heureDebutChecklist} → ${chk.heureValidation}`, mg + 42, y + 18);
+
+  const col2X = mg + cW / 2;
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('Responsable d\'Inspection :', col2X, y + 6);
+  pdf.text('Visa & Signature :', col2X, y + 12);
+  pdf.text('Statut d\'Autorisation :', col2X, y + 18);
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(71, 85, 105);
+  pdf.text(chk.chefEquipeNom, col2X + 42, y + 6);
+  pdf.text(chk.chefEquipeSignature || '—', col2X + 42, y + 12);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(22, 101, 52);
+  pdf.text('CONFORME — DÉMARRAGE AUTORISÉ', col2X + 42, y + 18);
+
+  y += 32;
+
+  // CADRE 2 : TABLEAU DES 10 POINTS DE CONTRÔLE
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(mg, y, cW, 7, 'F');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text('#', mg + 3, y + 5);
+  pdf.text('Organe Industriel & Contrôle', mg + 12, y + 5);
+  pdf.text('Norme & Tolérance Requise', mg + 95, y + 5);
+  pdf.text('Résultat Constaté', pageW - mg - 3, y + 5, { align: 'right' });
+  y += 7;
+
+  const steps = [
+    { num: 1, nom: 'Alimentation armoire TGBT (380V)', norme: 'Tension 380V ± 5% • Voyant vert actif', res: chk.itemsVerifies.alimentationElectriqueTGBT },
+    { num: 2, nom: 'Arrivée d’eau & pression nominale', norme: 'Pression min 3.0 bars • Cuve ≥ 75%', res: chk.itemsVerifies.arriveeEauPression },
+    { num: 3, nom: 'Hydrapulpeur vide, propre & rotor libre', norme: 'Cuve 0 débris rigide • Rotor libre', res: chk.itemsVerifies.pulpeurPropreteCuve },
+    { num: 4, nom: 'Pompes à pâte & circuit sous vide', norme: 'Aspiration vide : -0.06 à -0.08 MPa', res: chk.itemsVerifies.pompesSousPression },
+    { num: 5, nom: 'Compresseur air comprimé démoulage', norme: 'Pression d’air : 0.6 à 0.8 MPa', res: chk.itemsVerifies.compresseurAirDemoulage },
+    { num: 6, nom: 'Moules aluminium positionnés & alignés', norme: 'Moules propres, fixés, sans décalage', res: chk.itemsVerifies.moulesAluminiumPositionnes },
+    { num: 7, nom: 'Séchoir & chambre thermique', norme: 'Chambre propre, vide, convoyeur libre', res: chk.itemsVerifies.sechoirChambreThermique },
+    { num: 8, nom: 'Circuit fermé & recyclage d’eau', norme: 'Boucle fermée amorcée • Zéro fuite', res: chk.itemsVerifies.circuitBoucleFermeeEau },
+    { num: 9, nom: 'Port des EPI par le personnel', norme: 'Gants, bottes, bouchons & masques', res: chk.itemsVerifies.epiPortesPersonnel },
+    { num: 10, nom: 'Autorisation formelle chef d’équipe', norme: 'Accord solennel & consignes de sécurité', res: chk.itemsVerifies.autorisationChefEquipe }
+  ];
+
+  steps.forEach((st, idx) => {
+    if (idx % 2 === 0) {
+      pdf.setFillColor(248, 250, 252);
+    } else {
+      pdf.setFillColor(255, 255, 255);
+    }
+    pdf.rect(mg, y, cW, 8.5, 'F');
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(mg, y + 8.5, mg + cW, y + 8.5);
+
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(15, 23, 42);
+    pdf.text(String(st.num), mg + 3, y + 5.5);
+
+    pdf.text(st.nom, mg + 12, y + 5.5);
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(6.8);
+    pdf.setTextColor(100, 116, 139);
+    pdf.text(st.norme, mg + 95, y + 5.5);
+
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(7.5);
+    if (st.res) {
+      pdf.setTextColor(22, 101, 52);
+      pdf.text('CONFORME [✓]', pageW - mg - 3, y + 5.5, { align: 'right' });
+    } else {
+      pdf.setTextColor(220, 38, 38);
+      pdf.text('NON CONFORME [✗]', pageW - mg - 3, y + 5.5, { align: 'right' });
+    }
+
+    y += 8.5;
+  });
+
+  y += 6;
+
+  // CADRE 3 : REMARQUES & SIGNATURE
+  const sigH = 32;
+  const sigW = (cW - 6) / 2;
+
+  // Remarques
+  pdf.setDrawColor(226, 232, 240);
+  pdf.setFillColor(248, 250, 252);
+  pdf.roundedRect(mg, y, sigW, sigH, 2, 2, 'FD');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text('OBSERVATIONS D\'INSPECTION TERRAIN', mg + 3, y + 6);
+  pdf.setFont('helvetica', 'italic');
+  pdf.setFontSize(7);
+  pdf.setTextColor(71, 85, 105);
+  const obs = chk.remarques || 'Aucune anomalie signalée. Ligne prête et sécurisée pour l\'incorporation de la matière première et le démarrage nominal du tambour Shuliy.';
+  const obsLines = pdf.splitTextToSize(obs, sigW - 6);
+  pdf.text(obsLines.slice(0, 4), mg + 3, y + 12);
+
+  // Signature & cachet
+  const b2X = mg + sigW + 6;
+  pdf.setFillColor(240, 253, 244);
+  pdf.setDrawColor(187, 247, 208);
+  pdf.roundedRect(b2X, y, sigW, sigH, 2, 2, 'FD');
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(22, 101, 52);
+  pdf.text('VISA OFFICIEL DU CHEF DE PRODUCTION', b2X + 3, y + 6);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7);
+  pdf.setTextColor(71, 85, 105);
+  pdf.text(`Responsable : ${chk.chefEquipeNom}`, b2X + 3, y + 12);
+  pdf.text(`Visa / Clé : ${chk.chefEquipeSignature}`, b2X + 3, y + 17);
+  pdf.text(`Horodatage certifié : ${chk.date} à ${chk.heureValidation}`, b2X + 3, y + 22);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(22, 101, 52);
+  pdf.text('« BON POUR DÉMARRAGE DE LIGNE »', b2X + 3, y + 28);
+
+  // Footer
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(6.5);
+  pdf.setTextColor(148, 163, 184);
+  pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL — Document officiel interne scellé • Non falsifiable • Logiciel ERP/MES v1.0', pageW / 2, pageH - 8, { align: 'center' });
+
+  pdf.save(`CHECKLIST_DEMARRAGE_${chk.date}_${chk.id}.pdf`);
 }
