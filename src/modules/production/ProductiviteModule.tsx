@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { 
@@ -16,7 +16,7 @@ import {
   BarChart3, Activity, Award, ShieldAlert, Check, X, Wrench, Bug, FileText,
   ClipboardList, Power, WashingMachine, ShieldCheck, AlertOctagon, Unlock, BookOpen,
   Calendar, CheckSquare, Search, ArrowRight, Eye, Shield, AlertCircle, Info, ChevronDown,
-  Boxes, PackageCheck, Truck, Package, Printer, Download, Lock
+  Boxes, PackageCheck, Truck, Package, Printer, Download, Lock, Calculator, Target, CheckCheck
 } from 'lucide-react';
 import { 
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, 
@@ -80,6 +80,47 @@ export const ProductiviteModule: React.FC = () => {
     demandeurNom: 'Chef d\'Équipe Production Usine',
     motifBesoins: 'Expression de besoin matière première pour shift unique journalier (Objectif 11 900 alvéoles)'
   });
+
+  // ── Fiche Opérationnelle & Calcul Automatique des Besoins (Formules Client) ──
+  const [fopNiveauEauRecyclee, setFopNiveauEauRecyclee] = useState<number>(2500);
+  const [fopUniteEau, setFopUniteEau] = useState<'Litres' | 'm³'>('Litres');
+  const [fopObjectifJour, setFopObjectifJour] = useState<number>(11900);
+  const [fopEauRequise1700, setFopEauRequise1700] = useState<number>(1500); // 1 500 L pour 1 700 alvéoles
+
+  // Synchronisation avec le relevé de la checklist du jour
+  useEffect(() => {
+    if (checklistAujourdhui?.releveEauRecyclee?.niveauEnLitres) {
+      setFopNiveauEauRecyclee(checklistAujourdhui.releveEauRecyclee.niveauEnLitres);
+      setFopUniteEau('Litres');
+    }
+  }, [checklistAujourdhui]);
+
+  // 9 étapes logiques du cycle de production spécifiées par le client
+  const [etapesProcess, setEtapesProcess] = useState([
+    { num: 1, nom: 'Le Pulpage', desc: "Délayage du papier et eau dans l'hydropulpeur haute consistance (ratio 1 kg pour 35 alvéoles)", statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 2, nom: "L'Homogénéisation", desc: 'Brassage continu dans la cuve intermédiaire pour viscosité et texture uniformes', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 3, nom: 'Le Moulage', desc: 'Aspiration sous vide (-0.06 à -0.08 MPa) et formage sur tambour rotatif Shuliy 4 faces', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 4, nom: 'Vérification Qualité Sortie Moulage', desc: 'Contrôle visuel d’aspect brut, géométrie des alvéoles et intégrité avant transfert', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 5, nom: "Vérification Niveau d'Eau Recyclée", desc: "Contrôle du bassin collecteur et système de pompage pour nouvelle fournée de pâte", statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 6, nom: 'Le Séchage', desc: 'Passage dans le four continu à circulation thermique (température 120°C - 160°C)', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 7, nom: 'Vérification Qualité Sortie Séchage', desc: 'Humidité finale (7-9%), rigidité, couleur uniforme et absence de brûlures', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 8, nom: 'Le Conditionnement', desc: 'Empilage manuel, comptage certifié et ficelage en paquets/fardeaux de 100 unités', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 9, nom: 'Le Stockage', desc: 'Palettisation quai expédition et entrée officielle au stock des produits finis', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' }
+  ]);
+
+  // Bascule de statut d'une étape du process
+  const handleToggleEtape = (etapeNum: number) => {
+    const timeNow = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    setEtapesProcess(prev => prev.map(et => {
+      if (et.num !== etapeNum) return et;
+      const nextStatut = et.statut === 'A_FAIRE' ? 'EN_COURS' : et.statut === 'EN_COURS' ? 'VALIDE' : 'A_FAIRE';
+      return {
+        ...et,
+        statut: nextStatut,
+        heure: nextStatut === 'A_FAIRE' ? '' : (et.heure || timeNow)
+      };
+    }));
+  };
 
   // ── Maintenance Préventive : Compteurs d'heures machines ────────────
   const [heuresMoules, setHeuresMoules] = useState<number>(() => {
@@ -796,6 +837,171 @@ export const ProductiviteModule: React.FC = () => {
     }
   };
 
+  // ── Additifs officiels pour le calcul de la Fiche Opérationnelle ──
+  const ADDITIFS_FORMULES = [
+    { id: 'mp-akd-03', nom: 'AKD (Alkyl Ketene Dimer) — Hydrofuge Réactif', pourcentage: 1.5, unite: 'Kg' },
+    { id: 'mp-amidon-cat-04', nom: 'Amidon Cationique Industriel — Liant Résistance', pourcentage: 1.0, unite: 'Kg' },
+    { id: 'mp-cmc-05', nom: 'CMC (Carboxymethyl Cellulose) — Liant E466', pourcentage: 0.4, unite: 'Kg' },
+    { id: 'mp-talc-06', nom: 'Talc Industriel (3000 mesh) — Lissage & Charge', pourcentage: 1.2, unite: 'Kg' },
+    { id: 'mp-defoamer-07', nom: 'Anti-Mousse Defoamer Industriel', pourcentage: 0.08, unite: 'Litre' }
+  ];
+
+  // ── Calculs réactifs de la Fiche Opérationnelle selon les formules du client ──
+  const fopCalculs = useMemo(() => {
+    const niveauEauLitres = fopUniteEau === 'm³' ? fopNiveauEauRecyclee * 1000 : fopNiveauEauRecyclee;
+    
+    // Formule 1 : Besoin de matière première = (1000 grammes / 35) * objectif du jour
+    const besoinPapierGrammes = (1000 / 35) * fopObjectifJour;
+    const besoinPapierKg = Number((fopObjectifJour / 35).toFixed(1));
+
+    // Formule 2 : Besoin additif = (eau nécessaire 1700 alv - eau recyclée disponible) * (% additif / 100)
+    // Règle client : Si <= 0, pas de demande. Seuls les résultats positifs font l'objet d'une demande.
+    const deltaEau = fopEauRequise1700 - niveauEauLitres;
+
+    const additifsCalcul = ADDITIFS_FORMULES.map(add => {
+      const brut = deltaEau * (add.pourcentage / 100);
+      const besoinKgL = deltaEau > 0 ? Number(brut.toFixed(2)) : 0;
+      const demandeRequise = deltaEau > 0 && besoinKgL > 0;
+      return {
+        ...add,
+        besoinBrut: brut,
+        besoinCalcule: besoinKgL,
+        demandeRequise
+      };
+    });
+
+    return {
+      niveauEauLitres,
+      besoinPapierGrammes,
+      besoinPapierKg,
+      deltaEau,
+      additifs: additifsCalcul,
+      nbAdditifsDemandes: additifsCalcul.filter(a => a.demandeRequise).length
+    };
+  }, [fopNiveauEauRecyclee, fopUniteEau, fopObjectifJour, fopEauRequise1700]);
+
+  // ── Handler Génération Automatique des Expressions de Besoin (Fiche Opérationnelle) ──
+  const handleGenererExpressionAutomatiqueFOP = async () => {
+    try {
+      const now = new Date();
+      const currentDateStr = now.toISOString().slice(0, 10);
+      const currentTimeStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      const chefNom = checklistAujourdhui?.chefEquipeNom || 'Amadou Bâ (Chef de Production)';
+
+      const demandesCreees: MaterialExitRequest[] = [];
+
+      // 1. Demande de sortie Papier Cartons Recyclés OCC
+      const numPapier = `DSM-${currentDateStr.replace(/-/g, '')}-01`;
+      const reqPapier: MaterialExitRequest = {
+        id: `dsm-papier-${Date.now()}`,
+        numeroDemande: numPapier,
+        date: currentDateStr,
+        heure: currentTimeStr,
+        mpId: 'mp-occ-01',
+        mpNom: 'Balles Cartons Recyclés OCC 100%',
+        quantiteKgDemandee: fopCalculs.besoinPapierKg,
+        shift: 'SHIFT_UNIQUE_JOURNEE',
+        ligneProduction: checklistAujourdhui?.ligneProduction || 'Ligne Shuliy 4 Faces',
+        demandeurNom: chefNom,
+        motifBesoins: `Fiche Opérationnelle : Besoin papier calculé selon formule (1000g/35) x ${fopObjectifJour} alvéoles = ${fopCalculs.besoinPapierKg} kg.`,
+        statut: 'EN_ATTENTE_AUTORISATION',
+        observations: `Objectif jour: ${fopObjectifJour} alvéoles • Eau recyclée disponible: ${fopCalculs.niveauEauLitres} L.`
+      };
+      await db.materialExitRequests.add(reqPapier);
+      demandesCreees.push(reqPapier);
+
+      // 2. Demandes pour chaque additif SEULEMENT si résultat positif (règle stricte client)
+      let idxAdd = 2;
+      for (const add of fopCalculs.additifs) {
+        if (add.demandeRequise && add.besoinCalcule > 0) {
+          const numAdd = `DSM-${currentDateStr.replace(/-/g, '')}-${String(idxAdd).padStart(2, '0')}`;
+          const reqAdd: MaterialExitRequest = {
+            id: `dsm-add-${Date.now()}-${idxAdd}`,
+            numeroDemande: numAdd,
+            date: currentDateStr,
+            heure: currentTimeStr,
+            mpId: add.id,
+            mpNom: add.nom,
+            quantiteKgDemandee: add.besoinCalcule,
+            shift: 'SHIFT_UNIQUE_JOURNEE',
+            ligneProduction: checklistAujourdhui?.ligneProduction || 'Ligne Shuliy 4 Faces',
+            demandeurNom: chefNom,
+            motifBesoins: `Fiche Opérationnelle : Dosage additif (${add.pourcentage}%) sur déficit eau (${fopCalculs.deltaEau} L).`,
+            statut: 'EN_ATTENTE_AUTORISATION',
+            observations: `Formule client : (${fopEauRequise1700} L - ${fopCalculs.niveauEauLitres} L) x ${add.pourcentage}% = ${add.besoinCalcule} ${add.unite}.`
+          };
+          await db.materialExitRequests.add(reqAdd);
+          demandesCreees.push(reqAdd);
+          idxAdd++;
+        }
+      }
+
+      // Enregistrement de la Fiche Opérationnelle dans Dexie
+      try {
+        await db.operationalProductionSheets.put({
+          id: `fop-${currentDateStr}-${Date.now()}`,
+          date: currentDateStr,
+          heure: currentTimeStr,
+          responsableNom: chefNom,
+          ligneProduction: checklistAujourdhui?.ligneProduction || 'Ligne Shuliy 4 Faces',
+          shift: 'SHIFT_UNIQUE_JOURNEE',
+          niveauEauRecycleeDisponibleLitres: fopCalculs.niveauEauLitres,
+          uniteEauSaisie: fopUniteEau,
+          objectifProductionJourAlveoles: fopObjectifJour,
+          quantiteEauNecessaire1700AlvLitres: fopEauRequise1700,
+          besoinMatierePremierePapierKg: fopCalculs.besoinPapierKg,
+          besoinMatierePremierePapierGrammes: fopCalculs.besoinPapierGrammes,
+          deltaEauLitres: fopCalculs.deltaEau,
+          besoinsAdditifs: fopCalculs.additifs.map(a => ({
+            additifId: a.id,
+            additifNom: a.nom,
+            pourcentage: a.pourcentage,
+            besoinCalcule: a.besoinCalcule,
+            unite: a.unite,
+            demandeRequise: a.demandeRequise
+          })),
+          etapesProcess: etapesProcess.map(e => ({
+            numero: e.num,
+            nom: e.nom,
+            description: e.desc,
+            statut: e.statut === 'A_FAIRE' ? 'A_FAIRE' : e.statut === 'EN_COURS' ? 'EN_COURS' : 'TERMINE',
+            heureValidation: e.heure
+          })),
+          statut: 'VALIDEE',
+          dateCreation: now.toISOString()
+        });
+      } catch (errDb) {
+        console.warn('operationalProductionSheets log:', errDb);
+      }
+
+      // Audit Log
+      await db.auditLogs.add({
+        id: `audit-fop-${Date.now()}`,
+        timestamp: now.toISOString(),
+        userNom: chefNom,
+        userRole: 'RESPONSABLE_PRODUCTION',
+        action: 'EMISSION_FICHE_OPERATIONNELLE',
+        entite: 'PRODUCTION',
+        description: `Fiche opérationnelle validée. Objectif: ${fopObjectifJour} alv, Papier: ${fopCalculs.besoinPapierKg} kg. Eau recyclée: ${fopCalculs.niveauEauLitres} L. ${demandesCreees.length} demande(s) de sortie émise(s) au magasin.`
+      });
+
+      // Notification Magasinier
+      await db.notifications.add({
+        id: `notif-mag-${Date.now()}`,
+        type: 'stock',
+        title: `📦 Nouvelles Expressions des Besoins (${demandesCreees.length} bons)`,
+        message: `${chefNom} a validé la fiche opérationnelle : ${fopCalculs.besoinPapierKg} kg papier carton + ${fopCalculs.nbAdditifsDemandes} additif(s). Déstockage requis au magasin.`,
+        date: now.toISOString(),
+        isRead: false
+      });
+
+      setPendingPrintDemande(reqPapier);
+      alert(`✅ FICHE OPÉRATIONNELLE VALIDÉE !\n\n• Besoin Papier : ${fopCalculs.besoinPapierKg} kg (pour ${fopObjectifJour} alvéoles)\n• Additifs demandés : ${fopCalculs.nbAdditifsDemandes} bon(s) ${fopCalculs.deltaEau <= 0 ? '(0 car eau recyclée suffisante)' : ''}\n\nLes demandes ont été transmises au Magasinier pour déstockage.`);
+    } catch (err: any) {
+      alert("Erreur lors de la génération de la fiche opérationnelle : " + err?.message);
+    }
+  };
+
   // ── 5.6 Indicateurs Automatisés (Journalier / Hebdo / Mensuel) ─────
   type TimeScale = 'JOUR' | 'SEMAINE' | 'MOIS';
   const [kpiScale, setKpiScale] = useState<TimeScale>('JOUR');
@@ -1122,29 +1328,361 @@ export const ProductiviteModule: React.FC = () => {
               <div className="bg-gradient-to-r from-amber-950 via-slate-900 to-slate-950 rounded-3xl p-6 text-white shadow-xl border border-amber-800/40 flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="px-3 py-1 rounded-full bg-emerald-500 text-slate-950 text-xs font-black">
-                      ✓ Checklist Validée ({checklistAujourdhui.heureValidation})
+                    <span className="px-3 py-1 rounded-full bg-emerald-500 text-slate-950 text-xs font-black flex items-center gap-1">
+                      <Check className="w-3.5 h-3.5" /> Checklist Validée ({checklistAujourdhui.heureValidation})
+                    </span>
+                    <span className="px-3 py-1 rounded-full bg-blue-500 text-white text-xs font-black flex items-center gap-1">
+                      <Droplets className="w-3.5 h-3.5" /> Eau Relevée : {checklistAujourdhui.releveEauRecyclee?.niveauEnLitres ?? 2500} L
                     </span>
                     <span className="px-3 py-1 rounded-full bg-amber-500 text-slate-950 text-xs font-black">
-                      Étape 2 : Expression des Besoins
+                      Étape 2 : Fiche Opérationnelle & Besoins
                     </span>
                   </div>
                   <h3 className="text-xl font-black tracking-tight">
-                    Expression des Besoins de Production (Matières & Additifs)
+                    Fiche Opérationnelle & Expression Automatique des Besoins
                   </h3>
                   <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                    Émise par le Chef d'Équipe (<strong>{checklistAujourdhui.chefEquipeNom}</strong>) pour approvisionner le pulpeur et les cuves de préparation. Toute demande émise ici est immédiatement transmise au Magasin pour préparation, validation et déstockage officiel.
+                    Renseignez le niveau d'eau recyclée et l'objectif du jour. Le système calcule automatiquement le besoin en matière première 
+                    <strong> (1000g / 35 x Objectif)</strong> et les besoins en additifs sur le déficit d'eau. Les additifs ne font l'objet d'une demande que si le résultat est strictement positif.
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setShowExpressionModal(true)}
-                  className="px-5 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-lg flex items-center gap-2 shrink-0 self-start md:self-auto active:scale-95 transition-all cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>+ Exprimer un Besoin Matière / Additif</span>
-                </button>
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleGenererExpressionAutomatiqueFOP}
+                    className="px-5 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg flex items-center gap-2 active:scale-95 transition-all cursor-pointer"
+                    title="Générer automatiquement toutes les demandes conformes aux formules client"
+                  >
+                    <CheckCheck className="w-4 h-4" />
+                    <span>Valider & Transmettre au Magasin</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowExpressionModal(true)}
+                    className="px-4 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/20 flex items-center gap-1.5 transition-all cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Demande Manuelle</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* ═══════════════════════════════════════════════════════════
+                  FICHE OPÉRATIONNELLE : PARAMÈTRES D'ENTRÉE & CALCULS AUTO
+                  ═══════════════════════════════════════════════════════════ */}
+              <div className="bg-white p-6 sm:p-7 rounded-3xl border border-slate-200 shadow-sm space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-2">
+                  <div>
+                    <span className="text-[11px] font-black uppercase tracking-wider text-amber-600">
+                      Calcul Automatisé des Besoins (Directives Officielles)
+                    </span>
+                    <h4 className="text-base font-black text-slate-900 mt-0.5 flex items-center gap-2">
+                      <Calculator className="w-5 h-5 text-amber-600" />
+                      1. Paramètres d'Entrée de la Fiche Opérationnelle
+                    </h4>
+                  </div>
+                  <span className="text-xs text-slate-500 font-medium">
+                    Formules certifiées : Papier (1000g/35) • Additifs sur déficit d'eau
+                  </span>
+                </div>
+
+                {/* Saisie des paramètres d'entrée */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                  {/* Niveau d'eau recyclée disponible */}
+                  <div className="p-4 rounded-2xl bg-blue-50/60 border border-blue-200">
+                    <label className="block text-xs font-bold text-blue-950 mb-1 flex items-center gap-1">
+                      <Droplets className="w-4 h-4 text-blue-600" />
+                      Eau Recyclée Disponible *
+                    </label>
+                    <div className="flex items-center gap-2 mt-2">
+                      <input
+                        type="number"
+                        min="0"
+                        step={fopUniteEau === 'm³' ? "0.1" : "50"}
+                        value={fopNiveauEauRecyclee}
+                        onChange={e => setFopNiveauEauRecyclee(Number(e.target.value) || 0)}
+                        className="w-full font-black text-lg p-2.5 rounded-xl border border-blue-300 bg-white text-blue-950"
+                        required
+                      />
+                      <select
+                        value={fopUniteEau}
+                        onChange={e => setFopUniteEau(e.target.value as 'Litres' | 'm³')}
+                        className="p-2.5 rounded-xl border border-blue-300 font-bold bg-white text-xs shrink-0"
+                      >
+                        <option value="Litres">Litres</option>
+                        <option value="m³">m³</option>
+                      </select>
+                    </div>
+                    <span className="text-[11px] text-blue-700/80 mt-1.5 block">
+                      Volume effectif : <strong>{fopCalculs.niveauEauLitres.toLocaleString()} Litres</strong>
+                    </span>
+                  </div>
+
+                  {/* Objectif de production du jour */}
+                  <div className="p-4 rounded-2xl bg-amber-50/60 border border-amber-200">
+                    <label className="block text-xs font-bold text-amber-950 mb-1 flex items-center gap-1">
+                      <Target className="w-4 h-4 text-amber-600" />
+                      Objectif de Production du Jour *
+                    </label>
+                    <div className="mt-2">
+                      <input
+                        type="number"
+                        min="500"
+                        step="100"
+                        value={fopObjectifJour}
+                        onChange={e => setFopObjectifJour(Number(e.target.value) || 0)}
+                        className="w-full font-black text-lg p-2.5 rounded-xl border border-amber-300 bg-white text-amber-950"
+                        required
+                      />
+                    </div>
+                    <span className="text-[11px] text-amber-700/80 mt-1.5 block">
+                      Soit <strong>{Math.round(fopObjectifJour / 100)} paquets</strong> de 100 alvéoles
+                    </span>
+                  </div>
+
+                  {/* Eau requise pour 1700 alvéoles (référence usine) */}
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                    <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1">
+                      <Clock className="w-4 h-4 text-slate-500" />
+                      Eau pour 1 700 alvéoles (Référence)
+                    </label>
+                    <div className="mt-2">
+                      <input
+                        type="number"
+                        min="500"
+                        step="50"
+                        value={fopEauRequise1700}
+                        onChange={e => setFopEauRequise1700(Number(e.target.value) || 1500)}
+                        className="w-full font-black text-lg p-2.5 rounded-xl border border-slate-300 bg-white text-slate-900"
+                      />
+                    </div>
+                    <span className="text-[11px] text-slate-500 mt-1.5 block">
+                      Norme Shuliy 4 faces : 1 500 L / 1 700 alvéoles
+                    </span>
+                  </div>
+                </div>
+
+                {/* Résultats des calculs automatiques */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">
+                  
+                  {/* Carte Besoin Papier */}
+                  <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50/50 border border-emerald-300">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black uppercase tracking-wider text-emerald-800">
+                        Besoin Matière Première (Papier)
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-200 text-emerald-900">
+                        Formule : (1000g / 35) × Objectif
+                      </span>
+                    </div>
+
+                    <div className="mt-3 flex items-baseline gap-2">
+                      <span className="text-3xl font-black text-emerald-950">
+                        {fopCalculs.besoinPapierKg.toLocaleString()}
+                      </span>
+                      <span className="text-base font-bold text-emerald-800">kg de papier</span>
+                    </div>
+                    <p className="text-xs text-emerald-700 mt-1">
+                      Soit <strong>{Math.round(fopCalculs.besoinPapierGrammes).toLocaleString()} grammes</strong> de carton OCC requis pour {fopObjectifJour.toLocaleString()} alvéoles.
+                    </p>
+
+                    <div className="mt-4 pt-3 border-t border-emerald-200 flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-700">Demande de sortie papier :</span>
+                      <span className="font-black text-emerald-700 bg-emerald-100/80 px-2.5 py-1 rounded-lg">
+                        Prête à l'émission ({fopCalculs.besoinPapierKg} kg)
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Carte Déficit en Eau & Additifs */}
+                  <div className={`p-5 rounded-2xl border ${
+                    fopCalculs.deltaEau <= 0
+                      ? 'bg-blue-50/60 border-blue-300'
+                      : 'bg-amber-50/70 border-amber-300'
+                  }`}>
+                    <div className="flex items-center justify-between">
+                      <span className={`text-xs font-black uppercase tracking-wider ${
+                        fopCalculs.deltaEau <= 0 ? 'text-blue-800' : 'text-amber-800'
+                      }`}>
+                        Bilan Déficit d'Eau & Déclencheur Additifs
+                      </span>
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
+                        fopCalculs.deltaEau <= 0 ? 'bg-blue-200 text-blue-900' : 'bg-amber-200 text-amber-900'
+                      }`}>
+                        (Eau Requise - Eau Dispo)
+                      </span>
+                    </div>
+
+                    <div className="mt-3 flex items-baseline gap-2">
+                      <span className={`text-3xl font-black ${fopCalculs.deltaEau <= 0 ? 'text-blue-950' : 'text-amber-950'}`}>
+                        {fopCalculs.deltaEau <= 0 ? '0' : fopCalculs.deltaEau.toLocaleString()}
+                      </span>
+                      <span className="text-base font-bold text-slate-700">Litres de déficit</span>
+                    </div>
+
+                    {fopCalculs.deltaEau <= 0 ? (
+                      <p className="text-xs text-blue-700 mt-1 font-medium">
+                        💧 <strong>Eau recyclée suffisante</strong> ({fopCalculs.niveauEauLitres} L ≥ {fopEauRequise1700} L). 
+                        Conformément à la directive client, <strong>aucune demande de sortie d'additif n'est émise</strong> car le résultat est nul ou négatif.
+                      </p>
+                    ) : (
+                      <p className="text-xs text-amber-800 mt-1 font-medium">
+                        ⚠️ <strong>Déficit d'eau de {fopCalculs.deltaEau} L</strong> : Seuls les additifs ayant un besoin positif feront l'objet d'une demande de sortie au magasin.
+                      </p>
+                    )}
+
+                    <div className="mt-4 pt-3 border-t border-slate-200/80 flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-700">Demandes additifs à émettre :</span>
+                      <span className={`font-black px-2.5 py-1 rounded-lg ${
+                        fopCalculs.nbAdditifsDemandes > 0 
+                          ? 'bg-amber-200 text-amber-900' 
+                          : 'bg-emerald-100 text-emerald-800'
+                      }`}>
+                        {fopCalculs.nbAdditifsDemandes} bon(s) requis
+                      </span>
+                    </div>
+                  </div>
+
+                </div>
+
+                {/* Tableau Détaillé des Additifs & Formules */}
+                <div className="mt-4 border border-slate-200 rounded-2xl overflow-hidden text-xs">
+                  <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                    <span className="font-black text-slate-700 uppercase tracking-wider text-[11px]">
+                      Détail des 5 Additifs Chimiques : Application de la Formule Client
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-bold">
+                      Formule : (1700 alv - Eau Recyclée) × (% Additif / 100)
+                    </span>
+                  </div>
+
+                  <table className="w-full text-left">
+                    <thead className="bg-slate-100/60 text-slate-500 uppercase tracking-wider text-[10px] border-b border-slate-200">
+                      <tr>
+                        <th className="py-2.5 px-4">Additif Chimique</th>
+                        <th className="py-2.5 px-3 text-center">Dosage (%)</th>
+                        <th className="py-2.5 px-3 text-center">Formule de Calcul</th>
+                        <th className="py-2.5 px-3 text-center">Besoin Calculé</th>
+                        <th className="py-2.5 px-4 text-right">Demande de Sortie</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium">
+                      {fopCalculs.additifs.map(add => (
+                        <tr key={add.id} className="hover:bg-slate-50">
+                          <td className="py-3 px-4 font-bold text-slate-800">
+                            {add.nom}
+                          </td>
+                          <td className="py-3 px-3 text-center font-mono font-bold text-slate-600">
+                            {add.pourcentage}%
+                          </td>
+                          <td className="py-3 px-3 text-center font-mono text-[11px] text-slate-500">
+                            ({fopEauRequise1700} - {fopCalculs.niveauEauLitres}) × {add.pourcentage}%
+                          </td>
+                          <td className="py-3 px-3 text-center font-black text-sm">
+                            <span className={add.demandeRequise ? 'text-amber-700' : 'text-slate-400'}>
+                              {add.besoinCalcule} {add.unite}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            {add.demandeRequise ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300">
+                                <Check className="w-3 h-3" /> Demande Requise
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500">
+                                Résultat ≤ 0 (Aucune sortie)
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Bouton de validation rapide */}
+                <div className="pt-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleGenererExpressionAutomatiqueFOP}
+                    className="px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-lg flex items-center gap-2 cursor-pointer active:scale-95 transition-all shadow-emerald-600/20"
+                  >
+                    <CheckCheck className="w-4 h-4" />
+                    <span>Valider la Fiche Opérationnelle & Émettre les Demandes de Sortie</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* ═══════════════════════════════════════════════════════════
+                  SUITE LOGIQUE DU PROCESS INDUSTRIEL (LES 9 ÉTAPES CLIENT)
+                  ═══════════════════════════════════════════════════════════ */}
+              <div className="bg-white p-6 sm:p-7 rounded-3xl border border-slate-200 shadow-sm space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-2">
+                  <div>
+                    <span className="text-[11px] font-black uppercase tracking-wider text-indigo-600">
+                      Cycle de Fabrication Post-Réception Matières (Directives Client)
+                    </span>
+                    <h4 className="text-base font-black text-slate-900 mt-0.5 flex items-center gap-2">
+                      <Layers className="w-5 h-5 text-indigo-600" />
+                      2. Suite Logique du Processus de Fabrication (9 Étapes Séquentielles)
+                    </h4>
+                  </div>
+                  <span className="text-xs text-slate-500 font-medium">
+                    Suivi chronologique de la transformation : du Pulpage jusqu'au Stockage
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-9 gap-2.5">
+                  {etapesProcess.map((et, idx) => {
+                    const isValide = et.statut === 'VALIDE';
+                    const isEnCours = et.statut === 'EN_COURS';
+
+                    return (
+                      <div
+                        key={et.num}
+                        onClick={() => handleToggleEtape(et.num)}
+                        className={`p-3 rounded-2xl border transition-all cursor-pointer select-none flex flex-col justify-between ${
+                          isValide
+                            ? 'bg-emerald-50/80 border-emerald-300 text-emerald-950 shadow-xs'
+                            : isEnCours
+                            ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-300 text-amber-950 shadow-xs'
+                            : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <span className={`w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center ${
+                              isValide
+                                ? 'bg-emerald-600 text-white'
+                                : isEnCours
+                                ? 'bg-amber-500 text-white animate-pulse'
+                                : 'bg-slate-200 text-slate-600'
+                            }`}>
+                              {et.num}
+                            </span>
+                            <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded ${
+                              isValide ? 'bg-emerald-200 text-emerald-900' : isEnCours ? 'bg-amber-200 text-amber-900' : 'bg-slate-200 text-slate-500'
+                            }`}>
+                              {isValide ? 'Fait' : isEnCours ? 'En cours' : 'À faire'}
+                            </span>
+                          </div>
+                          <h5 className="font-black text-xs leading-tight">
+                            {et.nom}
+                          </h5>
+                          <p className="text-[10px] text-slate-500 mt-1 leading-snug line-clamp-2">
+                            {et.desc}
+                          </p>
+                        </div>
+
+                        <div className="mt-2.5 pt-2 border-t border-slate-200/60 text-[10px] flex items-center justify-between font-mono">
+                          <span className="text-slate-400">Heure :</span>
+                          <span className="font-bold text-slate-700">{et.heure || '—'}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Tableau des Demandes d'Expression des Besoins */}
@@ -1152,10 +1690,10 @@ export const ProductiviteModule: React.FC = () => {
                 <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h4 className="text-sm font-black text-slate-900">
-                      Registre des Expressions des Besoins Émises ({materialExitRequests.length})
+                      3. Registre des Bons d'Expression des Besoins Émis ({materialExitRequests.length})
                     </h4>
                     <p className="text-xs text-slate-500">
-                      Circuit officiel : Production (Émission) → Magasin (Validation & Déstockage)
+                      Circuit officiel : Production (Émission) → Magasin (Validation & Déstockage physique)
                     </p>
                   </div>
                   <div className="flex items-center gap-2">

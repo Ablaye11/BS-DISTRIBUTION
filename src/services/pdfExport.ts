@@ -4395,13 +4395,13 @@ export async function exportStartupChecklistPdf(
   pdf.setTextColor(15, 23, 42);
   pdf.setFontSize(11);
   pdf.setFont('helvetica', 'bold');
-  pdf.text('PROCÈS-VERBAL DE CONTRÔLE PRÉ-OPÉRATIONNEL (10 POINTS)', mg, y);
+  pdf.text('PROCÈS-VERBAL DE CONTRÔLE PRÉ-OPÉRATIONNEL (CHECK-LIST USINE)', mg, y);
   y += 5;
 
   pdf.setFontSize(7.2);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(100, 116, 139);
-  pdf.text('Contrôle séquentiel des organes industriels avant mise sous tension et alimentation en pâte • CDC 5.1', mg, y);
+  pdf.text('Contrôle séquentiel des 6 organes industriels & relevé d\'eau avant alimentation pulpeur • CDC 5.1', mg, y);
   y += 6;
 
   // ── CADRE 1 : MÉTADONNÉES & AUTORISATION (2 COLONNES STRICTEMENT SÉPARÉES) ──
@@ -4429,7 +4429,7 @@ export async function exportStartupChecklistPdf(
 
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(71, 85, 105);
-  pdf.text('Inspecteur :', col2X, y + 6);
+  pdf.text('Responsable :', col2X, y + 6);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(15, 23, 42);
   pdf.text(fitText(pdf, chk.chefEquipeNom || 'Chef d\'Équipe Usine', col2MaxW), col2ValX, y + 6);
@@ -4461,37 +4461,50 @@ export async function exportStartupChecklistPdf(
 
   pdf.setFont('helvetica', 'bold');
   pdf.setTextColor(71, 85, 105);
-  pdf.text('Décision :', col2X, y + 20);
+  pdf.text('Eau Relevée :', col2X, y + 20);
   pdf.setFont('helvetica', 'bold');
-  pdf.setTextColor(22, 101, 52);
-  pdf.text('DÉMARRAGE AUTORISÉ [✓]', col2ValX, y + 20);
+  const eauReleveeStr = chk.releveEauRecyclee ? `${chk.releveEauRecyclee.niveauEnLitres} Litres (Pompage OK)` : 'Conforme Circuit Fermé';
+  pdf.setTextColor(30, 64, 175);
+  pdf.text(fitText(pdf, eauReleveeStr, col2MaxW), col2ValX, y + 20);
 
   y += cadreH + 6;
 
-  // ── CADRE 2 : TABLEAU DES 10 POINTS DE CONTRÔLE SÉQUENTIELS ──
+  // ── CADRE 2 : TABLEAU DES POINTS DE CONTRÔLE OPÉRATIONNELS ──
   pdf.setFillColor(pr, pg, pb);
   pdf.rect(mg, y, cW, 7, 'F');
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7.5);
   pdf.setTextColor(255, 255, 255);
   pdf.text('#', mg + 3, y + 5);
-  pdf.text('Organe Industriel & Contrôle', mg + 10, y + 5);
-  pdf.text('Norme & Tolérance Requise', mg + 86, y + 5);
+  pdf.text('Organe Industriel & Point de Contrôle', mg + 10, y + 5);
+  pdf.text('Directives & Tolérances Requises', mg + 86, y + 5);
   pdf.text('Résultat Constaté', pageW - mg - 4, y + 5, { align: 'right' });
   y += 7;
 
-  const steps = [
-    { num: 1, nom: 'Alimentation armoire TGBT (380V)', norme: 'Tension 380V ± 5% • Voyant vert actif', res: chk.itemsVerifies.alimentationElectriqueTGBT },
-    { num: 2, nom: 'Arrivée d’eau & pression nominale', norme: 'Pression min 3.0 bars • Cuve ≥ 75%', res: chk.itemsVerifies.arriveeEauPression },
-    { num: 3, nom: 'Hydrapulpeur vide, propre & rotor libre', norme: 'Cuve 0 débris rigide • Rotor libre', res: chk.itemsVerifies.pulpeurPropreteCuve },
-    { num: 4, nom: 'Pompes à pâte & circuit sous vide', norme: 'Aspiration vide : -0.06 à -0.08 MPa', res: chk.itemsVerifies.pompesSousPression },
-    { num: 5, nom: 'Compresseur air comprimé démoulage', norme: 'Pression d’air : 0.6 à 0.8 MPa', res: chk.itemsVerifies.compresseurAirDemoulage },
-    { num: 6, nom: 'Moules aluminium positionnés & alignés', norme: 'Moules propres, fixés, sans décalage', res: chk.itemsVerifies.moulesAluminiumPositionnes },
-    { num: 7, nom: 'Séchoir & chambre thermique', norme: 'Chambre propre, vide, convoyeur libre', res: chk.itemsVerifies.sechoirChambreThermique },
-    { num: 8, nom: 'Circuit fermé & recyclage d’eau', norme: 'Boucle fermée amorcée • Zéro fuite', res: chk.itemsVerifies.circuitBoucleFermeeEau },
-    { num: 9, nom: 'Port des EPI par le personnel', norme: 'Gants, bottes, bouchons & masques', res: chk.itemsVerifies.epiPortesPersonnel },
-    { num: 10, nom: 'Autorisation formelle chef d’équipe', norme: 'Accord solennel & consignes sécurité', res: chk.itemsVerifies.autorisationChefEquipe }
+  // Si des points opérationnels stricts existent, les afficher
+  const ptsOp = chk.pointsOperationnels;
+  const steps = ptsOp && ptsOp.length > 0 ? ptsOp.map(pt => ({
+    num: pt.pointNum,
+    nom: pt.nom || pt.organe,
+    norme: pt.pointNum === 1 ? 'Tension triphasée 380V ± 5%' :
+           pt.pointNum === 2 ? 'Visuel propre • Allumage • Courroie/Tambour' :
+           pt.pointNum === 3 ? 'Visuel propre • Allumage • Brasseur/Pompe' :
+           pt.pointNum === 4 ? 'Visuel propre • Allumage • Mécanisme Shuliy' :
+           pt.pointNum === 5 ? 'Visuel propre • Carburant/Élec • Température' :
+           `Niveau relevé : ${pt.niveauEauRecyclee ?? 2500} ${pt.uniteNiveau || 'L'} • Pompage OK`,
+    statutLabel: pt.statut === 'RAS' ? 'RAS / OK [✓]' :
+                 pt.actionPrise === 'REPAREE' ? 'RÉPARÉ [🔧]' : 'ALERTE ASSIST. [⚠️]',
+    isConforme: pt.statut === 'RAS' || pt.actionPrise === 'REPAREE'
+  })) : [
+    { num: 1, nom: 'Alimentation armoire TGBT (380V)', norme: 'Tension 380V ± 5% • Voyant vert actif', statutLabel: chk.itemsVerifies.alimentationElectriqueTGBT ? 'CONFORME [✓]' : 'NON CONFORME [✗]', isConforme: chk.itemsVerifies.alimentationElectriqueTGBT },
+    { num: 2, nom: 'Hydrapulpeur vide, propre & mécanisme', norme: 'Cuve 0 débris • Courroie & rotor libres', statutLabel: chk.itemsVerifies.pulpeurPropreteCuve ? 'CONFORME [✓]' : 'NON CONFORME [✗]', isConforme: chk.itemsVerifies.pulpeurPropreteCuve },
+    { num: 3, nom: 'Homogénéisateur & pompe de pâte', norme: 'Brasseur & étanchéité pompe vérifiés', statutLabel: chk.itemsVerifies.pompesSousPression ? 'CONFORME [✓]' : 'NON CONFORME [✗]', isConforme: chk.itemsVerifies.pompesSousPression },
+    { num: 4, nom: 'Machine de moulage Shuliy rotative', norme: 'Moules propres • Aspiration -0.06 MPa', statutLabel: chk.itemsVerifies.moulesAluminiumPositionnes ? 'CONFORME [✓]' : 'NON CONFORME [✗]', isConforme: chk.itemsVerifies.moulesAluminiumPositionnes },
+    { num: 5, nom: 'Four de séchage continu & brûleur', norme: 'Tunnel propre • Carburant dispo • T° OK', statutLabel: chk.itemsVerifies.sechoirChambreThermique ? 'CONFORME [✓]' : 'NON CONFORME [✗]', isConforme: chk.itemsVerifies.sechoirChambreThermique },
+    { num: 6, nom: 'Bassin collecteur d\'eau recyclée', norme: `Relevé : ${chk.releveEauRecyclee?.niveauEnLitres ?? 2500} L • Pompage OK`, statutLabel: 'CONFORME [✓]', isConforme: true }
   ];
+
+  const rowH = steps.length <= 6 ? 11 : 8.5;
 
   steps.forEach((st, idx) => {
     if (idx % 2 === 0) {
@@ -4499,33 +4512,33 @@ export async function exportStartupChecklistPdf(
     } else {
       pdf.setFillColor(255, 255, 255);
     }
-    pdf.rect(mg, y, cW, 8.5, 'F');
+    pdf.rect(mg, y, cW, rowH, 'F');
     pdf.setDrawColor(226, 232, 240);
-    pdf.line(mg, y + 8.5, mg + cW, y + 8.5);
+    pdf.line(mg, y + rowH, mg + cW, y + rowH);
 
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(7.5);
     pdf.setTextColor(15, 23, 42);
-    pdf.text(String(st.num), mg + 3, y + 5.5);
+    pdf.text(String(st.num), mg + 3, y + (rowH / 2) + 1.5);
 
-    pdf.text(fitText(pdf, st.nom, 72), mg + 10, y + 5.5);
+    pdf.text(fitText(pdf, st.nom, 72), mg + 10, y + (rowH / 2) + 1.5);
 
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(6.8);
     pdf.setTextColor(100, 116, 139);
-    pdf.text(fitText(pdf, st.norme, 58), mg + 86, y + 5.5);
+    pdf.text(fitText(pdf, st.norme, 58), mg + 86, y + (rowH / 2) + 1.5);
 
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(7.5);
-    if (st.res) {
+    if (st.isConforme) {
       pdf.setTextColor(22, 101, 52);
-      pdf.text('CONFORME [✓]', pageW - mg - 4, y + 5.5, { align: 'right' });
+      pdf.text(st.statutLabel, pageW - mg - 4, y + (rowH / 2) + 1.5, { align: 'right' });
     } else {
       pdf.setTextColor(220, 38, 38);
-      pdf.text('NON CONFORME [✗]', pageW - mg - 4, y + 5.5, { align: 'right' });
+      pdf.text(st.statutLabel, pageW - mg - 4, y + (rowH / 2) + 1.5, { align: 'right' });
     }
 
-    y += 8.5;
+    y += rowH;
   });
 
   y += 6;

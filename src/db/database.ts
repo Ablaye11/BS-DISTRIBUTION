@@ -10,7 +10,7 @@ import {
   PaymentRecord, DeliveryNote,
   IntrantSupplier, IntrantStockMovement,
   DailyOperationalSheetRecord, StartupChecklistRecord, PerformanceSemesterRecord,
-  WaterRecyclingCycleRecord, ClientAchatPeriode
+  WaterRecyclingCycleRecord, ClientAchatPeriode, OperationalProductionSheet
 } from '../types';
 
 export class BSDistributionDatabase extends Dexie {
@@ -45,6 +45,7 @@ export class BSDistributionDatabase extends Dexie {
   performanceSemesters!: Table<PerformanceSemesterRecord>;     // Primes & performances semestrielles
   waterRecyclingCycles!: Table<WaterRecyclingCycleRecord>;     // Circuit fermé & recyclage eau de procédé
   clientAchatsPeriodes!: Table<ClientAchatPeriode>;            // Historique achats clients par période
+  operationalProductionSheets!: Table<OperationalProductionSheet>; // Étape 2 : Fiche Opérationnelle & Suite 9 étapes
 
   constructor() {
     super('BSAlveolesProductionDB_v1');
@@ -112,6 +113,10 @@ export class BSDistributionDatabase extends Dexie {
     // v15 : Historique Achats Clients par Période + Paramètres Eau
     this.version(15).stores({
       clientAchatsPeriodes: 'id, clientId, periode, typePeriode, dateDebut, dateFin, statut'
+    });
+    // v16 : Fiche Opérationnelle & Suite Logique en 9 Étapes
+    this.version(16).stores({
+      operationalProductionSheets: 'id, date, shift, statut'
     });
   }
 }

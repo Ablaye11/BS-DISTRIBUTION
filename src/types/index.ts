@@ -1078,6 +1078,67 @@ export interface DailyOperationalSheetRecord {
   auditLogId?: string;
 }
 
+// ─── Checklist Opérationnelle Démarrage (6 Points Stricts CDC) ───
+export interface OperationalCheckPoint {
+  pointNum: number; // 1 à 6
+  organe: string;
+  nom: string;
+  statut: 'RAS' | 'DISFONCTIONNEMENT';
+  visuelPropreteOk?: boolean;
+  allumageElectriciteOk?: boolean;
+  mecanismeOk?: boolean;
+  // En cas de dysfonctionnement
+  cause?: string;
+  actionPrise?: 'REPAREE' | 'ALERTE_ASSISTANTE';
+  alerteTransmise?: boolean;
+  heureAction?: string;
+  // Spécifique Point 6 : Bassin collecteur d'eau recyclée
+  niveauEauRecyclee?: number; // m³ ou Litres
+  uniteNiveau?: 'm³' | 'Litres';
+  pompageDisponible?: boolean;
+}
+
+// ─── Fiche Opérationnelle & Expression des Besoins (Étape 2) ───
+export interface OperationalProductionSheet {
+  id: string; // ex: FOP-20261112-001
+  date: string;
+  heure: string;
+  responsableNom: string;
+  ligneProduction: string;
+  shift: ShiftType;
+  // Paramètres d'entrée
+  niveauEauRecycleeDisponibleLitres: number;
+  uniteEauSaisie: 'Litres' | 'm³';
+  objectifProductionJourAlveoles: number;
+  quantiteEauNecessaire1700AlvLitres: number;
+  // Calculs automatiques
+  besoinMatierePremierePapierKg: number; // (1000/35) * objectif / 1000
+  besoinMatierePremierePapierGrammes: number; // (1000/35) * objectif
+  deltaEauLitres: number; // quantiteEauNecessaire - niveauEauRecyclee
+  besoinsAdditifs: Array<{
+    additifId: string;
+    additifNom: string;
+    pourcentage: number;
+    besoinCalcule: number; // (deltaEau) * (pct / 100)
+    unite: string;
+    demandeRequise: boolean; // true si > 0
+    numeroDemandeGeneree?: string;
+  }>;
+  // Les 9 étapes logiques du cycle de fabrication
+  etapesProcess: Array<{
+    numero: number;
+    nom: string;
+    description: string;
+    statut: 'A_FAIRE' | 'EN_COURS' | 'TERMINE';
+    heureDebut?: string;
+    heureValidation?: string;
+    validePar?: string;
+    observations?: string;
+  }>;
+  statut: 'BROUILLON' | 'VALIDEE';
+  dateCreation: string;
+}
+
 // ─── Checklist Démarrage de Ligne & Audit Horodaté (Procédure Obligatoire) ───
 export interface StartupChecklistRecord {
   id: string; // ex: CHK-START-20261106
@@ -1100,6 +1161,13 @@ export interface StartupChecklistRecord {
     circuitBoucleFermeeEau: boolean; // Circuit récupération d'eau actif
     epiPortesPersonnel: boolean; // Gants, bottes, masques portés
     autorisationChefEquipe: boolean; // Accord explicite chef d'équipe
+  };
+  pointsOperationnels?: OperationalCheckPoint[]; // Nouveaux 6 points stricts du client
+  releveEauRecyclee?: {
+    niveau: number;
+    unite: 'm³' | 'Litres';
+    niveauEnLitres: number;
+    pompageDisponible: boolean;
   };
   remarques?: string;
   dateCreation: string;
