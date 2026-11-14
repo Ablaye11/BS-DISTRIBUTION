@@ -390,7 +390,7 @@ export function generatePdfReport(config: PdfReportConfig): void {
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
   pdf.text('Fabrication Industrielle d\'Alvéoles en Pâte Moulée 100% Recyclée', textX, 17);
-  pdf.text(`Module Officiel : ${module}  •  Axe Diass - Sindia - Mbour / Dakar, Sénégal`, textX, 23);
+  pdf.text(`Module Officiel : ${module}  •  Axe Ngekhoh - Mbour / Dakar, Sénégal`, textX, 23);
 
   // Date et heure complètes à droite
   pdf.setFontSize(7);
@@ -728,7 +728,7 @@ export async function exportInvoicePdf(invoice: Invoice, themeHex: string = '#1E
   pdf.text('Fabrication Industrielle d\'Alvéoles en Pâte Moulée 100% Recyclée', textX, 16);
   pdf.setFontSize(6.8);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Zone Industrielle Diass - Sindia - Mbour / Siège : Dakar, Sénégal', textX, 21.5);
+  pdf.text('Zone Industrielle sis à Ngekhoh / Siège : Dakar, Sénégal', textX, 21.5);
   pdf.text('Tél : +221 76 622 59 79 / +221 77 792 40 65  •  RC : SN-DKR-2026', textX, 26.5);
 
   // Bloc Document à droite (aligné à droite avec marge de sécurité)
@@ -1031,7 +1031,7 @@ export async function exportInvoicePdf(invoice: Invoice, themeHex: string = '#1E
     pdf.setFont('helvetica', 'normal');
     pdf.setTextColor(148, 163, 184);
     pdf.text(
-      `BS ALVÉOLES DU SÉNÉGAL SARL — Diass - Sindia - Mbour / Dakar  •  Page ${i} sur ${pageCount}  •  Certifié conforme CDC v1.0`,
+      `BS DISTRIBUTION SARL — Ngekhoh, Sénégal  •  Page ${i} sur ${pageCount}  •  Certifié conforme CDC v1.0`,
       pageW / 2,
       pageH - 6,
       { align: 'center' }
@@ -1420,7 +1420,7 @@ export async function exportBonSortieProductionPdf(sortie: {
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
   pdf.text(isAdditif ? 'Circuit Intrants & Additifs Chimiques' : 'Approvisionnement Matière Première Pulpeur', textX, 22);
 
   pdf.setFont('helvetica', 'bold');
@@ -1647,7 +1647,7 @@ export async function exportFicheJournalierePdf(
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.text("Fabrication Industrielle d'Alvéoles en Pâte Moulée — Diass / Sindia / Mbour", textX, 16);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16);
   pdf.text("Shift Unique Journalier 8h (08h00 - 17h00 • Pause 1h) • Cadence nominale 2 000 alv/h", textX, 21.5);
 
   pdf.setFontSize(7);
@@ -2080,7 +2080,7 @@ export async function exportWaterRecyclingCyclePdf(
   // FOOTER A4
   pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Fiche Officielle Circuit Fermé A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS DISTRIBUTION SARL — Document interne scellé et auditable • Logiciel ERP/MES v1.0`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`FICHE_RECYCLAGE_EAU_${cycle.numeroCycle}.pdf`);
 }
@@ -2118,7 +2118,7 @@ export async function exportAuditLogPdf(
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
   pdf.text('Système de Contrôle & Registre Légal de Traçabilité • Article 25 CDC', textX, 16);
-  pdf.text('Zone Industrielle Diass - Sindia - Mbour / Dakar, Sénégal', textX, 21.5);
+  pdf.text('Zone Industrielle • Ngekhoh / Dakar, Sénégal', textX, 21.5);
 
   pdf.setFontSize(7);
   pdf.text(`Audit ID : ${log.id}`, pageW - marginR, 12, { align: 'right' });
@@ -2239,7 +2239,7 @@ export async function exportAuditLogPdf(
   // FOOTER A4
   pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Certificat d'Audit Officiel A4 • Imprimé le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS DISTRIBUTION SARL — Document interne scellé et auditable • Logiciel ERP/MES v1.0`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`AUDIT_${log.id}.pdf`);
 }
@@ -2362,7 +2362,7 @@ export async function exportAuditRegisterPdf(
     pdf.setPage(i);
     pdf.setFontSize(6.5);
     pdf.setTextColor(148, 163, 184);
-    pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Registre d'Audit Officiel • Page ${i} / ${pageCount} • Imprimé le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+    pdf.text(`BS DISTRIBUTION SARL — Document interne scellé et auditable • Page ${i} / ${pageCount} • Logiciel ERP/MES v1.0`, pageW / 2, pageH - 6, { align: 'center' });
   }
 
   pdf.save(`REGISTRE_AUDIT_${new Date().toISOString().split('T')[0]}.pdf`);
@@ -2556,7 +2556,7 @@ export async function exportFicheOperationnellePdf(
   // FOOTER A4
   pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Fiche Opérationnelle A4 Certifiée • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS DISTRIBUTION SARL — Document interne scellé et auditable • Logiciel ERP/MES v1.0`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`FICHE_OP_${fiche.numeroFiche}.pdf`);
 }
@@ -2594,7 +2594,7 @@ export async function exportDeliveryNotePdf(
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
-  pdf.text("Unité Industrielle de Fabrication d'Alvéoles • Diass / Sindia / Mbour / Dakar", textX, 16);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16);
   pdf.text("BON DE LIVRAISON OFFICIEL & BORDEREAU DE DÉCHARGE CLIENT", textX, 21.5);
 
   pdf.setFont('helvetica', 'bold');
@@ -2787,7 +2787,7 @@ export async function exportDeliveryNotePdf(
   // FOOTER A4
   pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Bon de Livraison Officiel A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS DISTRIBUTION SARL — Document interne scellé et auditable • Logiciel ERP/MES v1.0`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`BL_${bl.numeroBL}.pdf`);
 }
@@ -2838,7 +2838,7 @@ export async function exportCommercialExitVoucherPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text("Unité Industrielle de Fabrication d'Alvéoles • Diass / Sindia / Mbour / Dakar", textX, 16.5);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
   pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   pdf.setFont('helvetica', 'bold');
@@ -3025,7 +3025,7 @@ export async function exportCommercialExitVoucherPdf(
   // FOOTER A4
   pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Bon de Sortie Commerciale A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS DISTRIBUTION SARL — Document interne scellé et auditable • Logiciel ERP/MES v1.0`, pageW / 2, pageH - 6, { align: 'center' });
 
   const fileName = isEnAttente
     ? `DEMANDE_SORTIE_COMMERCIALE_${v.numeroBon}.pdf`
@@ -3066,7 +3066,7 @@ export async function exportCommercialReturnVoucherPdf(
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
-  pdf.text("Unité Industrielle de Fabrication d'Alvéoles • Diass / Sindia / Mbour / Dakar", textX, 16);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16);
   pdf.text("BON DE RETOUR D'INVENDUS DE TOURNÉE & CONTRÔLE QUALITÉ", textX, 21.5);
 
   pdf.setFontSize(7.5);
@@ -3225,7 +3225,7 @@ export async function exportCommercialReturnVoucherPdf(
   // FOOTER A4
   pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Bon de Retour Commercial A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS DISTRIBUTION SARL — Document interne scellé et auditable • Logiciel ERP/MES v1.0`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`BRC_${r.numeroRetour}.pdf`);
 }
@@ -3263,7 +3263,7 @@ export async function exportContractPdf(
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
-  pdf.text("Unité Industrielle de Fabrication d'Alvéoles • Diass / Sindia / Mbour / Dakar", textX, 16);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16);
   pdf.text("CONTRAT CADRE B2B D'APPROVISIONNEMENT EN ALVÉOLES STANDARD", textX, 21.5);
 
   pdf.setFontSize(7.5);
@@ -3447,7 +3447,7 @@ export async function exportContractPdf(
   // FOOTER A4
   pdf.setFontSize(6.5);
   pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Contrat Commercial Cadre A4 • Diass, Sénégal • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS DISTRIBUTION SARL — Document interne scellé et auditable • Logiciel ERP/MES v1.0`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`CONTRAT_${ctr.numeroContrat}.pdf`);
 }
@@ -3481,7 +3481,7 @@ export async function exportQualityControlPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
   pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   // Titre droit
@@ -3609,7 +3609,7 @@ export async function exportQualityControlPdf(
 
   // ── FOOTER ──
   pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Contrôle Qualité A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS DISTRIBUTION SARL — Document interne scellé et auditable • Logiciel ERP/MES v1.0`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`QC_${qc.numeroControle}.pdf`);
 }
@@ -3640,7 +3640,7 @@ export async function exportMachineIncidentPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
   pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
@@ -3753,7 +3753,7 @@ export async function exportMachineIncidentPdf(
   }
 
   pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Rapport Incident A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS DISTRIBUTION SARL — Document interne scellé et auditable • Logiciel ERP/MES v1.0`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`INCIDENT_${inc.numeroIncident}.pdf`);
 }
@@ -3784,7 +3784,7 @@ export async function exportExpensePdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
   pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
@@ -3865,7 +3865,7 @@ export async function exportExpensePdf(
   }
 
   pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Bon de Dépense A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS DISTRIBUTION SARL — Document interne scellé et auditable • Logiciel ERP/MES v1.0`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`DEPENSE_${expense.id.replace(/\s/g, '_')}.pdf`);
 }
@@ -3897,7 +3897,7 @@ export async function exportJournalDepensesPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
   pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
@@ -3963,7 +3963,7 @@ export async function exportJournalDepensesPdf(
   pdf.text(`${formatPdfNumber(totalCheck)} FCFA`, mg + cW - 3, y + 6, { align: 'right' });
 
   pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Journal Dépenses A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS DISTRIBUTION SARL — Document interne scellé et auditable • Logiciel ERP/MES v1.0`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`JOURNAL_DEPENSES_${periode.replace(/\s/g, '_')}.pdf`);
 }
@@ -3995,7 +3995,7 @@ export async function exportStockMovementPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
   pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   let heureMvt = movement.heure;
@@ -4103,7 +4103,7 @@ export async function exportStockMovementPdf(
   }
 
   pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Document A4 Traçabilité Stock • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS DISTRIBUTION SARL — Document interne scellé et auditable • Logiciel ERP/MES v1.0`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`MOUVEMENT_${movement.id.replace(/\s/g, '_')}.pdf`);
 }
@@ -4135,7 +4135,7 @@ export async function exportStockMovementsJournalPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
   pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
@@ -4234,7 +4234,7 @@ export async function exportStockMovementsJournalPdf(
   });
 
   pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Registre des Mouvements A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS DISTRIBUTION SARL — Document interne scellé et auditable • Logiciel ERP/MES v1.0`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`JOURNAL_MOUVEMENTS_${new Date().toISOString().slice(0, 10)}.pdf`);
 }
@@ -4266,7 +4266,7 @@ export async function exportUnifiedMovementsJournalPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
   pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
@@ -4328,7 +4328,7 @@ export async function exportUnifiedMovementsJournalPdf(
   });
 
   pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Historique Consolidé A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS DISTRIBUTION SARL — Document interne scellé et auditable • Logiciel ERP/MES v1.0`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`HISTORIQUE_FLUX_${new Date().toISOString().slice(0, 10)}.pdf`);
 }
@@ -4359,7 +4359,7 @@ export async function exportIntrantStockMovementPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16.5);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
   pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
 
   const isEntree = mvt.type === 'ENTREE_ACHAT' || mvt.type === 'ENTREE_RETOUR_PRODUCTION' || mvt.type === 'ENTREE_AJUSTEMENT';
@@ -4471,7 +4471,7 @@ export async function exportIntrantStockMovementPdf(
   }
 
   pdf.setFontSize(6.5); pdf.setTextColor(148, 163, 184);
-  pdf.text(`BS ALVÉOLES DU SÉNÉGAL SARL — Traçabilité Intrants A4 • Généré le ${formatDateTimeFull()}`, pageW / 2, pageH - 6, { align: 'center' });
+  pdf.text(`BS DISTRIBUTION SARL — Document interne scellé et auditable • Logiciel ERP/MES v1.0`, pageW / 2, pageH - 6, { align: 'center' });
 
   pdf.save(`BON_INTRANT_${(mvt.numeroBonGenere || mvt.numeroMouvement).replace(/\s/g, '_')}.pdf`);
 }
