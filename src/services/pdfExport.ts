@@ -389,7 +389,7 @@ export function generatePdfReport(config: PdfReportConfig): void {
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.text('Fabrication Industrielle d\'Alvéoles en Pâte Moulée 100% Recyclée', textX, 17);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 17);
   pdf.text(`Module Officiel : ${module}  •  Axe Ngekhoh - Mbour / Dakar, Sénégal`, textX, 23);
 
   // Date et heure complètes à droite
@@ -725,7 +725,7 @@ export async function exportInvoicePdf(invoice: Invoice, themeHex: string = '#1E
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
   pdf.setTextColor(241, 245, 249);
-  pdf.text('Fabrication Industrielle d\'Alvéoles en Pâte Moulée 100% Recyclée', textX, 16);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16);
   pdf.setFontSize(6.8);
   pdf.setTextColor(203, 213, 225);
   pdf.text('Zone Industrielle sis à Ngekhoh / Siège : Dakar, Sénégal', textX, 21.5);
@@ -1920,7 +1920,7 @@ export async function exportWaterRecyclingCyclePdf(
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.text('Fabrication Industrielle d\'Alvéoles en Pâte Moulée • Diass - Sindia - Mbour / Dakar', textX, 16);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16);
   pdf.text('CIRCUIT FERMÉ DE RECYCLAGE DE L\'EAU DE PROCÉDÉ (ADDITIF N°1)', textX, 21.5);
 
   pdf.setFontSize(7);
@@ -2117,8 +2117,8 @@ export async function exportAuditLogPdf(
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.text('Système de Contrôle & Registre Légal de Traçabilité • Article 25 CDC', textX, 16);
-  pdf.text('Zone Industrielle • Ngekhoh / Dakar, Sénégal', textX, 21.5);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
+  pdf.text('Système de Contrôle & Registre Légal de Traçabilité • Article 25 CDC', textX, 22);
 
   pdf.setFontSize(7);
   pdf.text(`Audit ID : ${log.id}`, pageW - marginR, 12, { align: 'right' });
@@ -2276,8 +2276,8 @@ export async function exportAuditRegisterPdf(
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.text('Registre Légal de Sécurité & Traçabilité Industrielle (Article 25 CDC)', textX, 16);
-  pdf.text('Unité de Production d\'Alvéoles • Diass / Sindia / Mbour / Dakar', textX, 21.5);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16);
+  pdf.text('Registre Légal de Sécurité & Traçabilité Industrielle (Article 25 CDC)', textX, 21.5);
 
   pdf.setFontSize(7);
   pdf.text(`Total : ${logs.length} événement(s)`, pageW - marginR, 12, { align: 'right' });
@@ -2412,7 +2412,7 @@ export async function exportFicheOperationnellePdf(
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.text('Unité Industrielle de Fabrication d\'Alvéoles • Diass / Sindia / Mbour / Dakar', textX, 16);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16);
   pdf.text('PROCÉDURES OPÉRATIONNELLES D\'ATELIER CERTIFIÉES', textX, 21.5);
 
   pdf.setFontSize(7);
