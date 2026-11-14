@@ -120,32 +120,40 @@ function formatDate(): string {
 }
 
 /**
- * Dessine un badge blanc professionnel avec coins arrondis pour le logo BS Alvéoles
- * Respecte le ratio d'aspect officiel (2.864:1) du logo et élimine tout effet de distorsion.
- * Retourne la position X recommandée pour le début des textes d'en-tête.
+ * Dessine l'encart blanc officiel du logo BS Alvéoles occupant du haut en bas de la bande.
+ * Conforme au modèle officiel d'usine (media_1794685859125_4f6b5b92.pdf) :
+ * - Largeur 46.5mm, Hauteur 26.4mm (couvre toute la hauteur du bandeau sombre de 28mm)
+ * - Image du logo : 45.4mm x 25.4mm occupant toute la hauteur du haut en bas de la bande
+ * - Retourne textX = 54mm pour caler parfaitement les textes d'en-tête à droite du logo.
  */
 export function drawProfessionalLogoBadge(
   pdf: jsPDF,
   logoUrl: string | null,
-  x: number = 14,
-  y: number = 3.5,
-  badgeW: number = 38,
-  badgeH: number = 21
+  _x?: number,
+  _y?: number,
+  _badgeW?: number,
+  _badgeH?: number
 ): number {
-  if (!logoUrl) return x;
+  const targetX = 1.5;
+  const targetY = 0.8;
+  const targetW = 46.5;
+  const targetH = 26.4;
+
+  if (!logoUrl) return 54;
   try {
-    // Fond blanc net et coins arrondis pour intégration sur tout bandeau
+    // Fond blanc pur net occupant toute la hauteur de la bande (du haut en bas)
     pdf.setFillColor(255, 255, 255);
-    pdf.roundedRect(x, y, badgeW, badgeH, 2, 2, 'F');
-    // Le logo a un ratio naturel de 421x147 = ~2.864. Largeur 34mm x Hauteur 11.9mm
-    const logoW = Math.min(badgeW - 4, 34);
-    const logoH = logoW / 2.864;
-    const logoX = x + (badgeW - logoW) / 2;
-    const logoY = y + (badgeH - logoH) / 2;
+    pdf.roundedRect(targetX, targetY, targetW, targetH, 1.5, 1.5, 'F');
+
+    // Logo officiel occupant du haut en bas de la bande (hauteur 25.4mm, largeur 45.4mm)
+    const logoW = 45.4;
+    const logoH = 25.4;
+    const logoX = targetX + (targetW - logoW) / 2;
+    const logoY = targetY + (targetH - logoH) / 2;
     pdf.addImage(logoUrl, 'PNG', logoX, logoY, logoW, logoH);
-    return x + badgeW + 4;
+    return 54;
   } catch (_) {
-    return x;
+    return 54;
   }
 }
 
