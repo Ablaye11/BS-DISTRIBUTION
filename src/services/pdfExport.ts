@@ -244,17 +244,18 @@ export async function drawUniversalA4Header(
   // 3. Bloc Société à gauche
   pdf.setTextColor(255, 255, 255);
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(13);
+  pdf.setFontSize(12.5);
   pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
   pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(7.5);
+  pdf.setFontSize(7);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
 
   // L'UNIQUE horodatage de génération du document
-  pdf.setFontSize(7);
-  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
   // 4. Bloc Document à droite (aligné à droite)
   pdf.setFont('helvetica', 'bold');
@@ -389,7 +390,9 @@ export function generatePdfReport(config: PdfReportConfig): void {
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 17);
+  pdf.setFontSize(7);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
   pdf.text(`Module Officiel : ${module}  •  Axe Ngekhoh - Mbour / Dakar, Sénégal`, textX, 23);
 
   // Date et heure complètes à droite
@@ -725,7 +728,9 @@ export async function exportInvoicePdf(invoice: Invoice, themeHex: string = '#1E
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
   pdf.setTextColor(241, 245, 249);
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16);
+  pdf.setFontSize(7);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
   pdf.setFontSize(6.8);
   pdf.setTextColor(203, 213, 225);
   pdf.text('Zone Industrielle sis à Ngekhoh / Siège : Dakar, Sénégal', textX, 21.5);
@@ -1072,8 +1077,10 @@ export async function exportReceptionPdf(rec: any, themeHex: string = '#059669')
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
-  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
   const headerTitle = isTriEffectue 
     ? 'CERTIFICAT DE TRI & CONFORMITÉ QUALITÉ' 
@@ -1420,7 +1427,9 @@ export async function exportBonSortieProductionPdf(sortie: {
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
+  pdf.setFontSize(7);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
   pdf.text(isAdditif ? 'Circuit Intrants & Additifs Chimiques' : 'Approvisionnement Matière Première Pulpeur', textX, 22);
 
   pdf.setFont('helvetica', 'bold');
@@ -1647,7 +1656,9 @@ export async function exportFicheJournalierePdf(
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16);
+  pdf.setFontSize(7);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
   pdf.text("Shift Unique Journalier 8h (08h00 - 17h00 • Pause 1h) • Cadence nominale 2 000 alv/h", textX, 21.5);
 
   pdf.setFontSize(7);
@@ -1920,7 +1931,9 @@ export async function exportWaterRecyclingCyclePdf(
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16);
+  pdf.setFontSize(7);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
   pdf.text('CIRCUIT FERMÉ DE RECYCLAGE DE L\'EAU DE PROCÉDÉ (ADDITIF N°1)', textX, 21.5);
 
   pdf.setFontSize(7);
@@ -2117,7 +2130,9 @@ export async function exportAuditLogPdf(
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
+  pdf.setFontSize(7);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
   pdf.text('Système de Contrôle & Registre Légal de Traçabilité • Article 25 CDC', textX, 22);
 
   pdf.setFontSize(7);
@@ -2276,7 +2291,9 @@ export async function exportAuditRegisterPdf(
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16);
+  pdf.setFontSize(7);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
   pdf.text('Registre Légal de Sécurité & Traçabilité Industrielle (Article 25 CDC)', textX, 21.5);
 
   pdf.setFontSize(7);
@@ -2412,7 +2429,9 @@ export async function exportFicheOperationnellePdf(
 
   pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16);
+  pdf.setFontSize(7);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
   pdf.text('PROCÉDURES OPÉRATIONNELLES D\'ATELIER CERTIFIÉES', textX, 21.5);
 
   pdf.setFontSize(7);
@@ -2594,7 +2613,9 @@ export async function exportDeliveryNotePdf(
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16);
+  pdf.setFontSize(7);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
   pdf.text("BON DE LIVRAISON OFFICIEL & BORDEREAU DE DÉCHARGE CLIENT", textX, 21.5);
 
   pdf.setFont('helvetica', 'bold');
@@ -2838,8 +2859,10 @@ export async function exportCommercialExitVoucherPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
-  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(9);
@@ -2911,9 +2934,7 @@ export async function exportCommercialExitVoucherPdf(
   pdf.text(fitText(pdf, `Magasinier : ${v.magasinierNom}`, cardW - 8), card2X + 4, y + 13);
   pdf.text(fitText(pdf, `Validation Direction : ${v.valideParDirection || 'Validé Direction Usine'}`, cardW - 8), card2X + 4, y + 19);
   pdf.text(fitText(pdf, `Statut Bon : ${v.statut}`, cardW - 8), card2X + 4, y + 25);
-  pdf.text('Date validation : ', card2X + 4, y + 31);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text(`${formatPdfDate(v.dateValidationDirection || v.date)} ${v.heureValidationDirection ? 'à ' + v.heureValidationDirection : ''}`, card2X + 27, y + 31);
+  pdf.text(fitText(pdf, `Date validation : ${formatPdfDate(v.dateValidationDirection || v.date)} ${v.heureValidationDirection ? 'à ' + v.heureValidationDirection : ''}`, cardW - 8), card2X + 4, y + 31);
 
   y += cardH + 7;
 
@@ -3066,7 +3087,9 @@ export async function exportCommercialReturnVoucherPdf(
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16);
+  pdf.setFontSize(7);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
   pdf.text("BON DE RETOUR D'INVENDUS DE TOURNÉE & CONTRÔLE QUALITÉ", textX, 21.5);
 
   pdf.setFontSize(7.5);
@@ -3263,7 +3286,9 @@ export async function exportContractPdf(
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16);
+  pdf.setFontSize(7);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
   pdf.text("CONTRAT CADRE B2B D'APPROVISIONNEMENT EN ALVÉOLES STANDARD", textX, 21.5);
 
   pdf.setFontSize(7.5);
@@ -3481,8 +3506,10 @@ export async function exportQualityControlPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
-  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
   // Titre droit
   pdf.setFont('helvetica', 'bold');
@@ -3640,8 +3667,10 @@ export async function exportMachineIncidentPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
-  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
   pdf.setTextColor(255, 255, 255);
@@ -3784,8 +3813,10 @@ export async function exportExpensePdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
-  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
   pdf.setTextColor(255, 255, 255);
@@ -3897,8 +3928,10 @@ export async function exportJournalDepensesPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
-  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
   pdf.setTextColor(255, 255, 255);
@@ -3995,8 +4028,10 @@ export async function exportStockMovementPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
-  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
   let heureMvt = movement.heure;
   if (!heureMvt && movement.id) {
@@ -4135,8 +4170,10 @@ export async function exportStockMovementsJournalPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
-  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
   pdf.setTextColor(255, 255, 255);
@@ -4266,8 +4303,10 @@ export async function exportUnifiedMovementsJournalPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
-  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5);
   pdf.setTextColor(255, 255, 255);
@@ -4359,8 +4398,10 @@ export async function exportIntrantStockMovementPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(6.5);
   pdf.setTextColor(203, 213, 225);
-  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en papier recyclé du Sénégal sis à Ngekhoh', textX, 16.5);
-  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 22);
+  pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
+  pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
   const isEntree = mvt.type === 'ENTREE_ACHAT' || mvt.type === 'ENTREE_RETOUR_PRODUCTION' || mvt.type === 'ENTREE_AJUSTEMENT';
 
