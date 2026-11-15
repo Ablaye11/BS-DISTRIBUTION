@@ -40,13 +40,13 @@ export const FichesOperationnellesSection: React.FC = () => {
     equipementParDefaut: string;
   }> = {
     FICHE_1_RECEPTION_TRI: {
-      titre: 'Réception & Tri du Papier Recyclé',
-      titreCourt: '1. Réception & Tri',
+      titre: 'Expression de Besoins & Approvisionnement Ligne',
+      titreCourt: '1. Expression de Besoins',
       num: 'FICHE 1',
       stepIndex: 1,
       icone: Layers,
-      description: 'Contrôle qualitatif du papier carton à l’arrivée (sec/souillé) et tri sélectif.',
-      equipementParDefaut: 'Quai de déchargement & Table de tri manuel'
+      description: 'Expression des besoins journaliers en papier et additifs, validation sortie magasin et mise à disposition pulpeur.',
+      equipementParDefaut: 'Magasin Matières Premières & Zone tampon alimentation pulpeur'
     },
     FICHE_2_PULPAGE: {
       titre: 'Pulpage & Préparation de la Pâte',
@@ -165,15 +165,15 @@ export const FichesOperationnellesSection: React.FC = () => {
   const [panneMesures, setPanneMesures] = useState('');
   const [panneImpactAlveoles, setPanneImpactAlveoles] = useState(500);
 
-  // Données spécifiques Fiche 1
-  const [f1Origine, setF1Origine] = useState('GIE Recyclage Thiaroye (Fournisseur Local)');
+  // Données spécifiques Fiche 1 (Expression de Besoins & Approvisionnement Ligne)
+  const [f1Origine, setF1Origine] = useState('Magasin Matières Premières Usine (Stock Trié Ngekhoh)');
   const [f1QuantiteKg, setF1QuantiteKg] = useState(2000);
   const [f1Etat, setF1Etat] = useState<'SEC' | 'HUMIDE' | 'SOUILLE'>('SEC');
   const [f1TriEffectue, setF1TriEffectue] = useState(true);
-  const [f1QuantiteConformeKg, setF1QuantiteConformeKg] = useState(1900);
-  const [f1QuantiteRejeteeKg, setF1QuantiteRejeteeKg] = useState(100);
-  const [f1NonConformites, setF1NonConformites] = useState('Résidus de ruban adhésif et fragments plastifiés');
-  const [f1ActionCorrective, setF1ActionCorrective] = useState('Tri manuel sur table d\'écarbage avant chargement cuve');
+  const [f1QuantiteConformeKg, setF1QuantiteConformeKg] = useState(2000);
+  const [f1QuantiteRejeteeKg, setF1QuantiteRejeteeKg] = useState(0);
+  const [f1NonConformites, setF1NonConformites] = useState('Amidon cationique : 16 kg | AKD hydrofuge : 25 kg | Eau procédé recyclée : 18 m³');
+  const [f1ActionCorrective, setF1ActionCorrective] = useState('Sortie magasin validée par Bon N° BSP-2026-001 — Balles admises au pulpeur');
 
   // Données spécifiques Fiche 2
   const [f2Cuve, setF2Cuve] = useState('Cuve Pulpeur N°1 (5 m³)');
@@ -659,9 +659,12 @@ export const FichesOperationnellesSection: React.FC = () => {
                     <div className="mt-3 p-2.5 bg-white rounded-xl border border-slate-200 text-[11px] space-y-1">
                       {fiche.typeFiche === 'FICHE_1_RECEPTION_TRI' && (
                         <>
-                          <div><strong>Origine :</strong> {fiche.donnees.originePapier}</div>
-                          <div><strong>Quantité reçue :</strong> {fiche.donnees.quantiteRecueKg} kg ({fiche.donnees.etatPapier})</div>
-                          <div className="text-emerald-700"><strong>Tri conforme :</strong> {fiche.donnees.quantiteConformeKg} kg (Rejet: {fiche.donnees.quantiteRejeteeKg} kg)</div>
+                          <div><strong>Source :</strong> {fiche.donnees.originePapier || 'Magasin Stock Usine'}</div>
+                          <div><strong>Besoin exprimé :</strong> {fiche.donnees.quantiteRecueKg} kg ({fiche.donnees.etatPapier})</div>
+                          <div className="text-emerald-700"><strong>Admis au pulpeur :</strong> {fiche.donnees.quantiteConformeKg} kg {fiche.donnees.quantiteRejeteeKg ? `(Écart: ${fiche.donnees.quantiteRejeteeKg} kg)` : ''}</div>
+                          {fiche.donnees.nonConformitesDetectees && (
+                            <div className="text-xs text-slate-500"><strong>Additifs requis :</strong> {fiche.donnees.nonConformitesDetectees}</div>
+                          )}
                         </>
                       )}
                       {fiche.typeFiche === 'FICHE_2_PULPAGE' && (
@@ -815,19 +818,19 @@ export const FichesOperationnellesSection: React.FC = () => {
               {selectedFicheType === 'FICHE_1_RECEPTION_TRI' && (
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Origine du papier *</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Source Matière / Magasin Stock *</label>
                     <input
                       type="text"
                       value={f1Origine}
                       onChange={e => setF1Origine(e.target.value)}
-                      placeholder="Ex: Imprimerie Tandian / GIE Recyclage Thiaroye"
+                      placeholder="Ex: Magasin Matières Premières Usine (Stock Trié Ngekhoh)"
                       className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
                       required
                     />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Quantité reçue (kg) *</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Quantité papier demandée (kg) *</label>
                       <input
                         type="number"
                         min="1"
@@ -838,21 +841,21 @@ export const FichesOperationnellesSection: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">État du papier *</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Conformité du lot préparé *</label>
                       <select
                         value={f1Etat}
                         onChange={e => setF1Etat(e.target.value as any)}
                         className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300 bg-white"
                       >
-                        <option value="SEC">Sec (Optimal)</option>
-                        <option value="HUMIDE">Humide (Nécessite séchage)</option>
-                        <option value="SOUILLE">Souillé (Tri strict requis)</option>
+                        <option value="SEC">Conforme & Sec (Balles carton recyclé OCC triées)</option>
+                        <option value="HUMIDE">Humide (Ajustement consistance pulpeur)</option>
+                        <option value="SOUILLE">Lot déclassé / Contrôle magasin requis</option>
                       </select>
                     </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Quantité conforme triée (kg)</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Quantité admise au pulpeur (kg)</label>
                       <input
                         type="number"
                         value={f1QuantiteConformeKg}
@@ -861,7 +864,7 @@ export const FichesOperationnellesSection: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Rejet inexploitable (kg)</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Écart / Non exploitable (kg)</label>
                       <input
                         type="number"
                         value={f1QuantiteRejeteeKg}
@@ -871,22 +874,22 @@ export const FichesOperationnellesSection: React.FC = () => {
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Non-conformités détectées</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Additifs & réactifs demandés pour le shift</label>
                     <input
                       type="text"
                       value={f1NonConformites}
                       onChange={e => setF1NonConformites(e.target.value)}
-                      placeholder="Ex: Plastiques, agrafes ou cartons souillés"
+                      placeholder="Ex: Amidon cationique (16 kg) | AKD hydrofuge (25 kg) | Eau recyclée (18 m³)"
                       className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Action corrective appliquée</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Visa magasin & Bon de Sortie associé</label>
                     <input
                       type="text"
                       value={f1ActionCorrective}
                       onChange={e => setF1ActionCorrective(e.target.value)}
-                      placeholder="Ex: Écarbage manuel avant entrée cuve"
+                      placeholder="Ex: Sortie Magasin validée par Bon N° BSP-2026-001 — Balles admises au pulpeur"
                       className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
                     />
                   </div>

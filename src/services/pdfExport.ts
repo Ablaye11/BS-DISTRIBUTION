@@ -206,7 +206,7 @@ export interface UniversalA4HeaderConfig {
   numeroRef: string;
   dateLabel: string; // ex: "Reçu le :" ou "Date :" ou "Émis le :"
   dateValue: string; // JJ/MM/AAAA à HH:mm ou JJ/MM/AAAA
-  statutBadge?: string; // ex: "EN ATTENTE DE TRIAGE" ou "DÉMARRAGE AUTORISÉ [✓]"
+  statutBadge?: string; // ex: "EN ATTENTE DE TRIAGE" ou "DÉMARRAGE AUTORISÉ [OK]"
   statutColorHex?: string; // couleur de texte pour le statut (#10b981, #f59e0b, #ef4444)
   themeHex?: string; // couleur thème de la barre (défaut #059669)
 }
@@ -242,34 +242,34 @@ export function drawHeaderRightBlock(
 
   if (badgeText) {
     pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(7);
+    pdf.setFontSize(7.5);
     const textWidth = pdf.getTextWidth(badgeText);
-    const badgeW = Math.max(34, Math.min(68, textWidth + 8));
-    const badgeH = 5.8;
+    const badgeW = Math.max(38, Math.min(68, textWidth + 8));
+    const badgeH = 6.4;
     const badgeX = rightX - badgeW;
-    const badgeY = 3.5;
+    const badgeY = 3.2;
 
     pdf.setFillColor(...badgeColorRgb);
-    pdf.roundedRect(badgeX, badgeY, badgeW, badgeH, 1.2, 1.2, 'F');
+    pdf.roundedRect(badgeX, badgeY, badgeW, badgeH, 1.5, 1.5, 'F');
     pdf.setTextColor(255, 255, 255);
-    pdf.text(fitText(pdf, badgeText, badgeW - 2), badgeX + badgeW / 2, badgeY + 4.1, { align: 'center' });
+    pdf.text(fitText(pdf, badgeText, badgeW - 2), badgeX + badgeW / 2, badgeY + 4.4, { align: 'center' });
   }
 
-  const titleY = badgeText ? 13.2 : 10.5;
+  const titleY = badgeText ? 13.8 : 10.5;
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(8);
   pdf.setTextColor(...titleColorRgb);
   pdf.text(fitText(pdf, docTitle, 75), rightX, titleY, { align: 'right' });
 
-  const refY = badgeText ? 18.2 : 15.5;
+  const refY = badgeText ? 18.8 : 15.5;
   pdf.setFontSize(8.5);
   pdf.setTextColor(255, 255, 255);
   pdf.text(fitText(pdf, refNumber.startsWith('N°') || refNumber.startsWith('RÉF') ? refNumber : `N° ${refNumber}`, 65), rightX, refY, { align: 'right' });
 
-  const dateY = badgeText ? 23.2 : 20.5;
+  const dateY = badgeText ? 23.5 : 20.5;
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(6.8);
-  pdf.setTextColor(226, 232, 240);
+  pdf.setTextColor(203, 213, 225);
   pdf.text(fitText(pdf, dateText, 65), rightX, dateY, { align: 'right' });
 }
 
@@ -599,9 +599,9 @@ export function exportDashboardPdf(themeHex: string) {
     ],
     rows: [
       { kpi: 'Production du jour (alvéoles)', value: '46 000', target: '50 000', status: '92%' },
-      { kpi: 'TRS / OEE Moyen (%)', value: '87.3%', target: '>80%', status: '✓' },
-      { kpi: 'Chiffre d\'Affaires (FCFA)', value: '2 640 000', target: '2 500 000', status: '✓' },
-      { kpi: 'Autonomie Matière (jours)', value: '~15 jours', target: '>10 jours', status: '✓' },
+      { kpi: 'TRS / OEE Moyen (%)', value: '87.3%', target: '>80%', status: 'OK' },
+      { kpi: 'Chiffre d\'Affaires (FCFA)', value: '2 640 000', target: '2 500 000', status: 'OK' },
+      { kpi: 'Autonomie Matière (jours)', value: '~15 jours', target: '>10 jours', status: 'OK' },
       { kpi: 'Fardeaux emballés', value: '460', target: '500', status: '92%' },
     ],
     summary: [
@@ -1129,7 +1129,7 @@ export async function exportReceptionPdf(rec: any, themeHex: string = '#059669')
   const headerTitle = isTriEffectue 
     ? 'CERTIFICAT DE TRI & CONFORMITÉ QUALITÉ' 
     : 'BON DE RÉCEPTION QUAI (BRUT)';
-  const badgeText = isTriEffectue ? '[✓] TRI QUALITÉ VALIDÉ - ADMIS' : 'EN ATTENTE DE TRIAGE';
+  const badgeText = isTriEffectue ? 'ENTRÉE STOCK' : 'RÉCEPTION QUAI';
   const badgeColor: [number, number, number] = isTriEffectue ? [5, 150, 105] : [217, 119, 6];
 
   drawHeaderRightBlock(
@@ -1461,38 +1461,32 @@ export async function exportBonSortieProductionPdf(sortie: {
   const textX = drawProfessionalLogoBadge(pdf, logoUrl, marginL, 3.5);
 
   pdf.setTextColor(255, 255, 255);
-  pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(11);
   pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
-  pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
-  pdf.setTextColor(203, 213, 225);
   pdf.setFontSize(7);
+  pdf.setTextColor(203, 213, 225);
   pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
   pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
-  pdf.text(isAdditif ? 'Circuit Intrants & Additifs Chimiques' : 'Approvisionnement Matière Première Pulpeur', textX, 22);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(9);
-  pdf.setTextColor(pr, pg, pb);
-  pdf.text(badgeTitle, pageW - marginR, 10, { align: 'right' });
+  const sortieBadgeColor: [number, number, number] = isEnAttente ? [217, 119, 6] : [220, 38, 38];
+  const sortieBadgeText = isEnAttente ? 'EN ATTENTE' : 'SORTIE STOCK';
 
-  pdf.setFontSize(8);
-  pdf.setTextColor(255, 255, 255);
-  pdf.text(`N° ${sortie.numeroDemande}`, pageW - marginR, 15, { align: 'right' });
-
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(7);
-  pdf.text(`Émis le : ${formatPdfDate(sortie.date)} ${sortie.heure ? `à ${sortie.heure}` : ''}`, pageW - marginR, 19.5, { align: 'right' });
-
-  if (isEnAttente) {
-    pdf.setTextColor(253, 230, 138);
-    pdf.text('Visa magasinier : EN ATTENTE', pageW - marginR, 24, { align: 'right' });
-  } else {
-    pdf.setTextColor(187, 247, 208);
-    pdf.text(`Validé le : ${formatPdfDate(sortie.dateAutorisation || sortie.date)} à ${sortie.heureAutorisation || sortie.heure || '08:45'}`, pageW - marginR, 24, { align: 'right' });
-  }
+  drawHeaderRightBlock(
+    pdf,
+    pageW,
+    marginR,
+    badgeTitle,
+    sortie.numeroDemande,
+    `Émis le : ${formatPdfDate(sortie.date)} ${sortie.heure ? `à ${sortie.heure}` : ''}`,
+    sortieBadgeText,
+    sortieBadgeColor,
+    [pr, pg, pb]
+  );
 
   // TITRE DU BON
   let y = 35;
@@ -1683,27 +1677,38 @@ export async function exportFicheJournalierePdf(
   const logoUrl = await getLogoBase64();
 
   // HEADER BANDEAU A4 AVEC LOGO ET BORDURE AMBRE
-  pdf.setFillColor(pr, pg, pb);
+  // HEADER BANDEAU A4 STANDARD 28mm
+  pdf.setFillColor(15, 23, 42);
   pdf.rect(0, 0, pageW, 28, 'F');
-  pdf.setFillColor(217, 119, 6);
-  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 26, pageW, 2, 'F');
 
   const textX = drawProfessionalLogoBadge(pdf, logoUrl, marginL, 3.5);
 
   pdf.setTextColor(255, 255, 255);
-  pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(11);
   pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
-  pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7);
+  pdf.setTextColor(203, 213, 225);
   pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
   pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
-  pdf.text("Shift Unique Journalier 8h (08h00 - 17h00 • Pause 1h) • Cadence nominale 2 000 alv/h", textX, 21.5);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
-  pdf.setFontSize(7);
-  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 21.5, { align: 'right' });
+  drawHeaderRightBlock(
+    pdf,
+    pageW,
+    marginR,
+    'FICHE DE PRODUCTION JOURNALIÈRE',
+    shift.numeroRapport || String(shift.id),
+    `Shift du : ${formatPdfDate(shift.date)}`,
+    shift.statutValidation || 'VALIDÉ',
+    [5, 150, 105],
+    [pr, pg, pb]
+  );
 
   // TITRE DU DOCUMENT
   let y = 35;
@@ -1957,30 +1962,38 @@ export async function exportWaterRecyclingCyclePdf(
   const [pr, pg, pb] = hexToRgb(themeHex);
   const logoUrl = await getLogoBase64();
 
-  // BANDEAU SUPÉRIEUR AVEC LOGO & DATE/HEURE
-  pdf.setFillColor(pr, pg, pb);
+  // BANDEAU SUPÉRIEUR A4 STANDARD 28mm
+  pdf.setFillColor(15, 23, 42);
   pdf.rect(0, 0, pageW, 28, 'F');
-  pdf.setFillColor(217, 119, 6);
-  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 26, pageW, 2, 'F');
 
   const textX = drawProfessionalLogoBadge(pdf, logoUrl, marginL, 3.5);
 
   pdf.setTextColor(255, 255, 255);
-  pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(11);
   pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
-  pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7);
+  pdf.setTextColor(203, 213, 225);
   pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
   pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
-  pdf.text('CIRCUIT FERMÉ DE RECYCLAGE DE L\'EAU DE PROCÉDÉ (ADDITIF N°1)', textX, 21.5);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
-  pdf.setFontSize(7);
-  pdf.text(`Cycle N° ${cycle.numeroCycle}`, pageW - marginR, 12, { align: 'right' });
-  pdf.text(`Date & Heure : ${cycle.date} à ${cycle.heure || '10:00'}`, pageW - marginR, 17, { align: 'right' });
-  pdf.text(`Imprimé le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
+  drawHeaderRightBlock(
+    pdf,
+    pageW,
+    marginR,
+    "RECYCLAGE DE L'EAU DE PROCÉDÉ",
+    cycle.numeroCycle,
+    `Date : ${formatPdfDate(cycle.date)} à ${cycle.heure || '10:00'}`,
+    'CIRCUIT FERMÉ',
+    [2, 132, 199],
+    [pr, pg, pb]
+  );
 
   let y = 36;
   pdf.setTextColor(15, 23, 42);
@@ -2156,30 +2169,38 @@ export async function exportAuditLogPdf(
   const [pr, pg, pb] = hexToRgb(themeHex);
   const logoUrl = await getLogoBase64();
 
-  // HEADER BANDEAU A4
-  pdf.setFillColor(pr, pg, pb);
+  // HEADER BANDEAU A4 STANDARD 28mm
+  pdf.setFillColor(15, 23, 42);
   pdf.rect(0, 0, pageW, 28, 'F');
-  pdf.setFillColor(217, 119, 6);
-  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 26, pageW, 2, 'F');
 
   const textX = drawProfessionalLogoBadge(pdf, logoUrl, marginL, 3.5);
 
   pdf.setTextColor(255, 255, 255);
-  pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(11);
   pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
-  pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7);
+  pdf.setTextColor(203, 213, 225);
   pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
   pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
-  pdf.text('Système de Contrôle & Registre Légal de Traçabilité • Article 25 CDC', textX, 22);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
-  pdf.setFontSize(7);
-  pdf.text(`Audit ID : ${log.id}`, pageW - marginR, 12, { align: 'right' });
-  pdf.text(`Horodatage : ${formatDateTimeFull(log.timestamp)}`, pageW - marginR, 17, { align: 'right' });
-  pdf.text(`Imprimé le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
+  drawHeaderRightBlock(
+    pdf,
+    pageW,
+    marginR,
+    "CERTIFICAT D'AUDIT OPÉRATIONNEL",
+    log.id,
+    `Horodatage : ${formatDateTimeFull(log.timestamp)}`,
+    'AUDIT SCELLÉ',
+    [79, 70, 229],
+    [pr, pg, pb]
+  );
 
   let y = 37;
   pdf.setTextColor(15, 23, 42);
@@ -2317,29 +2338,38 @@ export async function exportAuditRegisterPdf(
   const contentW = pageW - marginL - marginR;
   const [pr, pg, pb] = hexToRgb(themeHex);
 
-  // HEADER BANDEAU A4
-  pdf.setFillColor(pr, pg, pb);
+  // HEADER BANDEAU A4 STANDARD 28mm
+  pdf.setFillColor(15, 23, 42);
   pdf.rect(0, 0, pageW, 28, 'F');
-  pdf.setFillColor(217, 119, 6);
-  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 26, pageW, 2, 'F');
 
   const textX = drawProfessionalLogoBadge(pdf, logoUrl, marginL, 3.5);
 
   pdf.setTextColor(255, 255, 255);
-  pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(11);
   pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
-  pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7);
+  pdf.setTextColor(203, 213, 225);
   pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
   pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
-  pdf.text('Registre Légal de Sécurité & Traçabilité Industrielle (Article 25 CDC)', textX, 21.5);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
-  pdf.setFontSize(7);
-  pdf.text(`Total : ${logs.length} événement(s)`, pageW - marginR, 12, { align: 'right' });
-  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 20, { align: 'right' });
+  drawHeaderRightBlock(
+    pdf,
+    pageW,
+    marginR,
+    "REGISTRE OFFICIEL D'AUDIT",
+    `ÉVTS : ${logs.length}`,
+    `Extraits : ${logs.length} ligne(s)`,
+    'TRAÇABILITÉ LÉGALE',
+    [15, 23, 42],
+    [pr, pg, pb]
+  );
 
   let y = 35;
   pdf.setTextColor(15, 23, 42);
@@ -2445,7 +2475,7 @@ export async function exportFicheOperationnellePdf(
 
   // TITRES DES FICHES
   const ficheLabels: Record<string, string> = {
-    FICHE_1_RECEPTION_TRI: "FICHE N°1 : RÉCEPTION & CONTRÔLE TRI DU PAPIER",
+    FICHE_1_RECEPTION_TRI: "FICHE N°1 : EXPRESSION DE BESOINS & APPROVISIONNEMENT LIGNE",
     FICHE_2_PULPAGE: "FICHE N°2 : PRÉPARATION PÂTE & ALIMENTATION PULPEUR",
     FICHE_3_MOULAGE: "FICHE N°3 : MOULAGE ROTATIF & CADENCE MACHINE SHULIY",
     FICHE_4_SECHAGE_QC: "FICHE N°4 : SÉCHAGE TUNNEL & CONTRÔLE QUALITÉ ALVÉOLES",
@@ -2455,30 +2485,38 @@ export async function exportFicheOperationnellePdf(
 
   const ficheTitre = ficheLabels[fiche.typeFiche] || `FICHE OPÉRATIONNELLE ${fiche.numeroFiche}`;
 
-  // HEADER BANDEAU A4
-  pdf.setFillColor(pr, pg, pb);
+  // HEADER BANDEAU A4 STANDARD 28mm
+  pdf.setFillColor(15, 23, 42);
   pdf.rect(0, 0, pageW, 28, 'F');
-  pdf.setFillColor(217, 119, 6);
-  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 26, pageW, 2, 'F');
 
   const textX = drawProfessionalLogoBadge(pdf, logoUrl, marginL, 3.5);
 
   pdf.setTextColor(255, 255, 255);
-  pdf.setFontSize(13);
   pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(11);
   pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
-  pdf.setFontSize(7.5);
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7);
+  pdf.setTextColor(203, 213, 225);
   pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
   pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
-  pdf.text('PROCÉDURES OPÉRATIONNELLES D\'ATELIER CERTIFIÉES', textX, 21.5);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
-  pdf.setFontSize(7);
-  pdf.text(`Fiche N° ${fiche.numeroFiche}`, pageW - marginR, 12, { align: 'right' });
-  pdf.text(`Date & Heure : ${fiche.date} à ${fiche.heure || '08:00'}`, pageW - marginR, 17, { align: 'right' });
-  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
+  drawHeaderRightBlock(
+    pdf,
+    pageW,
+    marginR,
+    ficheTitre,
+    fiche.numeroFiche,
+    `Date : ${formatPdfDate(fiche.date)} à ${fiche.heure || '08:00'}`,
+    'CONTRÔLE OPÉRATIONNEL',
+    [30, 58, 138],
+    [pr, pg, pb]
+  );
 
   let y = 36;
   pdf.setTextColor(15, 23, 42);
@@ -2900,31 +2938,27 @@ export async function exportCommercialExitVoucherPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
   pdf.setTextColor(203, 213, 225);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(7);
   pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
   pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
   pdf.setFontSize(6.8);
   pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(9);
-  pdf.setTextColor(pr, pg, pb);
-  pdf.text(badgeTitle, pageW - marginR, 10, { align: 'right' });
+  const exitBadgeColor: [number, number, number] = isEnAttente ? [217, 119, 6] : [5, 150, 105];
+  const exitBadgeText = isEnAttente ? 'EN ATTENTE' : 'SORTIE STOCK';
 
-  pdf.setFontSize(8);
-  pdf.setTextColor(255, 255, 255);
-  pdf.text(`RÉF : ${v.numeroBon}`, pageW - marginR, 15, { align: 'right' });
-
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(7);
-  pdf.text(`Date : ${formatPdfDate(v.date)} ${v.heure ? 'à ' + v.heure : ''}`, pageW - marginR, 19.5, { align: 'right' });
-
-  if (isEnAttente) {
-    pdf.setTextColor(253, 230, 138);
-    pdf.text('Visa Direction : EN ATTENTE', pageW - marginR, 24, { align: 'right' });
-  } else {
-    pdf.setTextColor(187, 247, 208);
-    pdf.text(`Direction : ${v.valideParDirection || 'Validé'} le ${formatPdfDate(v.dateValidationDirection || v.date)}`, pageW - marginR, 24, { align: 'right' });
-  }
+  drawHeaderRightBlock(
+    pdf,
+    pageW,
+    marginR,
+    badgeTitle,
+    v.numeroBon,
+    `Date : ${formatPdfDate(v.date)} ${v.heure ? 'à ' + v.heure : ''}`,
+    exitBadgeText,
+    exitBadgeColor,
+    [pr, pg, pb]
+  );
 
   let y = 35;
   pdf.setTextColor(15, 23, 42);
@@ -3113,11 +3147,11 @@ export async function exportCommercialReturnVoucherPdf(
   const [pr, pg, pb] = hexToRgb(themeHex);
   const logoUrl = await getLogoBase64();
 
-  // BANDEAU EN-TÊTE
-  pdf.setFillColor(pr, pg, pb);
+  // BANDEAU EN-TÊTE A4 STANDARD 28mm
+  pdf.setFillColor(15, 23, 42);
   pdf.rect(0, 0, pageW, 28, 'F');
-  pdf.setFillColor(217, 119, 6);
-  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 26, pageW, 2, 'F');
 
   const textX = drawProfessionalLogoBadge(pdf, logoUrl, marginL, 3.5);
 
@@ -3127,16 +3161,24 @@ export async function exportCommercialReturnVoucherPdf(
   pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
   pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(7.5);
   pdf.setFontSize(7);
+  pdf.setTextColor(203, 213, 225);
   pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
   pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
-  pdf.text("BON DE RETOUR D'INVENDUS DE TOURNÉE & CONTRÔLE QUALITÉ", textX, 21.5);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
-  pdf.setFontSize(7.5);
-  pdf.text(`RÉF : ${r.numeroRetour}`, pageW - marginR, 11, { align: 'right' });
-  pdf.text(`Date : ${r.date} ${r.heure ? 'à ' + r.heure : ''}`, pageW - marginR, 16.5, { align: 'right' });
-  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
+  drawHeaderRightBlock(
+    pdf,
+    pageW,
+    marginR,
+    'BON DE RETOUR INVENDUS TOURNÉE',
+    r.numeroRetour,
+    `Date : ${formatPdfDate(r.date)} ${r.heure ? 'à ' + r.heure : ''}`,
+    'RETOUR INVENDUS',
+    [124, 58, 237],
+    [pr, pg, pb]
+  );
 
   let y = 35;
   pdf.setTextColor(15, 23, 42);
@@ -3219,7 +3261,7 @@ export async function exportCommercialReturnVoucherPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7);
   const decisionLabel = r.statut === 'ACCEPTE_CONFORME'
-    ? '✓ Conforme (Réintégré au stock Usine)'
+    ? 'Conforme (Réintégré au stock Usine)'
     : r.statut === 'NON_CONFORME_RECYCLE'
     ? '♻️ Non conforme (Recyclé au pulpeur)'
     : r.statut;
@@ -3312,11 +3354,11 @@ export async function exportContractPdf(
   const [pr, pg, pb] = hexToRgb(themeHex);
   const logoUrl = await getLogoBase64();
 
-  // BANDEAU EN-TÊTE
-  pdf.setFillColor(pr, pg, pb);
+  // BANDEAU EN-TÊTE A4 STANDARD 28mm
+  pdf.setFillColor(15, 23, 42);
   pdf.rect(0, 0, pageW, 28, 'F');
-  pdf.setFillColor(217, 119, 6);
-  pdf.rect(0, 26.5, pageW, 1.5, 'F');
+  pdf.setFillColor(pr, pg, pb);
+  pdf.rect(0, 26, pageW, 2, 'F');
 
   const textX = drawProfessionalLogoBadge(pdf, logoUrl, marginL, 3.5);
 
@@ -3326,16 +3368,24 @@ export async function exportContractPdf(
   pdf.text('BS ALVÉOLES DU SÉNÉGAL SARL', textX, 10.5);
 
   pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(7.5);
   pdf.setFontSize(7);
+  pdf.setTextColor(203, 213, 225);
   pdf.text('Unité Industrielle de production locale d’alvéoles pour œufs en', textX, 15.2);
   pdf.text('papier recyclé du Sénégal sis à Ngekhoh', textX, 19.2);
-  pdf.text("CONTRAT CADRE B2B D'APPROVISIONNEMENT EN ALVÉOLES STANDARD", textX, 21.5);
+  pdf.setFontSize(6.8);
+  pdf.text(`Généré le ${formatDateTimeFull()}`, textX, 23.5);
 
-  pdf.setFontSize(7.5);
-  pdf.text(`CONTRAT : ${ctr.numeroContrat}`, pageW - marginR, 11, { align: 'right' });
-  pdf.text(`Signature : ${ctr.dateSignature || ctr.dateDebut}`, pageW - marginR, 16.5, { align: 'right' });
-  pdf.text(`Généré le ${formatDateTimeFull()}`, pageW - marginR, 22, { align: 'right' });
+  drawHeaderRightBlock(
+    pdf,
+    pageW,
+    marginR,
+    'CONTRAT COMMERCIAL B2B',
+    ctr.numeroContrat,
+    `Signature : ${formatPdfDate(ctr.dateSignature || ctr.dateDebut)}`,
+    'CONTRAT B2B',
+    [5, 150, 105],
+    [pr, pg, pb]
+  );
 
   let y = 35;
   pdf.setTextColor(15, 23, 42);
@@ -4477,6 +4527,7 @@ export async function exportIntrantStockMovementPdf(
 
   const isEntree = mvt.type === 'ENTREE_ACHAT' || mvt.type === 'ENTREE_RETOUR_PRODUCTION' || mvt.type === 'ENTREE_AJUSTEMENT';
   const badgeColor: [number, number, number] = isEntree ? [5, 150, 105] : [79, 70, 229];
+  const badgeText = isEntree ? 'ENTRÉE STOCK' : 'SORTIE INTRANT';
 
   // Bouton de statut coloré EN HAUT À DROITE EN FACE DU LOGO
   drawHeaderRightBlock(
@@ -4486,7 +4537,7 @@ export async function exportIntrantStockMovementPdf(
     isEntree ? 'FICHE DE RÉCEPTION & TRAÇABILITÉ INTRANT' : 'BON DE SORTIE INTRANT VERS PRODUCTION',
     mvt.numeroBonGenere || mvt.numeroMouvement,
     `Enregistré le : ${formatPdfDate(mvt.date)} à ${mvt.heure}`,
-    mvt.type.replace(/_/g, ' '),
+    badgeText,
     badgeColor,
     [themeRgb[0], themeRgb[1], themeRgb[2]]
   );
@@ -4611,7 +4662,7 @@ export async function exportStartupChecklistPdf(
     numeroRef: chk.id,
     dateLabel: 'Date :',
     dateValue: `${formatPdfDate(chk.date)} à ${chk.heureDebutChecklist || '07:30'}`,
-    statutBadge: 'DÉMARRAGE AUTORISÉ [✓]',
+    statutBadge: 'DÉMARRAGE AUTORISÉ [OK]',
     statutColorHex: '#10b981',
     themeHex
   });
@@ -4652,7 +4703,7 @@ export async function exportStartupChecklistPdf(
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(71, 85, 105);
   pdf.text(fitText(pdf, `Visa Numérique : ${chk.chefEquipeSignature || 'Validé sur interface tablette'}`, halfW), col2X, y + 14);
-  pdf.text(fitText(pdf, `Statut Organes : PRÊT POUR DÉMARRAGE NOMINAL [✓]`, halfW), col2X, y + 21);
+  pdf.text(fitText(pdf, `Statut Organes : PRÊT POUR DÉMARRAGE NOMINAL [OK]`, halfW), col2X, y + 21);
   pdf.text(fitText(pdf, `Pompage Eau : Pompage Opérationnel vers Hydropulpeur [OK]`, halfW), col2X, y + 28);
 
   // ── SECTION 2 : RÉSULTATS DES 6 POINTS DE CONTRÔLE OPÉRATIONNELS ──
@@ -4678,12 +4729,12 @@ export async function exportStartupChecklistPdf(
   // Préparation des 6 points opérationnels stricts du client
   const ptsOp = chk.pointsOperationnels;
   const defaultSteps = [
-    { num: 1, nom: '1. Alimentation électrique', norme: 'Tension triphasée 380V ± 5% • Pas de coupure/baisse', statutLabel: 'RAS / OK [✓]', isConforme: true },
-    { num: 2, nom: '2. Hydrapulpeur & mécanisme', norme: 'Visuel propre • Allumage • Courroie, tambour, étanchéité', statutLabel: 'RAS / OK [✓]', isConforme: true },
-    { num: 3, nom: '3. Homogénéisateur & pompes', norme: 'Visuel propre • Allumage • Brasseur & étanchéité pompe', statutLabel: 'RAS / OK [✓]', isConforme: true },
-    { num: 4, nom: '4. Machine de moulage Shuliy', norme: 'Visuel propre • Allumage • Mécanisme rotatif nominal', statutLabel: 'RAS / OK [✓]', isConforme: true },
-    { num: 5, nom: '5. Four de séchage continu', norme: 'Visuel propre • Carburant dispo, système & T° nominale', statutLabel: 'RAS / OK [✓]', isConforme: true },
-    { num: 6, nom: '6. Bassin eau recyclée & pompage', norme: `Niveau : ${eauLitres.toLocaleString('fr-FR')} L relevés • Pompage prêt`, statutLabel: 'RAS / OK [✓]', isConforme: true }
+    { num: 1, nom: '1. Alimentation électrique', norme: 'Tension triphasée 380V ± 5% • Pas de coupure/baisse', statutLabel: 'RAS / OK', isConforme: true },
+    { num: 2, nom: '2. Hydrapulpeur & mécanisme', norme: 'Visuel propre • Allumage • Courroie, tambour, étanchéité', statutLabel: 'RAS / OK', isConforme: true },
+    { num: 3, nom: '3. Homogénéisateur & pompes', norme: 'Visuel propre • Allumage • Brasseur & étanchéité pompe', statutLabel: 'RAS / OK', isConforme: true },
+    { num: 4, nom: '4. Machine de moulage Shuliy', norme: 'Visuel propre • Allumage • Mécanisme rotatif nominal', statutLabel: 'RAS / OK', isConforme: true },
+    { num: 5, nom: '5. Four de séchage continu', norme: 'Visuel propre • Carburant dispo, système & T° nominale', statutLabel: 'RAS / OK', isConforme: true },
+    { num: 6, nom: '6. Bassin eau recyclée & pompage', norme: `Niveau : ${eauLitres.toLocaleString('fr-FR')} L relevés • Pompage prêt`, statutLabel: 'RAS / OK', isConforme: true }
   ];
 
   const steps = (ptsOp && ptsOp.length > 0) ? ptsOp.map(pt => ({
@@ -4695,7 +4746,7 @@ export async function exportStartupChecklistPdf(
            pt.pointNum === 4 ? 'Visuel propre • Allumage • Mécanisme rotatif nominal' :
            pt.pointNum === 5 ? 'Visuel propre • Carburant dispo, système & T° nominale' :
            `Niveau : ${pt.niveauEauRecyclee ?? eauLitres} ${pt.uniteNiveau || 'L'} • Pompage prêt`,
-    statutLabel: pt.statut === 'RAS' ? 'RAS / OK [✓]' :
+    statutLabel: pt.statut === 'RAS' ? 'RAS / OK' :
                  pt.actionPrise === 'REPAREE' ? 'RÉPARÉ [🔧]' : 'ALERTE ASSIST. [⚠️]',
     isConforme: pt.statut === 'RAS' || pt.actionPrise === 'REPAREE'
   })) : defaultSteps;
