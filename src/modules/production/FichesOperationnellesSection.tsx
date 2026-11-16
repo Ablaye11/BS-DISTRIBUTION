@@ -11,7 +11,7 @@ import {
   Trash2, Eye, ShieldCheck, ChevronRight, Layers, Droplets, 
   Settings, Flame, Package, Sparkles, Check, Clock, User,
   AlertTriangle, Wrench, Lock, ArrowRight, ShieldAlert,
-  FlameKindling, CheckCheck, Info
+  FlameKindling, CheckCheck, Info, RefreshCw, Activity, Boxes
 } from 'lucide-react';
 
 export const FichesOperationnellesSection: React.FC = () => {
@@ -24,14 +24,14 @@ export const FichesOperationnellesSection: React.FC = () => {
   const allFiches = useLiveQuery(() => db.dailyOperationalSheets.orderBy('date').reverse().toArray()) || [];
   const allIncidents = useLiveQuery(() => db.machineIncidents.orderBy('date').reverse().toArray()) || [];
 
-  // Onglet de fiche actif : FICHE 1 à 6
-  const [selectedFicheType, setSelectedFicheType] = useState<DailyFicheType>('FICHE_1_RECEPTION_TRI');
   const [selectedDateFilter, setSelectedDateFilter] = useState<string>(todayStr);
-  const [showIncidentsPanel, setShowIncidentsPanel] = useState<boolean>(false);
+  const [selectedFicheType, setSelectedFicheType] = useState<DailyFicheType>('FICHE_1_RECEPTION_TRI');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [previewFiche, setPreviewFiche] = useState<DailyOperationalSheetRecord | null>(null);
 
-  // Configuration des 6 fiches en ordre séquentiel strict
-  const fichesConfig: Record<DailyFicheType, { 
-    titre: string; 
+  // Configuration des 10 étapes opérationnelles séquentielles (CDC Usine d'Alvéoles Ngekhoh)
+  const fichesConfig: Record<string, {
+    titre: string;
     titreCourt: string;
     num: string; 
     stepIndex: number;
@@ -41,7 +41,7 @@ export const FichesOperationnellesSection: React.FC = () => {
   }> = {
     FICHE_1_RECEPTION_TRI: {
       titre: 'Expression de Besoins & Approvisionnement Ligne',
-      titreCourt: '1. Expression de Besoins',
+      titreCourt: '1. Expression Besoins',
       num: 'FICHE 1',
       stepIndex: 1,
       icone: Layers,
@@ -49,92 +49,180 @@ export const FichesOperationnellesSection: React.FC = () => {
       equipementParDefaut: 'Magasin Matières Premières & Zone tampon alimentation pulpeur'
     },
     FICHE_2_PULPAGE: {
-      titre: 'Pulpage & Préparation de la Pâte',
-      titreCourt: '2. Pulpage & Pâte',
+      titre: 'Pulpage Haute Consistance (Hydrapulpeur 5m³)',
+      titreCourt: '2. Hydrapulpage',
       num: 'FICHE 2',
       stepIndex: 2,
       icone: Droplets,
-      description: 'Dosage papier, volume d’eau, additifs chimiques et contrôle de l’homogénéité.',
+      description: 'Dosage papier sec, volume d’eau, additifs chimiques (Amidon) et consistance dense (3-4%).',
       equipementParDefaut: 'Hydrapulpeur haute consistance 5m³ & Pompe de refoulement'
     },
-    FICHE_3_MOULAGE: {
-      titre: 'Moulage des Alvéoles Shuliy',
-      titreCourt: '3. Moulage Shuliy',
+    FICHE_3_HOMOGENEISATION: {
+      titre: "Épuration & Cuve d'Homogénéisation Pâte",
+      titreCourt: '3. Homogénéisation',
       num: 'FICHE 3',
       stepIndex: 3,
-      icone: Settings,
-      description: 'Suivi de la machine rotative, cadence, aspiration sous vide et conformité d’aspect.',
-      equipementParDefaut: 'Mouleuse Rotative Shuliy SL-4-4 & Pompe à vide (-0.06 MPa)'
+      icone: RefreshCw,
+      description: 'Crible vibrant anti-impuretés, brassage continu cuve 2 et dilution à consistance de formage (0.8-1.2%).',
+      equipementParDefaut: "Crible vibrant anti-agrafes & Cuve d'homogénéisation à agitateur"
     },
-    FICHE_4_SECHAGE_QC: {
-      titre: 'Séchage & Contrôle Qualité',
-      titreCourt: '4. Séchage & QC',
+    FICHE_4_EAU_RECYCLEE: {
+      titre: "Circuit Fermé & Bassin d'Eau Recyclée",
+      titreCourt: '4. Eau Recyclée',
       num: 'FICHE 4',
       stepIndex: 4,
-      icone: Flame,
-      description: 'Humidité résiduelle conforme (7-9%), décompte des rebuts et causes de dérive.',
-      equipementParDefaut: 'Séchoir continu tunnel à gaz & Convoyeur à mailles'
+      icone: Droplets,
+      description: "Relevé niveau bassin (L), eau blanche sous vide réaspirée, décantation et réinjection (jusqu'à 5 cycles CDC 5.3).",
+      equipementParDefaut: 'Bassin collecteur décantation & Réseau de pompage retour'
     },
-    FICHE_5_CONDITIONNEMENT: {
-      titre: 'Conditionnement & Stockage (Lots 100u)',
-      titreCourt: '5. Conditionnement',
+    FICHE_5_MOULAGE: {
+      titre: 'Moulage Rotatif Shuliy & Aspiration Vide',
+      titreCourt: '5. Moulage Shuliy',
       num: 'FICHE 5',
       stepIndex: 5,
-      icone: Package,
-      description: 'Ficelage en paquets de 100 unités, étiquetage conforme et palettisation quai.',
-      equipementParDefaut: 'Table de cerclage mécanique & Presse de conditionnement'
+      icone: Settings,
+      description: 'Dépression sous vide (-0.06 à -0.08 MPa), cadence nominale 2 000 alv/h et contrôle d’état des tamis inox.',
+      equipementParDefaut: 'Mouleuse Rotative Shuliy SL-4-4 & Pompe à vide (-0.06 MPa)'
     },
-    FICHE_6_NETTOYAGE_CLOTURE: {
-      titre: 'Nettoyage, Maintenance & Clôture',
-      titreCourt: '6. Clôture & Arrêt',
+    FICHE_6_DEMOULAGE: {
+      titre: 'Démoulage Pneumatique & Transfert Séchoir',
+      titreCourt: '6. Démoulage & Transfert',
       num: 'FICHE 6',
       stepIndex: 6,
+      icone: Sparkles,
+      description: 'Soufflage pneumatique, transfert sur convoyeur et contrôle d’intégrité des pointes alvéoles fraîches.',
+      equipementParDefaut: 'Compresseur d’air & Convoyeur de transfert à mailles'
+    },
+    FICHE_7_SECHAGE: {
+      titre: 'Séchage Tunnel Continu Multi-zones',
+      titreCourt: '7. Séchage Tunnel',
+      num: 'FICHE 7',
+      stepIndex: 7,
+      icone: Flame,
+      description: 'Profil thermique (120°C à 160°C), vitesse convoyeur mailles et suivi consommation brûleur gaz/gasoil.',
+      equipementParDefaut: 'Séchoir continu tunnel à gaz & Convoyeur à mailles'
+    },
+    FICHE_8_CONTROLE_QUALITE: {
+      titre: 'Contrôle Qualité Final & Tests Labo',
+      titreCourt: '8. Contrôle Qualité',
+      num: 'FICHE 8',
+      stepIndex: 8,
       icone: ShieldCheck,
-      description: 'Lavage cuves au jet haute pression, arrêt sécurisé et passation de quart.',
-      equipementParDefaut: 'Ensemble de la chaîne de production & Réseau eau recyclée'
+      description: 'Humidité résiduelle conforme (7-9%), test goutte d’eau (AKD hydrofuge), résistance 30 œufs et recyclage rebuts.',
+      equipementParDefaut: 'Humidimètre de contact, Balance de précision & Table d’épreuve'
+    },
+    FICHE_9_CONDITIONNEMENT: {
+      titre: 'Conditionnement Fardeaux (100u) & Stock PF',
+      titreCourt: '9. Conditionnement',
+      num: 'FICHE 9',
+      stepIndex: 9,
+      icone: Package,
+      description: 'Empilage certifié en fardeaux de 100 unités (2x50), étiquetage traçabilité lot/shift et mise en stock PF.',
+      equipementParDefaut: 'Table de cerclage mécanique & Presse de conditionnement'
+    },
+    FICHE_10_NETTOYAGE_CLOTURE: {
+      titre: 'Nettoyage Haute Pression (CIP) & Clôture',
+      titreCourt: '10. Nettoyage & Clôture',
+      num: 'FICHE 10',
+      stepIndex: 10,
+      icone: Sparkles,
+      description: 'Lavage au jet haute pression des tamis de moules inox (anti-colmatage), rinçage circuit et passation de quart.',
+      equipementParDefaut: 'Nettoyeur haute pression 150 bars & Réseau eau de rinçage'
+    },
+    // Alias rétrocompatibilité
+    FICHE_3_MOULAGE: {
+      titre: 'Moulage Rotatif Shuliy & Aspiration Vide',
+      titreCourt: '5. Moulage Shuliy',
+      num: 'FICHE 5',
+      stepIndex: 5,
+      icone: Settings,
+      description: 'Mouleuse Rotative Shuliy SL-4-4 & Pompe à vide',
+      equipementParDefaut: 'Mouleuse Rotative Shuliy SL-4-4'
+    },
+    FICHE_4_SECHAGE_QC: {
+      titre: 'Séchage Tunnel Continu Multi-zones',
+      titreCourt: '7. Séchage Tunnel',
+      num: 'FICHE 7',
+      stepIndex: 7,
+      icone: Flame,
+      description: 'Séchoir continu tunnel à gaz/gasoil',
+      equipementParDefaut: 'Séchoir continu tunnel'
+    },
+    FICHE_5_CONDITIONNEMENT: {
+      titre: 'Conditionnement Fardeaux (100u) & Stock PF',
+      titreCourt: '9. Conditionnement',
+      num: 'FICHE 9',
+      stepIndex: 9,
+      icone: Package,
+      description: 'Table de cerclage mécanique',
+      equipementParDefaut: 'Table de cerclage mécanique'
+    },
+    FICHE_6_NETTOYAGE_CLOTURE: {
+      titre: 'Nettoyage Haute Pression (CIP) & Clôture',
+      titreCourt: '10. Nettoyage & Clôture',
+      num: 'FICHE 10',
+      stepIndex: 10,
+      icone: Sparkles,
+      description: 'Nettoyeur haute pression 150 bars',
+      equipementParDefaut: 'Nettoyeur haute pression 150 bars'
     }
   };
 
   const FICHE_KEYS: DailyFicheType[] = [
     'FICHE_1_RECEPTION_TRI',
     'FICHE_2_PULPAGE',
-    'FICHE_3_MOULAGE',
-    'FICHE_4_SECHAGE_QC',
-    'FICHE_5_CONDITIONNEMENT',
-    'FICHE_6_NETTOYAGE_CLOTURE'
+    'FICHE_3_HOMOGENEISATION',
+    'FICHE_4_EAU_RECYCLEE',
+    'FICHE_5_MOULAGE',
+    'FICHE_6_DEMOULAGE',
+    'FICHE_7_SECHAGE',
+    'FICHE_8_CONTROLE_QUALITE',
+    'FICHE_9_CONDITIONNEMENT',
+    'FICHE_10_NETTOYAGE_CLOTURE'
   ];
 
   // Fiches filtrées par type sélectionné
   const currentFiches = useMemo(() => {
-    return allFiches.filter(f => f.typeFiche === selectedFicheType);
+    return allFiches.filter(f => {
+      if (f.typeFiche === selectedFicheType) return true;
+      // Prise en compte des anciens types
+      if (selectedFicheType === 'FICHE_5_MOULAGE' && f.typeFiche === 'FICHE_3_MOULAGE') return true;
+      if (selectedFicheType === 'FICHE_7_SECHAGE' && f.typeFiche === 'FICHE_4_SECHAGE_QC') return true;
+      if (selectedFicheType === 'FICHE_9_CONDITIONNEMENT' && f.typeFiche === 'FICHE_5_CONDITIONNEMENT') return true;
+      if (selectedFicheType === 'FICHE_10_NETTOYAGE_CLOTURE' && f.typeFiche === 'FICHE_6_NETTOYAGE_CLOTURE') return true;
+      return false;
+    });
   }, [allFiches, selectedFicheType]);
 
   // Fiches du jour par étape
   const fichesDuJourParEtape = useMemo(() => {
-    const map: Record<DailyFicheType, DailyOperationalSheetRecord[]> = {
-      FICHE_1_RECEPTION_TRI: [],
-      FICHE_2_PULPAGE: [],
-      FICHE_3_MOULAGE: [],
-      FICHE_4_SECHAGE_QC: [],
-      FICHE_5_CONDITIONNEMENT: [],
-      FICHE_6_NETTOYAGE_CLOTURE: []
-    };
+    const map: Record<string, DailyOperationalSheetRecord[]> = {};
+    FICHE_KEYS.forEach(k => { map[k] = []; });
     allFiches.forEach(f => {
-      if (f.date === selectedDateFilter && map[f.typeFiche]) {
-        map[f.typeFiche].push(f);
+      if (f.date === selectedDateFilter) {
+        if (map[f.typeFiche]) {
+          map[f.typeFiche].push(f);
+        } else if (f.typeFiche === 'FICHE_3_MOULAGE' && map['FICHE_5_MOULAGE']) {
+          map['FICHE_5_MOULAGE'].push(f);
+        } else if (f.typeFiche === 'FICHE_4_SECHAGE_QC' && map['FICHE_7_SECHAGE']) {
+          map['FICHE_7_SECHAGE'].push(f);
+        } else if (f.typeFiche === 'FICHE_5_CONDITIONNEMENT' && map['FICHE_9_CONDITIONNEMENT']) {
+          map['FICHE_9_CONDITIONNEMENT'].push(f);
+        } else if (f.typeFiche === 'FICHE_6_NETTOYAGE_CLOTURE' && map['FICHE_10_NETTOYAGE_CLOTURE']) {
+          map['FICHE_10_NETTOYAGE_CLOTURE'].push(f);
+        }
       }
     });
     return map;
   }, [allFiches, selectedDateFilter]);
 
-  // Vérifier si une étape est déverrouillée séquentiellement pour la date sélectionnée
+  // Vérifier si une étape est déverrouillée séquentiellement
   const isEtapeUnlocked = (ficheType: DailyFicheType): boolean => {
     const index = FICHE_KEYS.indexOf(ficheType);
-    if (index === 0) return true; // Étape 1 toujours ouverte
+    if (index <= 0) return true; // Étape 1 toujours ouverte
 
-    // L'étape précédente doit avoir au moins 1 fiche enregistrée aujourd'hui
     const previousType = FICHE_KEYS[index - 1];
-    const prevFiches = fichesDuJourParEtape[previousType];
+    const prevFiches = fichesDuJourParEtape[previousType] || [];
     return prevFiches.length > 0;
   };
 
@@ -153,9 +241,8 @@ export const FichesOperationnellesSection: React.FC = () => {
   const [formAgent, setFormAgent] = useState('Cheikh Ndiaye');
   const [formChefEquipe, setFormChefEquipe] = useState('Amadou Bâ');
   const [formSignature, setFormSignature] = useState('Amadou BÂ - Visa Responsable de Production');
-  const [formObservations, setFormObservations] = useState('');
 
-  // ── ÉTAT DE SIGNALEMENT D'INCIDENT / PANNE MACHINE À CETTE ÉTAPE ──
+  // Déclaration incident simultané
   const [panneSurvenue, setPanneSurvenue] = useState(false);
   const [panneHeure, setPanneHeure] = useState(currentTimeStr);
   const [panneEquipement, setPanneEquipement] = useState('');
@@ -165,18 +252,17 @@ export const FichesOperationnellesSection: React.FC = () => {
   const [panneMesures, setPanneMesures] = useState('');
   const [panneImpactAlveoles, setPanneImpactAlveoles] = useState(500);
 
-  // Données spécifiques Fiche 1 (Expression de Besoins & Approvisionnement Ligne)
+  // Données Fiche 1 (Besoins)
   const [f1Origine, setF1Origine] = useState('Magasin Matières Premières Usine (Stock Trié Ngekhoh)');
   const [f1QuantiteKg, setF1QuantiteKg] = useState(2000);
   const [f1Etat, setF1Etat] = useState<'SEC' | 'HUMIDE' | 'SOUILLE'>('SEC');
-  const [f1TriEffectue, setF1TriEffectue] = useState(true);
   const [f1QuantiteConformeKg, setF1QuantiteConformeKg] = useState(2000);
   const [f1QuantiteRejeteeKg, setF1QuantiteRejeteeKg] = useState(0);
   const [f1NonConformites, setF1NonConformites] = useState('Amidon cationique : 16 kg | AKD hydrofuge : 25 kg | Eau procédé recyclée : 18 m³');
   const [f1ActionCorrective, setF1ActionCorrective] = useState('Sortie magasin validée par Bon N° BSP-2026-001 — Balles admises au pulpeur');
 
-  // Données spécifiques Fiche 2
-  const [f2Cuve, setF2Cuve] = useState('Cuve Pulpeur N°1 (5 m³)');
+  // Données Fiche 2 (Hydrapulpage)
+  const [f2Cuve, setF2Cuve] = useState('Hydrapulpeur Haute Consistance N°1 (5 m³)');
   const [f2QuantitePapierKg, setF2QuantitePapierKg] = useState(400);
   const [f2VolumeEauM3, setF2VolumeEauM3] = useState(4.5);
   const [f2EauRecupereeM3, setF2EauRecupereeM3] = useState(3.4);
@@ -185,35 +271,63 @@ export const FichesOperationnellesSection: React.FC = () => {
   const [f2Aspect, setF2Aspect] = useState<'HOMOGENE' | 'GRUMEAUX'>('HOMOGENE');
   const [f2Correction, setF2Correction] = useState('Ajustement rotation rotor et réinjection eau claire');
 
-  // Données spécifiques Fiche 3
-  const [f3Machine, setF3Machine] = useState('Mouleuse Rotative Shuliy SL-4-4 N°1');
-  const [f3Debut, setF3Debut] = useState('08:30');
-  const [f3Fin, setF3Fin] = useState('16:30');
-  const [f3NombreAlveoles, setF3NombreAlveoles] = useState(13600);
-  const [f3Defauts, setF3Defauts] = useState(false);
-  const [f3TypeDefaut, setF3TypeDefaut] = useState('Aucun défaut notable');
-  const [f3Reglage, setF3Reglage] = useState('Aspiration vide maintenue à -0.06 MPa');
+  // Données Fiche 3 (Homogénéisation & Épuration)
+  const [f3HomogCuve, setF3HomogCuve] = useState("Cuve d'Homogénéisation Pâte N°1 (5 m³)");
+  const [f3ConsistanceFormage, setF3ConsistanceFormage] = useState(1.0);
+  const [f3CribleVibrant, setF3CribleVibrant] = useState(true);
+  const [f3ViscositePate, setF3ViscositePate] = useState<'FLUIDE_HOMOGENE' | 'GRUMEAUX' | 'TROP_DENSE'>('FLUIDE_HOMOGENE');
+  const [f3AgitateurVitesse, setF3AgitateurVitesse] = useState('45 tr/min (brassage nominal continu)');
 
-  // Données spécifiques Fiche 4
-  const [f4Sechoir, setF4Sechoir] = useState('Séchoir Continu Tunnel à Gaz N°1');
-  const [f4DureeHeures, setF4DureeHeures] = useState(3.5);
-  const [f4HumiditeConforme, setF4HumiditeConforme] = useState(true);
-  const [f4AlveolesRebutees, setF4AlveolesRebutees] = useState(280);
-  const [f4Cause, setF4Cause] = useState('Bordures légèrement froissées en sortie de moule');
-  const [f4ActionCorrective, setF4ActionCorrective] = useState('Rebuts triés et renvoyés directement en pulpe');
+  // Données Fiche 4 (Eau Recyclée)
+  const [f4NiveauBassinL, setF4NiveauBassinL] = useState(18000);
+  const [f4EauReaspireeM3, setF4EauReaspireeM3] = useState(14.5);
+  const [f4AppointEauPropreM3, setF4AppointEauPropreM3] = useState(3.5);
+  const [f4CycleNum, setF4CycleNum] = useState(3);
+  const [f4EtatFiltration, setF4EtatFiltration] = useState('Décantation nominale, eau clarifiée réinjectée');
 
-  // Données spécifiques Fiche 5
-  const [f5LotsConditionnes100u, setF5LotsConditionnes100u] = useState(133);
-  const [f5TotalLots, setF5TotalLots] = useState(133);
-  const [f5EtatVisuel, setF5EtatVisuel] = useState<'OK' | 'NOK'>('OK');
-  const [f5ZoneStockage, setF5ZoneStockage] = useState('Zone A - Entrepôt Expéditions Quai 1');
+  // Données Fiche 5 (Moulage Shuliy)
+  const [f5Machine, setF5Machine] = useState('Mouleuse Rotative Shuliy SL-4-4 N°1');
+  const [f5PressionVide, setF5PressionVide] = useState('-0.07 MPa (Optimal CDC : -0.06 à -0.08 MPa)');
+  const [f5CadenceHoraire, setF5CadenceHoraire] = useState(2000);
+  const [f5EtatTamisInox, setF5EtatTamisInox] = useState('Conforme - Toiles inox 4 faces propres et tendues');
+  const [f5AlveolesMoulees, setF5AlveolesMoulees] = useState(14000);
+  const [f5DebutMoulage, setF5DebutMoulage] = useState('08:30');
+  const [f5FinMoulage, setF5FinMoulage] = useState('16:30');
 
-  // Données spécifiques Fiche 6
-  const [f6NettoyageCuves, setF6NettoyageCuves] = useState(true);
-  const [f6NettoyageMachines, setF6NettoyageMachines] = useState(true);
-  const [f6Anomalies, setF6Anomalies] = useState('RAS. Circuit mécanique dépoussiéré.');
-  const [f6Intervention, setF6Intervention] = useState('Nettoyage au jet haute pression des tamis et pulpeur');
-  const [f6PiecesConsommables, setF6PiecesConsommables] = useState('Eau industrielle boucle fermée, lubrifiant alimentaire');
+  // Données Fiche 6 (Démoulage & Transfert)
+  const [f6PressionSoufflage, setF6PressionSoufflage] = useState('0.45 bar (Soufflage doux régulé)');
+  const [f6AlignementConvoyeur, setF6AlignementConvoyeur] = useState(true);
+  const [f6IntegritePointes, setF6IntegritePointes] = useState<'PARFAITE' | 'DECHIRURES_LEGERES' | 'NON_CONFORME'>('PARFAITE');
+  const [f6AlveolesTransferees, setF6AlveolesTransferees] = useState(13800);
+
+  // Données Fiche 7 (Séchage Multi-zones)
+  const [f7Sechoir, setF7Sechoir] = useState('Tunnel de séchage continu à convoyeur mailles');
+  const [f7TempZone1, setF7TempZone1] = useState(130);
+  const [f7TempZone2, setF7TempZone2] = useState(155);
+  const [f7TempZone3, setF7TempZone3] = useState(110);
+  const [f7VitesseConvoyeur, setF7VitesseConvoyeur] = useState('0.8 m/min (Transit 18 min)');
+  const [f7ConsoCarburant, setF7ConsoCarburant] = useState('22 Litres Gasoil brûleur');
+
+  // Données Fiche 8 (Contrôle Qualité & Tests Labo)
+  const [f8HumiditePourcent, setF8HumiditePourcent] = useState(8.2);
+  const [f8TestHydrofugeAKD, setF8TestHydrofugeAKD] = useState<'CONFORME' | 'NON_CONFORME'>('CONFORME');
+  const [f8TestCharge30Oeufs, setF8TestCharge30Oeufs] = useState<'CONFORME' | 'NON_CONFORME'>('CONFORME');
+  const [f8AlveolesRebutees, setF8AlveolesRebutees] = useState(180);
+  const [f8RecyclagePulpeur, setF8RecyclagePulpeur] = useState(true);
+
+  // Données Fiche 9 (Conditionnement & Stock PF)
+  const [f9LotsConditionnes100u, setF9LotsConditionnes100u] = useState(136);
+  const [f9TotalAlveoles, setF9TotalAlveoles] = useState(13600);
+  const [f9PalettesConstituees, setF9PalettesConstituees] = useState(2);
+  const [f9EmballageCerclage, setF9EmballageCerclage] = useState<'CONFORME' | 'NON_CONFORME'>('CONFORME');
+  const [f9ZoneStockage, setF9ZoneStockage] = useState('Magasin Stock Produits Finis (Ngekhoh Quai 1)');
+
+  // Données Fiche 10 (Nettoyage Ligne CIP & Clôture)
+  const [f10LavageHautePressionTamis, setF10LavageHautePressionTamis] = useState(true);
+  const [f10RincageCuvesCircuit, setF10RincageCuvesCircuit] = useState(true);
+  const [f10CoupureSecurite380V, setF10CoupureSecurite380V] = useState(true);
+  const [f10BilanMatiere, setF10BilanMatiere] = useState('Papier : 400 kg trié | Entrée PF : 13 600 alvéoles (Rdt: 34 alv/kg)');
+  const [f10PassationConsignes, setF10PassationConsignes] = useState('Circuit propre, toiles inox dégagées, prêt pour démarrage shift suivant');
 
   // Ouvrir modal en vérifiant l'ordre séquentiel
   const handleOpenModal = () => {
@@ -221,13 +335,12 @@ export const FichesOperationnellesSection: React.FC = () => {
     if (!unlocked) {
       const index = FICHE_KEYS.indexOf(selectedFicheType);
       const prevType = FICHE_KEYS[index - 1];
-      const prevCfg = fichesConfig[prevType];
-      alert(`⚠️ ORDRE DE PRODUCTION SÉQUENTIEL OBLIGATOIRE :\n\nVous ne pouvez pas ouvrir la ${fichesConfig[selectedFicheType].num} (${fichesConfig[selectedFicheType].titreCourt}) tant que l'étape précédente (${prevCfg.num} : ${prevCfg.titreCourt}) n'a pas été renseignée et validée pour la date du ${selectedDateFilter} !`);
+      const prevCfg = fichesConfig[prevType] || { num: 'Fiche', titreCourt: 'Étape précédente' };
+      alert(`⚠️ ORDRE DE PRODUCTION SÉQUENTIEL OBLIGATOIRE :\n\nVous ne pouvez pas ouvrir la ${fichesConfig[selectedFicheType]?.num} (${fichesConfig[selectedFicheType]?.titreCourt}) tant que l'étape précédente (${prevCfg.num} : ${prevCfg.titreCourt}) n'a pas été renseignée et validée pour la date du ${selectedDateFilter} !`);
       return;
     }
 
-    // Préremplir équipement par défaut
-    setPanneEquipement(fichesConfig[selectedFicheType].equipementParDefaut);
+    setPanneEquipement(fichesConfig[selectedFicheType]?.equipementParDefaut || '');
     setPanneSurvenue(false);
     setPanneHeure(currentTimeStr);
     setPanneCause('');
@@ -238,13 +351,12 @@ export const FichesOperationnellesSection: React.FC = () => {
   const handleCreateFiche = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Vérification de sécurité supplémentaire de l'ordre séquentiel
     const index = FICHE_KEYS.indexOf(selectedFicheType);
     if (index > 0) {
       const prevType = FICHE_KEYS[index - 1];
-      const prevFiches = allFiches.filter(f => f.typeFiche === prevType && f.date === formDate);
+      const prevFiches = allFiches.filter(f => (f.typeFiche === prevType || (prevType === 'FICHE_5_MOULAGE' && f.typeFiche === 'FICHE_3_MOULAGE')) && f.date === formDate);
       if (prevFiches.length === 0) {
-        alert(`⚠️ ORDRE SÉQUENTIEL NON RESPECTÉ : La fiche précédente (${fichesConfig[prevType].num}) doit être complétée pour le ${formDate} avant de valider cette étape.`);
+        alert(`⚠️ ORDRE SÉQUENTIEL NON RESPECTÉ : La fiche précédente (${fichesConfig[prevType]?.num}) doit être complétée pour le ${formDate} avant de valider cette étape.`);
         return;
       }
     }
@@ -253,14 +365,13 @@ export const FichesOperationnellesSection: React.FC = () => {
 
     if (selectedFicheType === 'FICHE_1_RECEPTION_TRI') {
       donnees = {
-        originePapier: f1Origine,
-        quantiteRecueKg: Number(f1QuantiteKg),
-        etatPapier: f1Etat,
-        triEffectue: f1TriEffectue,
-        quantiteConformeKg: Number(f1QuantiteConformeKg),
-        quantiteRejeteeKg: Number(f1QuantiteRejeteeKg),
-        nonConformitesDetectees: f1NonConformites,
-        actionCorrective: f1ActionCorrective
+        sourceMatiere: f1Origine,
+        quantitePapierDemandeeKg: Number(f1QuantiteKg),
+        etatConformiteLot: f1Etat,
+        quantiteAdmisePulpeurKg: Number(f1QuantiteConformeKg),
+        ecartRejetKg: Number(f1QuantiteRejeteeKg),
+        additifsDemandes: f1NonConformites,
+        visaMagasinBonSortie: f1ActionCorrective
       };
     } else if (selectedFicheType === 'FICHE_2_PULPAGE') {
       const volEau = Number(f2VolumeEauM3) || 0;
@@ -273,55 +384,85 @@ export const FichesOperationnellesSection: React.FC = () => {
         volumeEauM3: volEau,
         eauRecupereeM3: recupEau,
         eauConsommeeM3: appoint,
-        eauAppointPourProchaineProductionM3: appoint,
         tauxRecyclageEauPourcent: tauxRecyc,
         additifsUtilises: f2Additifs,
         dureePulpageMinutes: Number(f2DureeMinutes),
         aspectPate: f2Aspect,
         correctionAppliquee: f2Correction
       };
-    } else if (selectedFicheType === 'FICHE_3_MOULAGE') {
+    } else if (selectedFicheType === 'FICHE_3_HOMOGENEISATION') {
       donnees = {
-        machineMoulageNumero: f3Machine,
-        debutProduction: f3Debut,
-        finProduction: f3Fin,
-        nombreAlveolesProduites: Number(f3NombreAlveoles),
-        defautsObserves: f3Defauts,
-        typeDefaut: f3TypeDefaut,
-        reglageEffectue: f3Reglage
+        cuveHomogeneisation: f3HomogCuve,
+        consistanceFormagePourcent: Number(f3ConsistanceFormage),
+        cribleVibrantActif: f3CribleVibrant,
+        viscositePate: f3ViscositePate,
+        vitesseAgitateur: f3AgitateurVitesse
       };
-    } else if (selectedFicheType === 'FICHE_4_SECHAGE_QC') {
+    } else if (selectedFicheType === 'FICHE_4_EAU_RECYCLEE') {
       donnees = {
-        sechoirUtilise: f4Sechoir,
-        dureeSechageHeures: Number(f4DureeHeures),
-        humiditeResiduelleConforme: f4HumiditeConforme,
-        alveolesRebuteesQuantite: Number(f4AlveolesRebutees),
-        causePrincipale: f4Cause,
-        actionCorrectiveAppliquee: f4ActionCorrective
+        niveauBassinLitres: Number(f4NiveauBassinL),
+        eauReaspireeM3: Number(f4EauReaspireeM3),
+        appointEauPropreM3: Number(f4AppointEauPropreM3),
+        cycleNumero: Number(f4CycleNum),
+        etatFiltrationDecantation: f4EtatFiltration
       };
-    } else if (selectedFicheType === 'FICHE_5_CONDITIONNEMENT') {
+    } else if (selectedFicheType === 'FICHE_5_MOULAGE' || selectedFicheType === 'FICHE_3_MOULAGE') {
       donnees = {
-        lotsConditionnes100u: Number(f5LotsConditionnes100u),
-        totalAlveolesEmballees: Number(f5LotsConditionnes100u) * 100,
-        conformiteVisuelle: f5EtatVisuel,
-        zoneStockage: f5ZoneStockage
+        machineMoulageNumero: f5Machine,
+        pressionVideAspiration: f5PressionVide,
+        cadenceHoraireReelle: Number(f5CadenceHoraire),
+        etatTamisToilesInox: f5EtatTamisInox,
+        nombreAlveolesProduites: Number(f5AlveolesMoulees),
+        debutProduction: f5DebutMoulage,
+        finProduction: f5FinMoulage
       };
-    } else if (selectedFicheType === 'FICHE_6_NETTOYAGE_CLOTURE') {
+    } else if (selectedFicheType === 'FICHE_6_DEMOULAGE') {
       donnees = {
-        nettoyageCuvesEffectue: f6NettoyageCuves,
-        nettoyageMachinesEffectue: f6NettoyageMachines,
-        anomaliesTechniquesObservees: f6Anomalies,
-        interventionRealisee: f6Intervention,
-        piecesConsommablesUtilisees: f6PiecesConsommables
+        pressionSoufflageAir: f6PressionSoufflage,
+        alignementConvoyeurMailles: f6AlignementConvoyeur,
+        integritePointesAlveoles: f6IntegritePointes,
+        alveolesTransfereesSechoir: Number(f6AlveolesTransferees)
+      };
+    } else if (selectedFicheType === 'FICHE_7_SECHAGE' || selectedFicheType === 'FICHE_4_SECHAGE_QC') {
+      donnees = {
+        sechoirUtilise: f7Sechoir,
+        temperatureZone1: `${f7TempZone1}°C`,
+        temperatureZone2: `${f7TempZone2}°C`,
+        temperatureZone3: `${f7TempZone3}°C`,
+        vitesseConvoyeurTransit: f7VitesseConvoyeur,
+        consommationCarburantBruleur: f7ConsoCarburant
+      };
+    } else if (selectedFicheType === 'FICHE_8_CONTROLE_QUALITE') {
+      donnees = {
+        humiditeResiduelleMesuree: `${f8HumiditePourcent}% (Cible CDC : 7-9%)`,
+        testHydrofugeAKD: f8TestHydrofugeAKD,
+        testChargeRigidite30Oeufs: f8TestCharge30Oeufs,
+        alveolesRebuteesQuantite: Number(f8AlveolesRebutees),
+        destinationRebuts: f8RecyclagePulpeur ? 'Réinjection directe en cuve pulpeur (0% perte matière)' : 'Déclassé'
+      };
+    } else if (selectedFicheType === 'FICHE_9_CONDITIONNEMENT' || selectedFicheType === 'FICHE_5_CONDITIONNEMENT') {
+      donnees = {
+        fardeauxConditionnes100u: Number(f9LotsConditionnes100u),
+        totalAlveolesEmballees: Number(f9LotsConditionnes100u) * 100,
+        palettesConstituees: Number(f9PalettesConstituees),
+        etatFardeauxCerclage: f9EmballageCerclage,
+        zoneStockageEntreePF: f9ZoneStockage
+      };
+    } else if (selectedFicheType === 'FICHE_10_NETTOYAGE_CLOTURE' || selectedFicheType === 'FICHE_6_NETTOYAGE_CLOTURE') {
+      donnees = {
+        lavageHautePressionTamisInox: f10LavageHautePressionTamis,
+        rincageCuvesEtTuyauterie: f10RincageCuvesCircuit,
+        coupureSecuriteAlimentation380V: f10CoupureSecurite380V,
+        bilanMatiereShift: f10BilanMatiere,
+        passationConsignesQuart: f10PassationConsignes
       };
     }
 
-    // Données d'incident si panne déclarée
     if (panneSurvenue) {
       donnees.incidentPanne = {
         survenue: true,
         heure: panneHeure,
-        equipement: panneEquipement || fichesConfig[selectedFicheType].equipementParDefaut,
+        equipement: panneEquipement || fichesConfig[selectedFicheType]?.equipementParDefaut,
         nature: panneNature,
         dureeMinutes: Number(panneDureeMinutes),
         cause: panneCause || 'Arrêt d’urgence / Panne mécanique sur la ligne',
@@ -330,491 +471,368 @@ export const FichesOperationnellesSection: React.FC = () => {
       };
     }
 
-    const ficheId = `fiche-${selectedFicheType.toLowerCase()}-${formDate}-${Date.now()}`;
-    const auditId = `audit-fiche-${Date.now()}`;
-    const numeroFiche = `FICH-${selectedFicheType.split('_')[1]}-${formDate.replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`;
+    const countExisting = allFiches.filter(f => f.typeFiche === selectedFicheType && f.date === formDate).length;
+    const numPrefix = fichesConfig[selectedFicheType]?.num.replace('FICHE ', 'F') || 'F';
+    const numeroFicheGenere = `${numPrefix}-${formDate.replace(/-/g, '')}-${String(countExisting + 1).padStart(3, '0')}`;
 
-    const newFiche: DailyOperationalSheetRecord = {
-      id: ficheId,
-      numeroFiche,
+    const newRecord: DailyOperationalSheetRecord = {
+      id: numeroFicheGenere,
+      numeroFiche: numeroFicheGenere,
       typeFiche: selectedFicheType,
       date: formDate,
       heure: formHeure,
       shift: formShift,
       agentResponsable: formAgent,
       chefEquipe: formChefEquipe,
-      statutValidation: 'VALIDE',
-      heureValidation: currentTimeStr,
       signatureChefEquipe: formSignature,
-      observations: formObservations,
       donnees,
-      auditLogId: auditId
+      statutValidation: 'VALIDE',
+      dateValidation: formDate,
+      heureValidation: formHeure
     };
 
     try {
-      await db.dailyOperationalSheets.add(newFiche);
+      await db.dailyOperationalSheets.add(newRecord);
 
-      // Si panne survenue à cette étape, on enregistre l'incident dans db.machineIncidents
       if (panneSurvenue) {
-        const incidentId = `inc-${formDate}-${Date.now()}`;
+        const incidentId = `INC-${Date.now()}`;
         const newIncident: MachineIncidentRecord = {
           id: incidentId,
-          numeroIncident: `INC-${formDate.replace(/-/g, '')}-${Math.floor(10 + Math.random() * 90)}`,
+          numeroIncident: incidentId,
           date: formDate,
           heureDebut: panneHeure,
-          heureFin: currentTimeStr,
+          heureFin: panneHeure,
           dureeArretMinutes: Number(panneDureeMinutes),
-          dureeArretHeures: Number(panneDureeMinutes) / 60,
-          equipementConcerne: panneEquipement || fichesConfig[selectedFicheType].equipementParDefaut,
-          natureIncident: panneNature,
-          causeIdentifiee: panneCause || `Panne survenue lors de l'étape ${fichesConfig[selectedFicheType].num}`,
-          mesuresPrises: panneMesures || 'Intervention d\'urgence et sécurisation de la ligne',
+          dureeArretHeures: Math.round(Number(panneDureeMinutes) / 60 * 100) / 100,
+          equipementConcerne: panneEquipement || fichesConfig[selectedFicheType]?.equipementParDefaut || 'Ligne Shuliy',
+          natureIncident: (panneNature as any) || 'PANNE_MECANIQUE',
+          causeIdentifiee: panneCause || 'Déclaré depuis la fiche opérationnelle',
+          mesuresPrises: panneMesures || 'Intervention immédiate de maintenance',
           recoursAssistanceExterieure: false,
           impactProductionAlveoles: Number(panneImpactAlveoles),
           responsableResolution: formChefEquipe,
-          statutCloture: 'EN_COURS',
-          rapportProductionId: ficheId
+          statutCloture: 'RESOLU',
         };
         await db.machineIncidents.add(newIncident);
-
-        // Notification d'alerte spécifique panne
-        await db.notifications.add({
-          id: `notif-panne-${Date.now()}`,
-          type: 'production',
-          title: `🚨 Arrêt Machine Déclaré : ${fichesConfig[selectedFicheType].num} à ${panneHeure}`,
-          message: `Une panne a été signalée sur ${newIncident.equipementConcerne} à ${panneHeure} (${panneDureeMinutes} min d'arrêt). Cause: ${newIncident.causeIdentifiee}.`,
-          date: new Date().toISOString(),
-          isRead: false
-        });
       }
 
-      // Audit Log officiel
-      await db.auditLogs.add({
-        id: auditId,
-        timestamp: new Date().toISOString(),
-        userNom: formChefEquipe,
-        userRole: 'RESPONSABLE_PRODUCTION',
-        action: 'CREATION_FICHE_OPERATIONNELLE',
-        entite: 'PRODUCTION_JOURNALIERE',
-        description: `Validation séquentielle de la ${fichesConfig[selectedFicheType].num} (${fichesConfig[selectedFicheType].titreCourt}) - N° ${numeroFiche}. Agent: ${formAgent}, Visa Chef: ${formSignature}.${panneSurvenue ? ` 🚨 PANNE SIGNALÉE à ${panneHeure} sur ${panneEquipement} (${panneDureeMinutes} min)` : ''}`
-      });
-
       setShowModalNewFiche(false);
-      alert(`✅ ${fichesConfig[selectedFicheType].num} validée avec succès !${panneSurvenue ? '\n\n🚨 L\'arrêt machine a été enregistré dans le registre des pannes avec son heure exacte et son étape.' : ''}`);
-    } catch (err: any) {
-      alert("Erreur lors de l'enregistrement de la fiche : " + err?.message);
+      setSelectedDateFilter(formDate);
+    } catch (err) {
+      console.error("Erreur création fiche opérationnelle:", err);
+      alert("Erreur lors de l'enregistrement de la fiche");
     }
   };
 
+  const handleDeleteFiche = async (id: string) => {
+    if (confirm(`Confirmez-vous la suppression de la fiche ${id} ?`)) {
+      await db.dailyOperationalSheets.delete(id);
+    }
+  };
+
+  const handleExportPdf = async (fiche: DailyOperationalSheetRecord) => {
+    await exportFicheOperationnellePdf(fiche, '#1e3a8a');
+  };
+
   return (
-    <div className="space-y-6 animate-fadeIn">
-      
-      {/* ── BANNIÈRE ET WORKFLOW ÉLÉGANT SANS SURCHARGE ── */}
-      <div className="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 p-6 rounded-3xl text-white shadow-xl border border-indigo-900/50">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="px-3 py-1 rounded-full text-[11px] font-black bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 uppercase tracking-wider">
-                Traçabilité & Séquence Usine Alvéoles
-              </span>
-              <span className="text-xs text-slate-300 font-bold flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-amber-400" /> Date active : {selectedDateFilter}
-              </span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-black text-white mt-1.5 flex items-center gap-2">
-              <span>Workflow des 6 Fiches Opérationnelles</span>
-            </h2>
-            <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-              Ordre strict du process de fabrication : chaque fiche journalière doit être remplie avant d'autoriser l'étape suivante. Tout arrêt ou panne de machine est tracé avec son étape et son heure exacte.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-            {incidentsAujourdhui.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowIncidentsPanel(prev => !prev)}
-                className="px-3.5 py-2.5 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-400/40 font-bold text-xs flex items-center gap-1.5 transition-all animate-pulse"
-              >
-                <ShieldAlert className="w-4 h-4 text-rose-400" />
-                <span>{incidentsAujourdhui.length} Panne{incidentsAujourdhui.length > 1 ? 's' : ''} signalée{incidentsAujourdhui.length > 1 ? 's' : ''}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={handleOpenModal}
-              className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs shadow-lg shadow-amber-500/20 flex items-center gap-1.5 transition-all shrink-0 active:scale-95 cursor-pointer"
-            >
-              <Plus className="w-4 h-4 stroke-[3]" />
-              <span>Remplir {fichesConfig[selectedFicheType].num}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* ── STEPPER LINÉAIRE HORIZONTAL REDESSINÉ (AÉRÉ & CLAIR) ── */}
-        <div className="mt-6 pt-5 border-t border-slate-800/80">
-          <div className="flex items-center justify-between mb-3 text-xs">
-            <span className="font-black uppercase tracking-wider text-slate-400 text-[11px] flex items-center gap-1.5">
-              <span>Séquence de Fabrication A à Z</span>
-            </span>
-            <span className="text-slate-400 text-[11px]">
-              Sélectionnez une étape pour afficher son historique et saisir sa fiche
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-            {FICHE_KEYS.map((key, idx) => {
-              const cfg = fichesConfig[key];
-              const Icone = cfg.icone;
-              const isSelected = selectedFicheType === key;
-              const unlocked = isEtapeUnlocked(key);
-              const fichesCount = fichesDuJourParEtape[key].length;
-              const isCompletedToday = fichesCount > 0;
-
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setSelectedFicheType(key)}
-                  className={`relative p-3.5 rounded-2xl text-left transition-all border flex flex-col justify-between ${
-                    isSelected
-                      ? 'bg-indigo-600 text-white border-indigo-400 shadow-xl shadow-indigo-950/50 ring-2 ring-indigo-400/50'
-                      : isCompletedToday
-                      ? 'bg-slate-800/90 hover:bg-slate-800 text-slate-200 border-emerald-500/50'
-                      : unlocked
-                      ? 'bg-slate-800/40 hover:bg-slate-800/70 text-slate-300 border-slate-700'
-                      : 'bg-slate-900/40 border-slate-800 text-slate-500 opacity-60 hover:opacity-80'
-                  }`}
-                >
-                  {/* Top Bar : Numéro d'étape + Statut */}
-                  <div className="flex items-center justify-between w-full">
-                    <span className={`w-6 h-6 rounded-lg text-[11px] font-black flex items-center justify-center font-mono ${
-                      isSelected
-                        ? 'bg-white text-indigo-950'
-                        : isCompletedToday
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'bg-slate-700 text-slate-300'
-                    }`}>
-                      {idx + 1}
-                    </span>
-
-                    <span className="text-[10px] font-bold">
-                      {isCompletedToday ? (
-                        <span className="text-emerald-400 flex items-center gap-0.5">
-                          <CheckCheck className="w-3 h-3" /> Fait ({fichesCount})
-                        </span>
-                      ) : unlocked ? (
-                        <span className={isSelected ? 'text-amber-300' : 'text-slate-400'}>
-                          En attente
-                        </span>
-                      ) : (
-                        <span className="text-slate-500 flex items-center gap-0.5">
-                          <Lock className="w-3 h-3" /> Bloqué
-                        </span>
-                      )}
-                    </span>
-                  </div>
-
-                  {/* Corps : Titre et Icône */}
-                  <div className="mt-3">
-                    <div className="flex items-center gap-1.5">
-                      <Icone className={`w-4 h-4 shrink-0 ${isSelected ? 'text-amber-300' : isCompletedToday ? 'text-emerald-400' : 'text-slate-400'}`} />
-                      <strong className="text-xs font-black truncate block">{cfg.titreCourt}</strong>
-                    </div>
-                    <span className={`text-[10px] block truncate mt-1 ${isSelected ? 'text-indigo-200' : 'text-slate-400'}`}>
-                      {cfg.num}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* ── PANNEAU D'ALERTE : PANNES ET ARRÊTS SIGNALÉS DU JOUR ── */}
-      {incidentsAujourdhui.length > 0 && showIncidentsPanel && (
-        <div className="bg-rose-50 border border-rose-200 p-5 rounded-3xl animate-fadeIn">
-          <div className="flex items-center justify-between pb-3 border-b border-rose-200">
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="w-5 h-5 text-rose-600" />
-              <h3 className="text-sm font-black text-rose-950">
-                Registre des Pannes & Arrêts Signalés le {selectedDateFilter}
-              </h3>
-            </div>
-            <span className="text-xs font-bold text-rose-700 bg-rose-100 px-2.5 py-0.5 rounded-full">
-              {incidentsAujourdhui.length} Arrêt{incidentsAujourdhui.length > 1 ? 's' : ''} enregistré{incidentsAujourdhui.length > 1 ? 's' : ''}
-            </span>
-          </div>
-
-          <div className="mt-3 space-y-2.5">
-            {incidentsAujourdhui.map(inc => (
-              <div key={inc.id} className="bg-white p-3.5 rounded-2xl border border-rose-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-sm text-xs">
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="px-2 py-0.5 rounded bg-rose-600 text-white font-mono font-bold text-[10px]">
-                      {inc.heureDebut}
-                    </span>
-                    <strong className="text-slate-900 font-black">{inc.equipementConcerne}</strong>
-                    <span className="text-slate-500 font-medium">({inc.natureIncident})</span>
-                    <span className="text-rose-700 font-bold bg-rose-50 px-2 py-0.5 rounded">
-                      Durée : {inc.dureeArretMinutes} min
-                    </span>
-                  </div>
-                  <p className="text-slate-600 text-[11px] mt-1">
-                    <strong>Cause :</strong> {inc.causeIdentifiee} • <strong>Mesures :</strong> {inc.mesuresPrises}
-                  </p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <span className="text-[10px] text-slate-400 block">Signalé par</span>
-                  <span className="text-xs font-bold text-slate-800">{inc.responsableResolution}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ── BANDEAU ÉTAPE SÉLECTIONNÉE & HISTORIQUE DES FICHES ── */}
-      <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-lg text-xs font-black bg-indigo-100 text-indigo-900 font-mono">
-                {fichesConfig[selectedFicheType].num}
-              </span>
-              <h3 className="text-base font-black text-slate-900">
-                {fichesConfig[selectedFicheType].titre}
-              </h3>
-            </div>
-            <p className="text-xs text-slate-500 mt-1">
-              {fichesConfig[selectedFicheType].description}
-            </p>
-          </div>
-
+    <div className="space-y-6">
+      {/* HEADER DE SECTION */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-3xl bg-linear-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-xl">
+        <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 transition-all shrink-0"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Imprimer le Registre</span>
-            </button>
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">
+              Procédure Usine Certifiée (10 Étapes)
+            </span>
+            <span className="text-xs text-slate-400 font-mono">CDC Section 5.1 & 5.2</span>
           </div>
+          <h2 className="text-xl font-black tracking-tight">Fiches Opérationnelles de Production</h2>
+          <p className="text-xs text-slate-300">
+            Traçabilité séquentielle complète : de l’Expression de Besoins jusqu’au Nettoyage final
+          </p>
         </div>
 
-        {/* Historique des fiches pour l'étape */}
-        <div className="mt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {currentFiches.map(fiche => {
-            const aPanne = Boolean(fiche.donnees?.incidentPanne?.survenue);
-            const panneInfo = fiche.donnees?.incidentPanne;
-
-            return (
-              <div
-                key={fiche.id}
-                className={`p-4 rounded-2xl border transition-all flex flex-col justify-between ${
-                  aPanne 
-                    ? 'bg-rose-50/40 border-rose-300 shadow-sm' 
-                    : 'bg-slate-50/80 hover:bg-slate-50 border-slate-200'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
-                    <span className="font-mono text-xs font-black text-indigo-900">
-                      {fiche.numeroFiche}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      {aPanne && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white flex items-center gap-0.5 animate-pulse">
-                          <AlertTriangle className="w-3 h-3" /> Arrêt Machine
-                        </span>
-                      )}
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">
-                        VALIDÉE
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="mt-2.5 space-y-1.5 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Date & Heure :</span>
-                      <strong className="text-slate-800">{fiche.date} à {fiche.heure}</strong>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Agent Terrain :</span>
-                      <strong className="text-slate-800">{fiche.agentResponsable}</strong>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Chef d'Équipe :</span>
-                      <strong className="text-indigo-900">{fiche.chefEquipe}</strong>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Signature :</span>
-                      <span className="font-mono text-[11px] text-slate-700 font-bold">{fiche.signatureChefEquipe || 'A. Bâ'}</span>
-                    </div>
-
-                    {/* Données spécifiques selon l'étape */}
-                    <div className="mt-3 p-2.5 bg-white rounded-xl border border-slate-200 text-[11px] space-y-1">
-                      {fiche.typeFiche === 'FICHE_1_RECEPTION_TRI' && (
-                        <>
-                          <div><strong>Source :</strong> {fiche.donnees.originePapier || 'Magasin Stock Usine'}</div>
-                          <div><strong>Besoin exprimé :</strong> {fiche.donnees.quantiteRecueKg} kg ({fiche.donnees.etatPapier})</div>
-                          <div className="text-emerald-700"><strong>Admis au pulpeur :</strong> {fiche.donnees.quantiteConformeKg} kg {fiche.donnees.quantiteRejeteeKg ? `(Écart: ${fiche.donnees.quantiteRejeteeKg} kg)` : ''}</div>
-                          {fiche.donnees.nonConformitesDetectees && (
-                            <div className="text-xs text-slate-500"><strong>Additifs requis :</strong> {fiche.donnees.nonConformitesDetectees}</div>
-                          )}
-                        </>
-                      )}
-                      {fiche.typeFiche === 'FICHE_2_PULPAGE' && (
-                        <>
-                          <div><strong>Cuve :</strong> {fiche.donnees.cuveUtilisee}</div>
-                          <div><strong>Papier :</strong> {fiche.donnees.quantitePapierIntroduiteKg} kg | <strong>Eau injectée :</strong> {fiche.donnees.volumeEauM3} m³</div>
-                          {fiche.donnees.eauRecupereeM3 !== undefined && (
-                            <div className="text-emerald-700 font-bold">
-                              💧 <strong>Eau recyclée :</strong> {fiche.donnees.eauRecupereeM3} m³ ({fiche.donnees.tauxRecyclageEauPourcent || Math.round((fiche.donnees.eauRecupereeM3 / (fiche.donnees.volumeEauM3 || 1)) * 100)}%) • Appoint suivant : +{fiche.donnees.eauAppointPourProchaineProductionM3 || Math.max(0, (fiche.donnees.volumeEauM3 || 0) - fiche.donnees.eauRecupereeM3).toFixed(1)} m³
-                            </div>
-                          )}
-                          <div><strong>Additifs :</strong> {fiche.donnees.additifsUtilises}</div>
-                          <div className="text-indigo-700"><strong>Durée :</strong> {fiche.donnees.dureePulpageMinutes} min ({fiche.donnees.aspectPate})</div>
-                        </>
-                      )}
-                      {fiche.typeFiche === 'FICHE_3_MOULAGE' && (
-                        <>
-                          <div><strong>Machine :</strong> {fiche.donnees.machineMoulageNumero}</div>
-                          <div><strong>Horaires :</strong> {fiche.donnees.debutProduction} → {fiche.donnees.finProduction}</div>
-                          <div className="text-emerald-700 font-black"><strong>Alvéoles produites :</strong> {Number(fiche.donnees.nombreAlveolesProduites).toLocaleString()} unités</div>
-                        </>
-                      )}
-                      {fiche.typeFiche === 'FICHE_4_SECHAGE_QC' && (
-                        <>
-                          <div><strong>Séchoir :</strong> {fiche.donnees.sechoirUtilise} ({fiche.donnees.dureeSechageHeures} h)</div>
-                          <div><strong>Humidité conforme :</strong> {fiche.donnees.humiditeResiduelleConforme ? 'OUI' : 'NON'}</div>
-                          <div className="text-amber-800"><strong>Rebuts :</strong> {fiche.donnees.alveolesRebuteesQuantite} alvéoles ({fiche.donnees.causePrincipale})</div>
-                        </>
-                      )}
-                      {fiche.typeFiche === 'FICHE_5_CONDITIONNEMENT' && (
-                        <>
-                          <div><strong>Lots de 100u :</strong> {fiche.donnees.lotsConditionnes100u} paquets</div>
-                          <div><strong>Total conditionné :</strong> {fiche.donnees.totalAlveolesEmballees || fiche.donnees.lotsConditionnes100u * 100} unités</div>
-                          <div><strong>Zone stockage :</strong> {fiche.donnees.zoneStockage}</div>
-                        </>
-                      )}
-                      {fiche.typeFiche === 'FICHE_6_NETTOYAGE_CLOTURE' && (
-                        <>
-                          <div><strong>Nettoyage Cuves :</strong> {fiche.donnees.nettoyageCuvesEffectue ? 'OUI (OK)' : 'NON'}</div>
-                          <div><strong>Nettoyage Machines :</strong> {fiche.donnees.nettoyageMachinesEffectue ? 'OUI (OK)' : 'NON'}</div>
-                          <div><strong>Anomalies :</strong> {fiche.donnees.anomaliesTechniquesObservees}</div>
-                        </>
-                      )}
-
-                      {/* Encart spécifique si incident panne déclaré à cette étape */}
-                      {aPanne && panneInfo && (
-                        <div className="mt-2 p-2 rounded-lg bg-rose-100/70 border border-rose-300 text-rose-950 text-[10px]">
-                          <strong className="block text-rose-800 font-black">🚨 Panne signalée à {panneInfo.heure} :</strong>
-                          <div>Organe : {panneInfo.equipement} ({panneInfo.dureeMinutes} min d'arrêt)</div>
-                          <div>Cause : {panneInfo.cause}</div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-3 pt-2.5 border-t border-slate-200/80 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-400">{fiche.shift === 'SHIFT_UNIQUE_JOURNEE' ? 'Shift Unique (08h-17h)' : (fiche.shift || 'Shift Unique')}</span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => exportFicheOperationnellePdf(fiche)}
-                      className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[10px] inline-flex items-center gap-1 border border-indigo-200 transition-colors shadow-2xs cursor-pointer"
-                      title="Imprimer cette Fiche Opérationnelle en A4 (PDF)"
-                    >
-                      <Printer className="w-3 h-3 text-indigo-600" />
-                      <span>Fiche A4</span>
-                    </button>
-                    <span className="text-emerald-700 font-black flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Signé
-                    </span>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-
-          {currentFiches.length === 0 && (
-            <div className="col-span-full py-12 text-center text-slate-400">
-              <FileText className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-              <p className="font-bold text-sm text-slate-600">Aucune fiche enregistrée pour {fichesConfig[selectedFicheType].num}</p>
-              <p className="text-xs mt-1">Cliquez sur le bouton « Remplir {fichesConfig[selectedFicheType].num} » pour démarrer la saisie.</p>
-            </div>
-          )}
+        <div className="flex items-center gap-2.5">
+          <button
+            onClick={handleOpenModal}
+            className="px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 font-black text-xs transition-all shadow-lg shadow-indigo-900/40 flex items-center gap-2 cursor-pointer active:scale-95"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Renseigner {fichesConfig[selectedFicheType]?.num}</span>
+          </button>
         </div>
       </div>
 
-      {/* ── MODAL DE SAISIE D'UNE NOUVELLE FICHE OPÉRATIONNELLE AVEC GESTION DE PANNE ── */}
+      {/* SÉLECTEUR HORIZONTAL DES 10 ÉTAPES SÉQUENTIELLES */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 xl:grid-cols-10 gap-2">
+        {FICHE_KEYS.map((k, index) => {
+          const cfg = fichesConfig[k];
+          const isSelected = selectedFicheType === k;
+          const unlocked = isEtapeUnlocked(k);
+          const fichesJour = fichesDuJourParEtape[k] || [];
+          const Icone = cfg.icone;
+
+          return (
+            <button
+              key={k}
+              onClick={() => setSelectedFicheType(k)}
+              className={`p-2.5 rounded-2xl border text-left transition-all relative flex flex-col justify-between ${
+                isSelected
+                  ? 'bg-indigo-600 border-indigo-500 text-white shadow-lg ring-2 ring-indigo-400 scale-[1.02]'
+                  : unlocked
+                  ? fichesJour.length > 0
+                    ? 'bg-emerald-50/80 border-emerald-300 text-emerald-950 hover:bg-emerald-100'
+                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                  : 'bg-slate-100 border-slate-200 text-slate-400 opacity-60'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${
+                    isSelected ? 'bg-white/20 text-white' : fichesJour.length > 0 ? 'bg-emerald-200 text-emerald-900' : 'bg-slate-200 text-slate-700'
+                  }`}>
+                    {cfg.num}
+                  </span>
+                  {!unlocked ? (
+                    <Lock className="w-3.5 h-3.5 text-slate-400" />
+                  ) : fichesJour.length > 0 ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <span className="w-2 h-2 rounded-full bg-amber-400"></span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 my-1">
+                  <Icone className={`w-4 h-4 ${isSelected ? 'text-white' : 'text-indigo-600'}`} />
+                  <span className="font-extrabold text-xs line-clamp-1">{cfg.titreCourt}</span>
+                </div>
+              </div>
+
+              <div className="mt-1 pt-1 border-t border-slate-200/40 text-[9px] flex items-center justify-between">
+                <span>Jour :</span>
+                <strong>{fichesJour.length} validée(s)</strong>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* BANNIÈRE DÉTAIL DE L'ÉTAPE SÉLECTIONNÉE */}
+      <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-600 shrink-0">
+            {React.createElement(fichesConfig[selectedFicheType]?.icone || Layers, { className: "w-5 h-5" })}
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="font-black text-sm text-slate-900">{fichesConfig[selectedFicheType]?.titre}</h3>
+              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800">
+                Étape {fichesConfig[selectedFicheType]?.stepIndex} sur 10
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">{fichesConfig[selectedFicheType]?.description}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <input
+            type="date"
+            value={selectedDateFilter}
+            onChange={e => setSelectedDateFilter(e.target.value)}
+            className="text-xs font-bold p-2 rounded-xl border border-slate-300 bg-slate-50 text-slate-800"
+          />
+          <button
+            onClick={handleOpenModal}
+            className="px-3 py-2 rounded-xl bg-indigo-600 text-white font-black text-xs hover:bg-indigo-500 flex items-center gap-1.5 shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Ajouter fiche</span>
+          </button>
+        </div>
+      </div>
+
+      {/* TABLEAU HISTORIQUE DES FICHES ENREGISTRÉES POUR CETTE ÉTAPE */}
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-4 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <h4 className="font-black text-xs text-slate-900 uppercase tracking-wider">
+              Historique — {fichesConfig[selectedFicheType]?.titreCourt}
+            </h4>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">
+              {currentFiches.length} enregistrement(s)
+            </span>
+          </div>
+
+          <div className="w-64">
+            <input
+              type="text"
+              placeholder="Rechercher par N° fiche, opérateur..."
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              className="w-full text-xs p-2 rounded-xl border border-slate-300 bg-white"
+            />
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-100 text-slate-600 font-extrabold uppercase text-[10px]">
+              <tr>
+                <th className="p-3">N° Fiche & Date</th>
+                <th className="p-3">Horaires & Shift</th>
+                <th className="p-3">Opérateur & Chef</th>
+                <th className="p-3">Données Clés de l'Étape</th>
+                <th className="p-3">Statut & Panne</th>
+                <th className="p-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+              {currentFiches.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center text-slate-400">
+                    <Layers className="w-8 h-8 mx-auto mb-2 opacity-40 text-slate-400" />
+                    Aucune fiche enregistrée pour cette étape. Cliquez sur « Renseigner {fichesConfig[selectedFicheType]?.num} » pour démarrer.
+                  </td>
+                </tr>
+              ) : (
+                currentFiches
+                  .filter(f => 
+                    f.numeroFiche.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                    f.agentResponsable.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                    f.chefEquipe.toLowerCase().includes(searchTerm.toLowerCase())
+                  )
+                  .map(fiche => {
+                    const aPanne = fiche.donnees?.incidentPanne?.survenue;
+                    const panneInfo = fiche.donnees?.incidentPanne;
+
+                    return (
+                      <tr key={fiche.id} className="hover:bg-slate-50 transition-colors">
+                        <td className="p-3">
+                          <strong className="font-mono text-indigo-700 block">{fiche.numeroFiche}</strong>
+                          <span className="text-[10px] text-slate-400">{fiche.date}</span>
+                        </td>
+                        <td className="p-3">
+                          <div className="font-bold text-slate-900">{fiche.heure}</div>
+                          <span className="text-[10px] text-slate-500">Shift Unique 8h</span>
+                        </td>
+                        <td className="p-3">
+                          <div className="font-bold text-slate-900">{fiche.agentResponsable}</div>
+                          <span className="text-[10px] text-slate-500">Visa : {fiche.chefEquipe}</span>
+                        </td>
+                        <td className="p-3 max-w-xs text-[11px] space-y-0.5">
+                          {Object.entries(fiche.donnees || {})
+                            .filter(([k]) => k !== 'incidentPanne')
+                            .slice(0, 3)
+                            .map(([k, v]) => (
+                              <div key={k} className="truncate">
+                                <span className="text-slate-500 font-semibold">{k} :</span>{' '}
+                                <strong className="text-slate-800">{String(v)}</strong>
+                              </div>
+                            ))}
+                        </td>
+                        <td className="p-3">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
+                            VALIDE
+                          </span>
+                          {aPanne && (
+                            <span className="block mt-1 text-[9px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
+                              ⚠️ Panne {panneInfo?.dureeMinutes} min
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => handleExportPdf(fiche)}
+                              title="Télécharger le PDF officiel"
+                              className="p-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteFiche(fiche.id)}
+                              title="Supprimer"
+                              className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* MODAL DE SAISIE DE NOUVELLE FICHE OPÉRATIONNELLE */}
       {showModalNewFiche && (
-        <div className="fixed inset-0 z-[250] flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto overscroll-contain animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto flex flex-col">
-            
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <span className="p-2.5 rounded-2xl bg-indigo-50 text-indigo-600 font-black">
-                  <FileText className="w-5 h-5" />
-                </span>
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 my-8">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600 font-bold">
+                  {fichesConfig[selectedFicheType]?.num.replace('FICHE ', '')}
+                </div>
                 <div>
-                  <h3 className="text-base font-black text-slate-900">
-                    Saisie {fichesConfig[selectedFicheType].num} – {fichesConfig[selectedFicheType].titre}
-                  </h3>
-                  <p className="text-xs text-slate-500">Unité de production d’alvéoles en papier recyclé</p>
+                  <h3 className="font-black text-sm text-slate-900">{fichesConfig[selectedFicheType]?.titre}</h3>
+                  <p className="text-[11px] text-slate-500">Étape {fichesConfig[selectedFicheType]?.stepIndex} sur 10 — Ordre séquentiel requis</p>
                 </div>
               </div>
               <button
-                type="button"
                 onClick={() => setShowModalNewFiche(false)}
-                className="text-slate-400 hover:text-slate-600 p-2 text-base font-bold"
+                className="text-slate-400 hover:text-slate-600 text-lg font-bold"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleCreateFiche} className="mt-4 space-y-4">
-              
-              {/* Informations Générales */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-200">
+            <form onSubmit={handleCreateFiche} className="space-y-4">
+              {/* EN-TÊTE HORODATAGE & AGENTS */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-200">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Date *</label>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">Date *</label>
                   <input
                     type="date"
                     value={formDate}
                     onChange={e => setFormDate(e.target.value)}
-                    className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300 bg-white"
+                    className="w-full text-xs font-bold p-2 rounded-xl border border-slate-300 bg-white"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Heure de Saisie *</label>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">Heure *</label>
                   <input
                     type="time"
                     value={formHeure}
                     onChange={e => setFormHeure(e.target.value)}
-                    className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300 bg-white"
+                    className="w-full text-xs font-bold p-2 rounded-xl border border-slate-300 bg-white"
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Shift de Travail (Unique) *</label>
-                  <select
-                    value={formShift}
-                    onChange={e => setFormShift(e.target.value as ShiftType)}
-                    className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300 bg-amber-50/50"
-                  >
-                    <option value="SHIFT_UNIQUE_JOURNEE">Shift Unique Journalier (08h00 – 17h00 • Pause 1h)</option>
-                  </select>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">Opérateur *</label>
+                  <input
+                    type="text"
+                    value={formAgent}
+                    onChange={e => setFormAgent(e.target.value)}
+                    className="w-full text-xs font-bold p-2 rounded-xl border border-slate-300 bg-white"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">Chef Équipe *</label>
+                  <input
+                    type="text"
+                    value={formChefEquipe}
+                    onChange={e => setFormChefEquipe(e.target.value)}
+                    className="w-full text-xs font-bold p-2 rounded-xl border border-slate-300 bg-white"
+                    required
+                  />
                 </div>
               </div>
 
-              {/* CHAMPS SPÉCIFIQUES SELON L'ÉTAPE */}
+              {/* CHAMPS DÉDIÉS SELON L'ÉTAPE */}
               {selectedFicheType === 'FICHE_1_RECEPTION_TRI' && (
                 <div className="space-y-3">
                   <div>
@@ -823,7 +841,6 @@ export const FichesOperationnellesSection: React.FC = () => {
                       type="text"
                       value={f1Origine}
                       onChange={e => setF1Origine(e.target.value)}
-                      placeholder="Ex: Magasin Matières Premières Usine (Stock Trié Ngekhoh)"
                       className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
                       required
                     />
@@ -879,7 +896,6 @@ export const FichesOperationnellesSection: React.FC = () => {
                       type="text"
                       value={f1NonConformites}
                       onChange={e => setF1NonConformites(e.target.value)}
-                      placeholder="Ex: Amidon cationique (16 kg) | AKD hydrofuge (25 kg) | Eau recyclée (18 m³)"
                       className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
                     />
                   </div>
@@ -889,7 +905,6 @@ export const FichesOperationnellesSection: React.FC = () => {
                       type="text"
                       value={f1ActionCorrective}
                       onChange={e => setF1ActionCorrective(e.target.value)}
-                      placeholder="Ex: Sortie Magasin validée par Bon N° BSP-2026-001 — Balles admises au pulpeur"
                       className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
                     />
                   </div>
@@ -900,7 +915,7 @@ export const FichesOperationnellesSection: React.FC = () => {
                 <div className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Cuve utilisée *</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Cuve pulpeur *</label>
                       <input
                         type="text"
                         value={f2Cuve}
@@ -910,7 +925,7 @@ export const FichesOperationnellesSection: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Quantité papier introduite (kg) *</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Papier sec introduit (kg) *</label>
                       <input
                         type="number"
                         value={f2QuantitePapierKg}
@@ -922,7 +937,7 @@ export const FichesOperationnellesSection: React.FC = () => {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Volume d'eau injecté (m³) *</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Volume d'eau (m³) *</label>
                       <input
                         type="number"
                         step="0.1"
@@ -933,7 +948,7 @@ export const FichesOperationnellesSection: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Eau récupérée / recyclée (m³) *</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Eau recyclée réinjectée (m³) *</label>
                       <input
                         type="number"
                         step="0.1"
@@ -944,7 +959,7 @@ export const FichesOperationnellesSection: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Durée de pulpage (min) *</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Durée pulpage (min) *</label>
                       <input
                         type="number"
                         value={f2DureeMinutes}
@@ -954,244 +969,363 @@ export const FichesOperationnellesSection: React.FC = () => {
                       />
                     </div>
                   </div>
-
-                  {/* Bilan du circuit fermé d'eau en direct */}
-                  <div className="p-3 rounded-xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <div>
-                      <span className="text-[10px] text-slate-400 block font-semibold">Taux de recyclage eau</span>
-                      <strong className="text-emerald-400 font-black text-sm">
-                        {f2VolumeEauM3 > 0 ? Math.round((f2EauRecupereeM3 / f2VolumeEauM3) * 100) : 0}% d'eau réutilisée
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400 block font-semibold">Eau nette évaporée</span>
-                      <strong className="text-amber-400 font-black text-sm">
-                        {Math.max(0, f2VolumeEauM3 - f2EauRecupereeM3).toFixed(1)} m³
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400 block font-semibold">Appoint à ajouter pour production suivante</span>
-                      <strong className="text-sky-400 font-black text-sm">
-                        +{Math.max(0, f2VolumeEauM3 - f2EauRecupereeM3).toFixed(1)} m³
-                      </strong>
-                    </div>
-                  </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Additifs utilisés (type / dose) *</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Additifs dosés *</label>
                     <input
                       type="text"
                       value={f2Additifs}
                       onChange={e => setF2Additifs(e.target.value)}
-                      placeholder="Ex: Amidon cationique 1.6 kg, AKD 6.0 kg"
+                      className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
+                      required
+                    />
+                  </div>
+                </div>
+              )}
+
+              {selectedFicheType === 'FICHE_3_HOMOGENEISATION' && (
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Cuve d’homogénéisation *</label>
+                    <input
+                      type="text"
+                      value={f3HomogCuve}
+                      onChange={e => setF3HomogCuve(e.target.value)}
                       className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
                       required
                     />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Aspect de la pâte *</label>
-                      <select
-                        value={f2Aspect}
-                        onChange={e => setF2Aspect(e.target.value as any)}
-                        className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300 bg-white"
-                      >
-                        <option value="HOMOGENE">Homogène (Parfait)</option>
-                        <option value="GRUMEAUX">Présence de Grumeaux</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Correction si nécessaire</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Consistance de formage (%) *</label>
                       <input
-                        type="text"
-                        value={f2Correction}
-                        onChange={e => setF2Correction(e.target.value)}
-                        className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
+                        type="number"
+                        step="0.1"
+                        value={f3ConsistanceFormage}
+                        onChange={e => setF3ConsistanceFormage(Number(e.target.value))}
+                        className="w-full text-xs font-black p-2.5 rounded-xl border border-slate-300"
+                        required
                       />
                     </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Vitesse agitateur</label>
+                      <input
+                        type="text"
+                        value={f3AgitateurVitesse}
+                        onChange={e => setF3AgitateurVitesse(e.target.value)}
+                        className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
+                      />
+                    </div>
+                  </div>
+                  <div className="p-3 bg-indigo-50/60 rounded-xl border border-indigo-200">
+                    <label className="flex items-center gap-2 text-xs font-bold text-indigo-900 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={f3CribleVibrant}
+                        onChange={e => setF3CribleVibrant(e.target.checked)}
+                        className="w-4 h-4 text-indigo-600 rounded"
+                      />
+                      <span>Crible vibrant épurateur actif (élimination des agrafes et plastiques)</span>
+                    </label>
                   </div>
                 </div>
               )}
 
-              {selectedFicheType === 'FICHE_3_MOULAGE' && (
+              {selectedFicheType === 'FICHE_4_EAU_RECYCLEE' && (
                 <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Niveau bassin (L) *</label>
+                      <input
+                        type="number"
+                        value={f4NiveauBassinL}
+                        onChange={e => setF4NiveauBassinL(Number(e.target.value))}
+                        className="w-full text-xs font-black p-2.5 rounded-xl border border-slate-300"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Eau réaspirée sous vide (m³) *</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={f4EauReaspireeM3}
+                        onChange={e => setF4EauReaspireeM3(Number(e.target.value))}
+                        className="w-full text-xs font-black p-2.5 rounded-xl border border-slate-300"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Cycle N° (sur 5) *</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="5"
+                        value={f4CycleNum}
+                        onChange={e => setF4CycleNum(Number(e.target.value))}
+                        className="w-full text-xs font-black p-2.5 rounded-xl border border-slate-300"
+                        required
+                      />
+                    </div>
+                  </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Machine de moulage n° *</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">État de décantation & clarification</label>
                     <input
                       type="text"
-                      value={f3Machine}
-                      onChange={e => setF3Machine(e.target.value)}
+                      value={f4EtatFiltration}
+                      onChange={e => setF4EtatFiltration(e.target.value)}
+                      className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {(selectedFicheType === 'FICHE_5_MOULAGE' || selectedFicheType === 'FICHE_3_MOULAGE') && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Machine de moulage *</label>
+                      <input
+                        type="text"
+                        value={f5Machine}
+                        onChange={e => setF5Machine(e.target.value)}
+                        className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Pression vide (-0.06 à -0.08 MPa) *</label>
+                      <input
+                        type="text"
+                        value={f5PressionVide}
+                        onChange={e => setF5PressionVide(e.target.value)}
+                        className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Cadence horaire (alv/h) *</label>
+                      <input
+                        type="number"
+                        value={f5CadenceHoraire}
+                        onChange={e => setF5CadenceHoraire(Number(e.target.value))}
+                        className="w-full text-xs font-black p-2.5 rounded-xl border border-slate-300"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Alvéoles moulées totales *</label>
+                      <input
+                        type="number"
+                        value={f5AlveolesMoulees}
+                        onChange={e => setF5AlveolesMoulees(Number(e.target.value))}
+                        className="w-full text-xs font-black p-2.5 rounded-xl border border-emerald-300 bg-emerald-50/50"
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">État des tamis inox (4 faces)</label>
+                    <input
+                      type="text"
+                      value={f5EtatTamisInox}
+                      onChange={e => setF5EtatTamisInox(e.target.value)}
+                      className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {selectedFicheType === 'FICHE_6_DEMOULAGE' && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Pression air de soufflage (bar) *</label>
+                      <input
+                        type="text"
+                        value={f6PressionSoufflage}
+                        onChange={e => setF6PressionSoufflage(e.target.value)}
+                        className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Alvéoles transférées sur convoyeur *</label>
+                      <input
+                        type="number"
+                        value={f6AlveolesTransferees}
+                        onChange={e => setF6AlveolesTransferees(Number(e.target.value))}
+                        className="w-full text-xs font-black p-2.5 rounded-xl border border-slate-300"
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                    <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={f6AlignementConvoyeur}
+                        onChange={e => setF6AlignementConvoyeur(e.target.checked)}
+                        className="w-4 h-4 text-emerald-600 rounded"
+                      />
+                      <span>Alignement parfait sur convoyeur à mailles (aucun chevauchement)</span>
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              {(selectedFicheType === 'FICHE_7_SECHAGE' || selectedFicheType === 'FICHE_4_SECHAGE_QC') && (
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Séchoir tunnel continu *</label>
+                    <input
+                      type="text"
+                      value={f7Sechoir}
+                      onChange={e => setF7Sechoir(e.target.value)}
                       className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
                       required
                     />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Début production *</label>
-                      <input
-                        type="time"
-                        value={f3Debut}
-                        onChange={e => setF3Debut(e.target.value)}
-                        className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Fin production *</label>
-                      <input
-                        type="time"
-                        value={f3Fin}
-                        onChange={e => setF3Fin(e.target.value)}
-                        className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Nombre d'alvéoles produites *</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Zone 1 (°C) *</label>
                       <input
                         type="number"
-                        value={f3NombreAlveoles}
-                        onChange={e => setF3NombreAlveoles(Number(e.target.value))}
-                        className="w-full text-xs font-black p-2.5 rounded-xl border border-emerald-300 bg-emerald-50/50"
-                        required
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Défauts observés ?</label>
-                      <select
-                        value={f3Defauts ? 'OUI' : 'NON'}
-                        onChange={e => setF3Defauts(e.target.value === 'OUI')}
-                        className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300 bg-white"
-                      >
-                        <option value="NON">NON (Conforme)</option>
-                        <option value="OUI">OUI (Défauts)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Type de défaut</label>
-                      <input
-                        type="text"
-                        value={f3TypeDefaut}
-                        onChange={e => setF3TypeDefaut(e.target.value)}
-                        className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Réglage / Correction effectuée</label>
-                    <input
-                      type="text"
-                      value={f3Reglage}
-                      onChange={e => setF3Reglage(e.target.value)}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {selectedFicheType === 'FICHE_4_SECHAGE_QC' && (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Séchoir utilisé *</label>
-                      <input
-                        type="text"
-                        value={f4Sechoir}
-                        onChange={e => setF4Sechoir(e.target.value)}
-                        className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
+                        value={f7TempZone1}
+                        onChange={e => setF7TempZone1(Number(e.target.value))}
+                        className="w-full text-xs font-black p-2.5 rounded-xl border border-slate-300"
                         required
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Durée de séchage (h) *</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Zone 2 (°C) *</label>
                       <input
                         type="number"
-                        step="0.1"
-                        value={f4DureeHeures}
-                        onChange={e => setF4DureeHeures(Number(e.target.value))}
+                        value={f7TempZone2}
+                        onChange={e => setF7TempZone2(Number(e.target.value))}
+                        className="w-full text-xs font-black p-2.5 rounded-xl border border-slate-300"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Zone 3 (°C) *</label>
+                      <input
+                        type="number"
+                        value={f7TempZone3}
+                        onChange={e => setF7TempZone3(Number(e.target.value))}
                         className="w-full text-xs font-black p-2.5 rounded-xl border border-slate-300"
                         required
                       />
                     </div>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Humidité résiduelle conforme ? *</label>
-                      <select
-                        value={f4HumiditeConforme ? 'OUI' : 'NON'}
-                        onChange={e => setF4HumiditeConforme(e.target.value === 'OUI')}
-                        className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300 bg-white"
-                      >
-                        <option value="OUI">OUI (7 - 9 % sec)</option>
-                        <option value="NON">NON (Humide / Rebut)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Alvéoles rebutées (quantité)</label>
-                      <input
-                        type="number"
-                        value={f4AlveolesRebutees}
-                        onChange={e => setF4AlveolesRebutees(Number(e.target.value))}
-                        className="w-full text-xs font-black p-2.5 rounded-xl border border-rose-300 bg-rose-50/50"
-                      />
-                    </div>
-                  </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Cause principale du rebut</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Consommation carburant brûleur</label>
                     <input
                       type="text"
-                      value={f4Cause}
-                      onChange={e => setF4Cause(e.target.value)}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Action corrective</label>
-                    <input
-                      type="text"
-                      value={f4ActionCorrective}
-                      onChange={e => setF4ActionCorrective(e.target.value)}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
+                      value={f7ConsoCarburant}
+                      onChange={e => setF7ConsoCarburant(e.target.value)}
+                      className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
                     />
                   </div>
                 </div>
               )}
 
-              {selectedFicheType === 'FICHE_5_CONDITIONNEMENT' && (
+              {selectedFicheType === 'FICHE_8_CONTROLE_QUALITE' && (
                 <div className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">Lots conditionnés (100 u) *</label>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Humidité résiduelle mesurée (%) *</label>
                       <input
                         type="number"
-                        value={f5LotsConditionnes100u}
+                        step="0.1"
+                        value={f8HumiditePourcent}
+                        onChange={e => setF8HumiditePourcent(Number(e.target.value))}
+                        className="w-full text-xs font-black p-2.5 rounded-xl border border-slate-300"
+                        required
+                      />
+                      <span className="text-[10px] text-slate-500">Cible nominale : 7% à 9%</span>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Rebuts déclassés (unités) *</label>
+                      <input
+                        type="number"
+                        value={f8AlveolesRebutees}
+                        onChange={e => setF8AlveolesRebutees(Number(e.target.value))}
+                        className="w-full text-xs font-black p-2.5 rounded-xl border border-rose-300 bg-rose-50/50"
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Test hydrofuge AKD (goutte eau) *</label>
+                      <select
+                        value={f8TestHydrofugeAKD}
+                        onChange={e => setF8TestHydrofugeAKD(e.target.value as any)}
+                        className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300 bg-white"
+                      >
+                        <option value="CONFORME">Conforme (Résiste &gt; 30 min sans absorption)</option>
+                        <option value="NON_CONFORME">Non conforme (Absorption immédiate)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Test portance (30 œufs / 2 kg) *</label>
+                      <select
+                        value={f8TestCharge30Oeufs}
+                        onChange={e => setF8TestCharge30Oeufs(e.target.value as any)}
+                        className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300 bg-white"
+                      >
+                        <option value="CONFORME">Conforme (Rigidité et géométrie intactes)</option>
+                        <option value="NON_CONFORME">Non conforme (Affaissement alvéoles)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {(selectedFicheType === 'FICHE_9_CONDITIONNEMENT' || selectedFicheType === 'FICHE_5_CONDITIONNEMENT') && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Fardeaux 100u cerclés *</label>
+                      <input
+                        type="number"
+                        value={f9LotsConditionnes100u}
                         onChange={e => {
-                          setF5LotsConditionnes100u(Number(e.target.value));
-                          setF5TotalLots(Number(e.target.value));
+                          setF9LotsConditionnes100u(Number(e.target.value));
+                          setF9TotalAlveoles(Number(e.target.value) * 100);
                         }}
                         className="w-full text-xs font-black p-2.5 rounded-xl border border-slate-300"
                         required
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">État visuel des lots *</label>
-                      <select
-                        value={f5EtatVisuel}
-                        onChange={e => setF5EtatVisuel(e.target.value as any)}
-                        className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300 bg-white"
-                      >
-                        <option value="OK">OK (Fardeaux bien ficelés et étiquetés)</option>
-                        <option value="NOK">NOK (Reconditionnement requis)</option>
-                      </select>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Total alvéoles *</label>
+                      <input
+                        type="number"
+                        value={f9TotalAlveoles}
+                        readOnly
+                        className="w-full text-xs font-black p-2.5 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Palettes constituées *</label>
+                      <input
+                        type="number"
+                        value={f9PalettesConstituees}
+                        onChange={e => setF9PalettesConstituees(Number(e.target.value))}
+                        className="w-full text-xs font-black p-2.5 rounded-xl border border-slate-300"
+                        required
+                      />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Zone de stockage *</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Zone de stockage Produits Finis *</label>
                     <input
                       type="text"
-                      value={f5ZoneStockage}
-                      onChange={e => setF5ZoneStockage(e.target.value)}
+                      value={f9ZoneStockage}
+                      onChange={e => setF9ZoneStockage(e.target.value)}
                       className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
                       required
                     />
@@ -1199,261 +1333,136 @@ export const FichesOperationnellesSection: React.FC = () => {
                 </div>
               )}
 
-              {selectedFicheType === 'FICHE_6_NETTOYAGE_CLOTURE' && (
+              {(selectedFicheType === 'FICHE_10_NETTOYAGE_CLOTURE' || selectedFicheType === 'FICHE_6_NETTOYAGE_CLOTURE') && (
                 <div className="space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <label className="flex items-center gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200 cursor-pointer">
+                  <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                    <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={f6NettoyageCuves}
-                        onChange={e => setF6NettoyageCuves(e.target.checked)}
+                        checked={f10LavageHautePressionTamis}
+                        onChange={e => setF10LavageHautePressionTamis(e.target.checked)}
                         className="w-4 h-4 text-emerald-600 rounded"
                       />
-                      <span className="text-xs font-bold text-slate-800">Nettoyage des cuves effectué</span>
+                      <span>Lavage haute pression des toiles inox de moules (décolmatage mailles)</span>
                     </label>
-                    <label className="flex items-center gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200 cursor-pointer">
+                    <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={f6NettoyageMachines}
-                        onChange={e => setF6NettoyageMachines(e.target.checked)}
+                        checked={f10RincageCuvesCircuit}
+                        onChange={e => setF10RincageCuvesCircuit(e.target.checked)}
                         className="w-4 h-4 text-emerald-600 rounded"
                       />
-                      <span className="text-xs font-bold text-slate-800">Nettoyage machines effectué</span>
+                      <span>Rinçage de l'hydrapulpeur, tuyauteries et cuve d’homogénéisation</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={f10CoupureSecurite380V}
+                        onChange={e => setF10CoupureSecurite380V(e.target.checked)}
+                        className="w-4 h-4 text-emerald-600 rounded"
+                      />
+                      <span>Consignation et coupure de sécurité électrique 380V</span>
                     </label>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Anomalies techniques observées</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Bilan matière du shift</label>
                     <input
                       type="text"
-                      value={f6Anomalies}
-                      onChange={e => setF6Anomalies(e.target.value)}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
+                      value={f10BilanMatiere}
+                      onChange={e => setF10BilanMatiere(e.target.value)}
+                      className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Intervention réalisée</label>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Consignes passation de quart</label>
                     <input
                       type="text"
-                      value={f6Intervention}
-                      onChange={e => setF6Intervention(e.target.value)}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Pièces / consommables utilisés</label>
-                    <input
-                      type="text"
-                      value={f6PiecesConsommables}
-                      onChange={e => setF6PiecesConsommables(e.target.value)}
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
+                      value={f10PassationConsignes}
+                      onChange={e => setF10PassationConsignes(e.target.value)}
+                      className="w-full text-xs font-bold p-2.5 rounded-xl border border-slate-300"
                     />
                   </div>
                 </div>
               )}
 
-              {/* ── SECTION CRITIQUE : SIGNALEMENT D'INCIDENT / PANNE MACHINE À CETTE ÉTAPE ── */}
-              <div className="p-4 rounded-2xl border transition-all bg-slate-50 border-slate-200">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Wrench className={`w-4 h-4 ${panneSurvenue ? 'text-rose-600' : 'text-slate-500'}`} />
-                    <span className="text-xs font-black text-slate-900">
-                      Arrêt Machine / Panne survenue à cette étape ?
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setPanneSurvenue(false)}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                        !panneSurvenue 
-                          ? 'bg-emerald-600 text-white' 
-                          : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                      }`}
-                    >
-                      Non (Normal)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPanneSurvenue(true)}
-                      className={`px-3 py-1 rounded-lg text-xs font-black transition-all ${
-                        panneSurvenue 
-                          ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30' 
-                          : 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                      }`}
-                    >
-                      Oui (Arrêt / Panne)
-                    </button>
-                  </div>
-                </div>
+              {/* DÉCLARATION PANNE EN OPTION */}
+              <div className="pt-2 border-t border-slate-200">
+                <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={panneSurvenue}
+                    onChange={e => setPanneSurvenue(e.target.checked)}
+                    className="w-4 h-4 text-rose-600 rounded"
+                  />
+                  <span className="text-rose-700 font-black">Déclarer un incident / arrêt machine survenu à cette étape</span>
+                </label>
 
                 {panneSurvenue && (
-                  <div className="mt-4 pt-3 border-t border-rose-200 space-y-3 animate-fadeIn bg-rose-50/50 p-3.5 rounded-xl border">
-                    <div className="flex items-center gap-2 text-rose-800 text-xs font-black">
-                      <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                      <span>Enregistrement précis de la panne (Heure & Organe affecté)</span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="mt-3 p-3 bg-rose-50/70 border border-rose-200 rounded-2xl space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          Heure exacte de la panne *
-                        </label>
+                        <label className="block text-[10px] font-bold text-rose-800 mb-1">Heure arrêt *</label>
                         <input
                           type="time"
                           value={panneHeure}
                           onChange={e => setPanneHeure(e.target.value)}
-                          className="w-full text-xs font-black p-2.5 rounded-xl border border-rose-300 bg-white"
-                          required={panneSurvenue}
+                          className="w-full text-xs p-2 rounded-xl border border-rose-300 bg-white"
                         />
                       </div>
-
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          Organe / Machine affectée *
-                        </label>
-                        <input
-                          type="text"
-                          value={panneEquipement}
-                          onChange={e => setPanneEquipement(e.target.value)}
-                          placeholder="Ex: Pulpeur, Mouleuse Shuliy..."
-                          className="w-full text-xs font-bold p-2.5 rounded-xl border border-rose-300 bg-white"
-                          required={panneSurvenue}
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          Nature de l'incident *
-                        </label>
-                        <select
-                          value={panneNature}
-                          onChange={e => setPanneNature(e.target.value as IncidentNatureType)}
-                          className="w-full text-xs font-bold p-2.5 rounded-xl border border-rose-300 bg-white"
-                        >
-                          <option value="PANNE_MECANIQUE">Panne Mécanique</option>
-                          <option value="COUPURE_ELECTRIQUE">Coupure Électrique</option>
-                          <option value="BLOCAGE_MACHINE">Blocage Machine</option>
-                          <option value="PANNE_HYDRAULIQUE_VIDE">Panne Hydraulique / Vide</option>
-                          <option value="DERIVE_QUALITE">Dérive Qualité</option>
-                          <option value="AUTRE">Autre Incident</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          Durée d'arrêt estimée (minutes) *
-                        </label>
+                        <label className="block text-[10px] font-bold text-rose-800 mb-1">Durée (min) *</label>
                         <input
                           type="number"
-                          min="1"
                           value={panneDureeMinutes}
                           onChange={e => setPanneDureeMinutes(Number(e.target.value))}
-                          className="w-full text-xs font-black p-2.5 rounded-xl border border-rose-300 bg-white"
-                          required={panneSurvenue}
+                          className="w-full text-xs font-black p-2 rounded-xl border border-rose-300 bg-white"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          Perte estimée d'alvéoles
-                        </label>
+                        <label className="block text-[10px] font-bold text-rose-800 mb-1">Perte estimée (alv)</label>
                         <input
                           type="number"
-                          min="0"
                           value={panneImpactAlveoles}
                           onChange={e => setPanneImpactAlveoles(Number(e.target.value))}
-                          className="w-full text-xs font-black p-2.5 rounded-xl border border-rose-300 bg-white"
+                          className="w-full text-xs font-black p-2 rounded-xl border border-rose-300 bg-white"
                         />
                       </div>
                     </div>
-
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                        Cause identifiée & Mesures immédiates prises *
-                      </label>
+                      <label className="block text-[10px] font-bold text-rose-800 mb-1">Cause de l’arrêt</label>
                       <input
                         type="text"
+                        placeholder="Ex: Blocage pompe, baisse de tension, surchauffe moteur"
                         value={panneCause}
                         onChange={e => setPanneCause(e.target.value)}
-                        placeholder="Ex: Bourrage pâte au niveau du tamis, débouchage et rinçage haute pression"
-                        className="w-full text-xs font-medium p-2.5 rounded-xl border border-rose-300 bg-white"
-                        required={panneSurvenue}
+                        className="w-full text-xs p-2 rounded-xl border border-rose-300 bg-white"
                       />
                     </div>
                   </div>
                 )}
               </div>
 
-              {/* Responsables & Signatures */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 bg-indigo-50/70 rounded-2xl border border-indigo-200">
-                <div>
-                  <label className="block text-[11px] font-bold text-indigo-950 mb-1">Agent Responsable *</label>
-                  <input
-                    type="text"
-                    value={formAgent}
-                    onChange={e => setFormAgent(e.target.value)}
-                    className="w-full text-xs font-bold p-2.5 rounded-xl border border-indigo-300 bg-white"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-indigo-950 mb-1">Validation Chef d'Équipe *</label>
-                  <input
-                    type="text"
-                    value={formChefEquipe}
-                    onChange={e => setFormChefEquipe(e.target.value)}
-                    className="w-full text-xs font-bold p-2.5 rounded-xl border border-indigo-300 bg-white"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-indigo-950 mb-1">Signature / Visa *</label>
-                  <input
-                    type="text"
-                    value={formSignature}
-                    onChange={e => setFormSignature(e.target.value)}
-                    className="w-full text-xs font-bold p-2.5 rounded-xl border border-indigo-300 bg-white"
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Observations */}
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Observations générales de l'étape</label>
-                <input
-                  type="text"
-                  value={formObservations}
-                  onChange={e => setFormObservations(e.target.value)}
-                  placeholder="Remarques complémentaires du chef d'équipe..."
-                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300"
-                />
-              </div>
-
-              {/* Boutons d'action */}
-              <div className="sticky bottom-0 bg-white pt-3 border-t border-slate-100 flex items-center justify-end gap-2 mt-auto">
+              {/* BOUTONS D'ACTION */}
+              <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={() => setShowModalNewFiche(false)}
-                  className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs"
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-md flex items-center gap-1.5"
+                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black shadow-lg shadow-indigo-900/30 flex items-center gap-2 cursor-pointer active:scale-95"
                 >
                   <Check className="w-4 h-4" />
-                  <span>Valider & Signer {fichesConfig[selectedFicheType].num}</span>
+                  <span>Enregistrer et Valider l'Étape</span>
                 </button>
               </div>
-
             </form>
           </div>
         </div>
       )}
-
     </div>
   );
 };

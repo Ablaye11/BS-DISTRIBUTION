@@ -4,7 +4,7 @@ import { db } from '../../db/database';
 import { 
   ProductionShiftRecord, ShiftType, ShiftValidationStatus,
   QualityControlRecord, MachineIncidentRecord, DefautQualiteType, IncidentNatureType,
-  MaterialExitRequest
+  MaterialExitRequest, User
 } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { ExportPdfButton } from '../../components/common/ExportPdfButton';
@@ -27,8 +27,13 @@ import { FichesOperationnellesSection } from './FichesOperationnellesSection';
 import { AuditControleOperationnelSection } from './AuditControleOperationnelSection';
 import { StrategiePerformanceSection } from './StrategiePerformanceSection';
 
-export const ProductiviteModule: React.FC = () => {
+interface ProductiviteModuleProps {
+  currentUser?: User | null;
+}
+
+export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentUser }) => {
   const { currentTheme } = useTheme();
+  const isChefProduction = currentUser?.role === 'RESPONSABLE_PRODUCTION';
 
   // ── Données Dexie réactives ─────────────────────────────────────────
   const shifts = useLiveQuery(() => db.productionShifts.orderBy('date').reverse().toArray()) || [];
@@ -56,6 +61,13 @@ export const ProductiviteModule: React.FC = () => {
     | 'GUIDE_UTILISATION';
 
   const [activeTab, setActiveTab] = useState<TabType>('PROCEDURE_DEMARRAGE');
+
+  // Protection : redirection si le chef de production tente d'accéder aux primes financières
+  useEffect(() => {
+    if (isChefProduction && activeTab === 'STRATEGIE_PERFORMANCE') {
+      setActiveTab('PROCEDURE_DEMARRAGE');
+    }
+  }, [isChefProduction, activeTab]);
 
   const startupChecklists = useLiveQuery(() => db.startupChecklists.orderBy('date').reverse().toArray()) || [];
   const materialExitRequests = useLiveQuery(() => db.materialExitRequests.orderBy('date').reverse().toArray()) || [];
@@ -95,17 +107,18 @@ export const ProductiviteModule: React.FC = () => {
     }
   }, [checklistAujourdhui]);
 
-  // 9 étapes logiques du cycle de production spécifiées par le client
+  // 10 étapes logiques du cycle de production usine (Pâte Moulée Shuliy)
   const [etapesProcess, setEtapesProcess] = useState([
-    { num: 1, nom: 'Le Pulpage', desc: "Délayage du papier et eau dans l'hydropulpeur haute consistance (ratio 1 kg pour 35 alvéoles)", statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 2, nom: "L'Homogénéisation", desc: 'Brassage continu dans la cuve intermédiaire pour viscosité et texture uniformes', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 3, nom: 'Le Moulage', desc: 'Aspiration sous vide (-0.06 à -0.08 MPa) et formage sur tambour rotatif Shuliy 4 faces', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 4, nom: 'Vérification Qualité Sortie Moulage', desc: 'Contrôle visuel d’aspect brut, géométrie des alvéoles et intégrité avant transfert', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 5, nom: "Vérification Niveau d'Eau Recyclée", desc: "Contrôle du bassin collecteur et système de pompage pour nouvelle fournée de pâte", statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 6, nom: 'Le Séchage', desc: 'Passage dans le four continu à circulation thermique (température 120°C - 160°C)', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 7, nom: 'Vérification Qualité Sortie Séchage', desc: 'Humidité finale (7-9%), rigidité, couleur uniforme et absence de brûlures', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 8, nom: 'Le Conditionnement', desc: 'Empilage manuel, comptage certifié et ficelage en paquets/fardeaux de 100 unités', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 9, nom: 'Le Stockage', desc: 'Palettisation quai expédition et entrée officielle au stock des produits finis', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' }
+    { num: 1, nom: 'Expression Besoins & Dosage', desc: "Calcul papier trié (ratio 1kg / 35 alv), additifs (Amidon/AKD) et bon de sortie magasin", statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 2, nom: 'Hydrapulpage Haute Consistance', desc: "Délayage papier sec et eau dans l'hydropulpeur 5m³ (consistance 3-4%, 25 min)", statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 3, nom: "Épuration & Homogénéisation", desc: 'Crible vibrant anti-impuretés, cuve d’homogénéisation à agitateur et dilution formage (0.8-1.2%)', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 4, nom: "Circuit Eau Recyclée & Bassin", desc: "Bassin collecteur, réaspiration eau blanche sous vide et réinjection continue (jusqu'à 5 cycles)", statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 5, nom: 'Moulage Rotatif Shuliy', desc: 'Aspiration sous vide (-0.06 à -0.08 MPa), cadence nominale 2 000 alv/h et formage 4 faces', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 6, nom: 'Démoulage & Transfert', desc: 'Soufflage pneumatique, transfert sur convoyeur et contrôle d’intégrité des pointes alvéoles', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 7, nom: 'Séchage Tunnel Multi-zones', desc: 'Circulation thermique régulée (120°C - 160°C), transit 15-20 min et contrôle brûleur', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 8, nom: 'Contrôle Qualité & Tests Labo', desc: 'Humidité résiduelle (7-9%), test goutte d’eau/AKD, rigidité 30 œufs et recyclage rebuts au pulpeur', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 9, nom: 'Conditionnement & Cerclage', desc: 'Empilage certifié en fardeaux de 100 unités (2x50), étiquetage N° lot/shift et ficelage', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 10, nom: 'Palettisation & Entrée Stock PF', desc: 'Constitution palettes (5 000 alv), houssage et visa entrée officielle au Stock Produits Finis', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' }
   ]);
 
   // Bascule de statut d'une étape du process
@@ -1166,7 +1179,7 @@ export const ProductiviteModule: React.FC = () => {
           }`}
         >
           <FileText className="w-4 h-4" />
-          <span>3. Fiches Opérationnelles (1 à 6)</span>
+          <span>3. Fiches Opérationnelles (1 à 10)</span>
         </button>
 
         <button
@@ -1181,17 +1194,20 @@ export const ProductiviteModule: React.FC = () => {
           <span>4. Audit & Contrôle (7 Outils)</span>
         </button>
 
-        <button
-          onClick={() => setActiveTab('STRATEGIE_PERFORMANCE')}
-          className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all shrink-0 flex items-center gap-2 ${
-            activeTab === 'STRATEGIE_PERFORMANCE'
-              ? 'bg-amber-500 text-slate-950 shadow-md font-black'
-              : 'bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200'
-          }`}
-        >
-          <Award className="w-4 h-4" />
-          <span>5. Stratégie & Primes</span>
-        </button>
+        {!isChefProduction && (
+          <button
+            onClick={() => setActiveTab('STRATEGIE_PERFORMANCE')}
+            className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all shrink-0 flex items-center gap-2 ${
+              activeTab === 'STRATEGIE_PERFORMANCE'
+                ? 'bg-amber-500 text-slate-950 shadow-md font-black'
+                : 'bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200'
+            }`}
+            title="Réservé à la Direction, Super Admin et Comptabilité"
+          >
+            <Award className="w-4 h-4" />
+            <span>5. Stratégie & Primes</span>
+          </button>
+        )}
 
         <button
           onClick={() => setActiveTab('SUIVI_JOURNALIER')}
@@ -1629,11 +1645,11 @@ export const ProductiviteModule: React.FC = () => {
                     </h4>
                   </div>
                   <span className="text-xs text-slate-500 font-medium">
-                    Suivi chronologique de la transformation : du Pulpage jusqu'au Stockage
+                    Suivi chronologique des 10 étapes clés : de l'Expression de Besoins jusqu'à la Palettisation
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-9 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 xl:grid-cols-10 gap-2.5">
                   {etapesProcess.map((et, idx) => {
                     const isValide = et.statut === 'VALIDE';
                     const isEnCours = et.statut === 'EN_COURS';

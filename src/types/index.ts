@@ -1053,8 +1053,17 @@ export interface ShiftAttendanceRecord {
 
 // ─── Fiches Opérationnelles Journalières (Annexe Usine d'Alvéoles de Papier Recyclé) ─────
 export type DailyFicheType =
-  | 'FICHE_1_RECEPTION_TRI'
-  | 'FICHE_2_PULPAGE'
+  | 'FICHE_1_RECEPTION_TRI' // Fiche 1 : Expression de Besoins & Approvisionnement Ligne
+  | 'FICHE_2_PULPAGE' // Fiche 2 : Pulpage Haute Consistance (5 m³)
+  | 'FICHE_3_HOMOGENEISATION' // Fiche 3 : Épuration & Cuve d'Homogénéisation
+  | 'FICHE_4_EAU_RECYCLEE' // Fiche 4 : Circuit Fermé & Bassin d'Eau Recyclée
+  | 'FICHE_5_MOULAGE' // Fiche 5 : Moulage Rotatif Shuliy & Aspiration Vide
+  | 'FICHE_6_DEMOULAGE' // Fiche 6 : Démoulage Pneumatique & Transfert Séchoir
+  | 'FICHE_7_SECHAGE' // Fiche 7 : Séchage Tunnel Continu Multi-zones
+  | 'FICHE_8_CONTROLE_QUALITE' // Fiche 8 : Contrôle Qualité Final & Tests Labo
+  | 'FICHE_9_CONDITIONNEMENT' // Fiche 9 : Conditionnement Fardeaux (100u) & Palettisation
+  | 'FICHE_10_NETTOYAGE_CLOTURE' // Fiche 10 : Nettoyage Ligne, Lavage Tamis (CIP) & Clôture Shift
+  // Rétrocompatibilité avec fiches antérieures
   | 'FICHE_3_MOULAGE'
   | 'FICHE_4_SECHAGE_QC'
   | 'FICHE_5_CONDITIONNEMENT'

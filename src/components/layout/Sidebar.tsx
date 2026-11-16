@@ -47,7 +47,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Tableau de bord',
     sublabel: 'Vue exécutive usine',
     icon: LayoutDashboard,
-    roles: ['DIRECTEUR_USINE', 'SUPER_ADMIN', 'RESPONSABLE_PRODUCTION', 'COMPTABLE', 'CONTROLEUR_AUDITEUR'],
+    roles: ['DIRECTEUR_USINE', 'SUPER_ADMIN', 'COMPTABLE', 'CONTROLEUR_AUDITEUR'],
     color: 'text-sky-400',
     dot: 'bg-emerald-400',
   },
@@ -96,7 +96,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Inventaires & Audits',
     sublabel: 'Hebdo, mensuel & écarts',
     icon: ClipboardCheck,
-    roles: ['DIRECTEUR_USINE', 'RESPONSABLE_STOCK', 'RESPONSABLE_PRODUCTION', 'COMPTABLE', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
+    roles: ['DIRECTEUR_USINE', 'RESPONSABLE_STOCK', 'COMPTABLE', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
     color: 'text-teal-400',
   },
   {
