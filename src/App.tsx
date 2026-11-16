@@ -231,10 +231,10 @@ export function App() {
                 <GestionCommercialeModule currentUser={currentUser} />
               )}
               {activeTab === 'finances' && (
-                <ComptabiliteFinanciereModule />
+                <ComptabiliteFinanciereModule currentUser={currentUser} />
               )}
               {activeTab === 'inventaire' && (
-                <InventaireModule />
+                <InventaireModule currentUser={currentUser} />
               )}
               {activeTab === 'audit_logs' && (
                 <AuditLogModule auditLogs={auditLogs} />

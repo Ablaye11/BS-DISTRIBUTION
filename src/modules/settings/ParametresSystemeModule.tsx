@@ -1246,6 +1246,27 @@ export const ParametresSystemeModule: React.FC<ParametresSystemeModuleProps> = (
               </div>
               <p className="text-[11px] text-slate-700 font-bold">Plafond commercial strict fixé par la direction : 10 %</p>
             </div>
+
+            {/* Capital Initial Trésorerie */}
+            <div className="bg-amber-50/60 p-5 rounded-2xl border-2 border-amber-300 shadow-sm space-y-2">
+              <label className="text-xs font-black text-amber-950 uppercase tracking-wide flex items-center gap-1.5">
+                <span>💰</span> Capital Initial Trésorerie Usine
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  step="500000"
+                  min="0"
+                  value={formData.capitalInitialTresorerie ?? 15000000}
+                  onChange={(e) => handleChange('capitalInitialTresorerie', e.target.value)}
+                  className="w-full px-3 py-2 border border-amber-400 bg-white rounded-xl font-black text-slate-900 text-sm focus:ring-2 focus:ring-amber-500"
+                />
+                <span className="text-xs font-bold text-slate-600 shrink-0">FCFA</span>
+              </div>
+              <p className="text-[11px] text-amber-900 font-bold">
+                Solde de départ distribué (Banque 60%, Caisse 8%, Wave 18%, OM 14%) : {((formData.capitalInitialTresorerie ?? 15000000)).toLocaleString('fr-FR')} FCFA
+              </p>
+            </div>
           </div>
 
           <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3">

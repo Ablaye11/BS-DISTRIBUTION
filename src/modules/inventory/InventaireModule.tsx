@@ -1,22 +1,31 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
-import { InventorySession, InventoryFrequency, InventoryItemResult } from '../../types';
+import { InventorySession, InventoryFrequency, InventoryItemResult, User } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { ExportPdfButton } from '../../components/common/ExportPdfButton';
 import { exportInventairePdf } from '../../services/pdfExport';
 import {
   ClipboardCheck, Calendar, TrendingUp, AlertTriangle, CheckCircle2,
   Plus, Search, Filter, Eye, ArrowUpRight, ArrowDownRight,
-  Package, Boxes, BarChart3, Scale, Clock, X, Check
+  Package, Boxes, BarChart3, Scale, Clock, X, Check, Lock
 } from 'lucide-react';
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis,
   CartesianGrid, Tooltip, Legend, LineChart, Line
 } from 'recharts';
 
-export const InventaireModule: React.FC = () => {
+interface InventaireModuleProps {
+  currentUser?: User | null;
+}
+
+export const InventaireModule: React.FC<InventaireModuleProps> = ({ currentUser }) => {
   const { currentTheme } = useTheme();
+
+  // ─── Contrôle d'accès par rôle (Matrice CDC) ──────────────────────────────
+  const isAuditeur = currentUser?.role === 'CONTROLEUR_AUDITEUR';
+  const isReadOnly = isAuditeur;
+  const canAddInventaire = !isReadOnly;
 
   const sessions = useLiveQuery(() => db.inventorySessions.orderBy('date').reverse().toArray()) || [];
   const products = useLiveQuery(() => db.alveoleProducts.toArray()) || [];
@@ -31,8 +40,8 @@ export const InventaireModule: React.FC = () => {
   const [newFreq, setNewFreq] = useState<InventoryFrequency>('HEBDOMADAIRE');
   const [newTitre, setNewTitre] = useState(`Inventaire Hebdomadaire S${Math.ceil(new Date().getDate() / 7)} - ${new Date().toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}`);
 
-  const [newResponsable, setNewResponsable] = useState('Modou Faye (Resp. Stock)');
-  const [newSuperviseur, setNewSuperviseur] = useState('Amadou Bâ (Resp. Production)');
+  const [newResponsable, setNewResponsable] = useState(currentUser?.name || '');
+  const [newSuperviseur, setNewSuperviseur] = useState('');
   const [newNotes, setNewNotes] = useState('');
 
   // Saisie physique des articles
@@ -203,14 +212,36 @@ export const InventaireModule: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <ExportPdfButton onExport={() => exportInventairePdf(currentTheme.hex, lastSession?.titre)} />
-            <button
-              onClick={handleOpenNewModal}
-              className={`px-4 py-2.5 rounded-xl bg-gradient-to-r ${currentTheme.gradient} text-white font-bold text-xs transition-all shadow-lg active:scale-95 flex items-center gap-2`}
-            >
-              <Plus className="w-4 h-4" />
-              Réaliser un Inventaire
-            </button>
+            <ExportPdfButton onExport={() => {
+              const sessionToExport = selectedSession || lastSession;
+              const pdfRows = sessionToExport?.articles?.map(a => ({
+                article: a.articleNom,
+                unite: a.unite,
+                theo: a.stockTheorique.toLocaleString('fr-FR'),
+                reel: a.stockPhysique.toLocaleString('fr-FR'),
+                ecart: a.ecartQuantite > 0 ? `+${a.ecartQuantite}` : `${a.ecartQuantite}`,
+                ecartVal: `${a.ecartValeurFCFA.toLocaleString('fr-FR')} FCFA`,
+                statut: a.statut === 'CONFORME' ? 'Conforme' : a.statut === 'DEFICIT' ? 'Déficit' : 'Surplus',
+              }));
+              exportInventairePdf(currentTheme.hex, sessionToExport?.titre, pdfRows);
+            }} />
+
+            {isReadOnly && (
+              <span className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 font-bold text-xs flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-amber-400" />
+                Lecture Seule
+              </span>
+            )}
+
+            {canAddInventaire && (
+              <button
+                onClick={handleOpenNewModal}
+                className={`px-4 py-2.5 rounded-xl bg-gradient-to-r ${currentTheme.gradient} text-white font-bold text-xs transition-all shadow-lg active:scale-95 flex items-center gap-2`}
+              >
+                <Plus className="w-4 h-4" />
+                Réaliser un Inventaire
+              </button>
+            )}
           </div>
         </div>
       </div>

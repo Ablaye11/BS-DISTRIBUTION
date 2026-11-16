@@ -29,6 +29,18 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
   const invoices = useLiveQuery(() => db.invoices.toArray()) || [];
   const shifts = useLiveQuery(() => db.productionShifts.toArray()) || [];
 
+  // ─── Contrôle d'accès par rôle (Matrice CDC) ──────────────────────────────
+  const isAuditeur = currentUser?.role === 'CONTROLEUR_AUDITEUR';
+  const isCommercial = currentUser?.role === 'COMMERCIAL';
+  const isRespProduction = currentUser?.role === 'RESPONSABLE_PRODUCTION';
+  const isRespStock = currentUser?.role === 'RESPONSABLE_STOCK';
+  const isRespCommercial = currentUser?.role === 'RESPONSABLE_COMMERCIAL';
+  const isDirecteur = currentUser?.role === 'DIRECTEUR_USINE' || currentUser?.role === 'SUPER_ADMIN';
+  const isReadOnly = isAuditeur;
+  const canEmitDemandeSortie = !isReadOnly && (isDirecteur || isRespStock || isRespProduction || isRespCommercial);
+  const canApproveDirection = isDirecteur;
+  const canReceptionnerRetour = !isReadOnly && (isDirecteur || isRespStock);
+
   // ─── Navigation sous-onglets ──────────────────────────────────────────────
   type TabType = 'STOCK_USINE' | 'DEMANDES_SORTIES' | 'PAR_COMMERCIAL' | 'RETOURS_INVENDUS' | 'HISTORIQUE_SORTIES';
   const [activeTab, setActiveTab] = useState<TabType>('STOCK_USINE');
@@ -42,28 +54,28 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
 
   // Formulaire Demande de Bon de Sortie Commercial (par Chef d'Équipe / Magasinier)
   const [exitForm, setExitForm] = useState({
-    commercialId: 'com-01',
-    commercialNom: 'Ibrahima Ndiaye',
+    commercialId: '',
+    commercialNom: '',
     produitId: 'prod-alv-30-std',
     produitNom: 'Plateau 30 Œufs Standard (Gris)',
-    quantiteLots: 15, // fardeaux de 100
-    destinationZone: 'Zone Dakar & Périphérie',
-    magasinierNom: currentUser?.name || 'Chef d’Équipe Production',
-    vehiculeImmatriculation: 'DK-8942-BC (Fourgon Usine)',
-    observations: 'Dotation tournée commerciale du matin demandée par l\'équipe'
+    quantiteLots: 0, // fardeaux de 100
+    destinationZone: '',
+    magasinierNom: currentUser?.name || '',
+    vehiculeImmatriculation: '',
+    observations: ''
   });
 
   // Formulaire Bon de Retour Invendus
   const [returnForm, setReturnForm] = useState({
-    commercialId: 'com-01',
-    commercialNom: 'Ibrahima Ndiaye',
+    commercialId: '',
+    commercialNom: '',
     produitId: 'prod-alv-30-std',
     produitNom: 'Plateau 30 Œufs Standard (Gris)',
-    quantiteLots: 2, // fardeaux
-    motif: 'Invendus fin de tournée hebdomadaire',
+    quantiteLots: 0, // fardeaux
+    motif: 'Invendus fin de tournée',
     decision: 'ACCEPTE_CONFORME' as 'ACCEPTE_CONFORME' | 'ACCEPTE_SOUS_RESERVE' | 'NON_CONFORME_RECYCLE' | 'REFUSE',
-    magasinierNom: currentUser?.name || 'Modou Faye (Magasinier Usine)',
-    observations: 'Alvéoles intactes et propres sous film'
+    magasinierNom: currentUser?.name || '',
+    observations: ''
   });
 
   // ─── Calculs Industriels & KPIs ───────────────────────────────────────────
@@ -403,21 +415,32 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={() => setShowReturnModal(true)}
-            className="px-3.5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4 text-purple-600" />
-            Réceptionner Retour Invendus
-          </button>
+          {isReadOnly && (
+            <span className="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-300 text-slate-600 font-bold text-xs flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-slate-500" />
+              Mode Lecture Seule
+            </span>
+          )}
 
-          <button
-            onClick={() => setShowExitModal(true)}
-            className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            + Émettre Demande de Sortie
-          </button>
+          {canReceptionnerRetour && (
+            <button
+              onClick={() => setShowReturnModal(true)}
+              className="px-3.5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4 text-purple-600" />
+              Réceptionner Retour Invendus
+            </button>
+          )}
+
+          {canEmitDemandeSortie && (
+            <button
+              onClick={() => setShowExitModal(true)}
+              className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              + Émettre Demande de Sortie
+            </button>
+          )}
         </div>
       </div>
 
@@ -624,8 +647,8 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
                     <th className="py-3 px-4">Désignation</th>
                     <th className="py-3 px-4 text-center">Fardeaux Disponibles</th>
                     <th className="py-3 px-4 text-center">Total Alvéoles</th>
-                    <th className="py-3 px-4 text-right">Prix Unitaire</th>
-                    <th className="py-3 px-4 text-right">Valeur Stock</th>
+                    {!isCommercial && <th className="py-3 px-4 text-right">Prix Unitaire</th>}
+                    {!isCommercial && <th className="py-3 px-4 text-right">Valeur Stock</th>}
                     <th className="py-3 px-5 text-center">Statut</th>
                   </tr>
                 </thead>
@@ -647,12 +670,16 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
                         <td className="py-3.5 px-4 text-center font-black text-slate-900 text-sm">
                           {p.stockTotalUnites.toLocaleString()} alv.
                         </td>
-                        <td className="py-3.5 px-4 text-right font-bold text-slate-700">
-                          {p.prixUnitaireFCFA} FCFA / alv
-                        </td>
-                        <td className="py-3.5 px-4 text-right font-black text-emerald-700">
-                          {valeur.toLocaleString()} FCFA
-                        </td>
+                        {!isCommercial && (
+                          <td className="py-3.5 px-4 text-right font-bold text-slate-700">
+                            {p.prixUnitaireFCFA} FCFA / alv
+                          </td>
+                        )}
+                        {!isCommercial && (
+                          <td className="py-3.5 px-4 text-right font-black text-emerald-700">
+                            {valeur.toLocaleString()} FCFA
+                          </td>
+                        )}
                         <td className="py-3.5 px-5 text-center">
                           <span className={`px-2.5 py-1 rounded-full text-[10px] font-black ${
                             p.stockFardeaux >= 50
@@ -755,23 +782,32 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
                     </div>
 
                     <div className="pt-3 border-t border-amber-200 flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleRejectExitVoucher(v)}
-                        className="px-3 py-2 rounded-xl border border-rose-300 text-rose-700 hover:bg-rose-50 font-bold text-xs flex items-center gap-1 transition-colors cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                        <span>Refuser</span>
-                      </button>
+                      {canApproveDirection ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleRejectExitVoucher(v)}
+                            className="px-3 py-2 rounded-xl border border-rose-300 text-rose-700 hover:bg-rose-50 font-bold text-xs flex items-center gap-1 transition-colors cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>Refuser</span>
+                          </button>
 
-                      <button
-                        type="button"
-                        onClick={() => handleApproveExitVoucher(v)}
-                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
-                      >
-                        <Check className="w-4 h-4 stroke-[3]" />
-                        <span>Approuver & Valider la Sortie (Chef d'Entreprise)</span>
-                      </button>
+                          <button
+                            type="button"
+                            onClick={() => handleApproveExitVoucher(v)}
+                            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
+                          >
+                            <Check className="w-4 h-4 stroke-[3]" />
+                            <span>Approuver & Valider la Sortie (Direction)</span>
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-3 py-1.5 rounded-xl border border-amber-300 flex items-center gap-1.5">
+                          <Lock className="w-3.5 h-3.5 text-amber-700" />
+                          Validation réservée à la Direction Usine
+                        </span>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -874,13 +910,15 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
                 <h3 className="text-base font-black text-slate-900">Registre des Bons de Retour Invendus Commerciaux</h3>
                 <p className="text-xs text-slate-500">Traçabilité du retour en magasin et affectation qualité (réintégration ou recyclage pulpeur)</p>
               </div>
-              <button
-                onClick={() => setShowReturnModal(true)}
-                className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                Nouveau Bon de Retour
-              </button>
+              {canReceptionnerRetour && (
+                <button
+                  onClick={() => setShowReturnModal(true)}
+                  className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  Nouveau Bon de Retour
+                </button>
+              )}
             </div>
 
             <div className="overflow-x-auto">

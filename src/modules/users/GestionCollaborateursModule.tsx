@@ -79,6 +79,10 @@ const DEPARTMENTS = [
 export const GestionCollaborateursModule: React.FC<GestionCollaborateursModuleProps> = ({ currentUser }) => {
   const { currentTheme } = useTheme();
 
+  // ─── Contrôle d'accès par rôle (Matrice CDC) ──────────────────────────────
+  // Seuls DIRECTEUR_USINE et SUPER_ADMIN peuvent gérer les collaborateurs
+  const canManageUsers = currentUser?.role === 'DIRECTEUR_USINE' || currentUser?.role === 'SUPER_ADMIN';
+
   // Liste des utilisateurs depuis Dexie
   const users = useLiveQuery(() => db.users.toArray()) || [];
 
@@ -324,13 +328,20 @@ export const GestionCollaborateursModule: React.FC<GestionCollaborateursModulePr
           </div>
         </div>
 
-        <button
-          onClick={handleOpenAdd}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs text-white shadow-md transition-all active:scale-95 bg-gradient-to-r ${currentTheme.gradient}`}
-        >
-          <UserPlus className="w-4 h-4" />
-          Nouveau Collaborateur
-        </button>
+        {canManageUsers ? (
+          <button
+            onClick={handleOpenAdd}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs text-white shadow-md transition-all active:scale-95 bg-gradient-to-r ${currentTheme.gradient}`}
+          >
+            <UserPlus className="w-4 h-4" />
+            Nouveau Collaborateur
+          </button>
+        ) : (
+          <span className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 border border-slate-300 text-slate-500 font-bold text-xs">
+            <Lock className="w-3.5 h-3.5 text-slate-400" />
+            Accès Direction uniquement
+          </span>
+        )}
       </div>
 
       {/* ── Barre d'onglets Sous-modules (RH & Pointage) ─────────── */}
@@ -534,38 +545,42 @@ export const GestionCollaborateursModule: React.FC<GestionCollaborateursModulePr
                       </td>
 
                       <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => handleOpenEdit(user)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-                            title="Modifier les informations"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
+                        {canManageUsers ? (
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => handleOpenEdit(user)}
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                              title="Modifier les informations"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
 
-                          <button
-                            onClick={() => {
-                              setPasswordResetUser(user);
-                              setNewPassword(`BS@${Math.floor(1000 + Math.random() * 9000)}!`);
-                            }}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 transition-colors"
-                            title="Changer le mot de passe"
-                          >
-                            <KeyRound className="w-4 h-4" />
-                          </button>
+                            <button
+                              onClick={() => {
+                                setPasswordResetUser(user);
+                                setNewPassword(`BS@${Math.floor(1000 + Math.random() * 9000)}!`);
+                              }}
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 transition-colors"
+                              title="Changer le mot de passe"
+                            >
+                              <KeyRound className="w-4 h-4" />
+                            </button>
 
-                          <button
-                            onClick={() => handleToggleStatus(user)}
-                            className={`p-1.5 rounded-lg transition-colors ${
-                              isUserActive 
-                                ? 'text-slate-400 hover:text-rose-600 hover:bg-rose-50' 
-                                : 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50'
-                            }`}
-                            title={isUserActive ? "Suspendre l'accès" : "Réactiver l'accès"}
-                          >
-                            {isUserActive ? <XCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
-                          </button>
-                        </div>
+                            <button
+                              onClick={() => handleToggleStatus(user)}
+                              className={`p-1.5 rounded-lg transition-colors ${
+                                isUserActive 
+                                  ? 'text-slate-400 hover:text-rose-600 hover:bg-rose-50' 
+                                  : 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50'
+                              }`}
+                              title={isUserActive ? "Suspendre l'accès" : "Réactiver l'accès"}
+                            >
+                              {isUserActive ? <XCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-[10px] text-slate-400 font-medium italic">Lecture seule</span>
+                        )}
                       </td>
                     </tr>
                   );

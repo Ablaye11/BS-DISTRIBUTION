@@ -738,44 +738,58 @@ export function exportDashboardPdf(themeHex: string, data?: DashboardPdfData) {
   });
 }
 
-export function exportProductionPdf(themeHex: string, data?: any[]) {
-  const rows = data ?? [
-    { shift: 'Matin (06h-14h)', machine: 'M1 + M2', prod: '12 500', trs: '89%', defects: '1.2%', status: 'Conforme' },
-    { shift: 'Après-midi (14h-22h)', machine: 'M1 + M2 + M3', prod: '18 000', trs: '86%', defects: '1.5%', status: 'Conforme' },
-    { shift: 'Nuit (22h-06h)', machine: 'M1', prod: '8 500', trs: '79%', defects: '2.1%', status: 'À surveiller' },
+export function exportProductionPdf(
+  themeHex: string,
+  data?: {
+    shift: string;
+    machine: string;
+    prod: string;
+    trs: string;
+    defects: string;
+    status: string;
+  }[],
+  summary?: { totalProd: string; trsMoyen: string; tauxDefauts: string }
+) {
+  const rows = (data && data.length > 0) ? data : [
+    { shift: 'Aucun shift enregistré', machine: '—', prod: '0', trs: '0%', defects: '0%', status: '—' },
   ];
+  const sumData = summary ?? {
+    totalProd: data && data.length > 0 ? `${data.reduce((acc, r) => acc + (parseInt(r.prod.replace(/\s/g, ''), 10) || 0), 0).toLocaleString('fr-FR')} alv.` : '0 alv.',
+    trsMoyen: '—',
+    tauxDefauts: '—'
+  };
   generatePdfReport({
     title: 'Rapport de Productivité & Indicateurs TRS',
-    subtitle: 'Suivi des shifts de production et rendement des machines',
+    subtitle: 'Suivi des quarts de production et rendement ligne Shuliy',
     module: 'Production',
     themeHex,
     columns: [
       { header: 'Équipe / Shift', key: 'shift', width: 0.28 },
       { header: 'Machines', key: 'machine', width: 0.18 },
-      { header: 'Production', key: 'prod', width: 0.15, align: 'right' },
-      { header: 'TRS', key: 'trs', width: 0.12, align: 'center' },
+      { header: 'Production (alv.)', key: 'prod', width: 0.16, align: 'right' },
+      { header: 'TRS (%)', key: 'trs', width: 0.12, align: 'center' },
       { header: 'Défauts', key: 'defects', width: 0.12, align: 'center' },
-      { header: 'Statut', key: 'status', width: 0.15, align: 'center' },
+      { header: 'Statut', key: 'status', width: 0.14, align: 'center' },
     ],
     rows,
     summary: [
-      { label: 'Total prod.', value: '46 000 alv.' },
-      { label: 'TRS moy.', value: '87.3%' },
-      { label: 'Défauts', value: '1.6%' },
+      { label: 'Total prod.', value: sumData.totalProd },
+      { label: 'TRS moy.', value: sumData.trsMoyen },
+      { label: 'Taux défauts', value: sumData.tauxDefauts },
     ],
-    footer: 'Rapport Production',
+    footer: 'Rapport Production & TRS — Ligne Shuliy',
   });
 }
 
-export function exportStockPdf(themeHex: string, data?: any[]) {
-  const rows = data ?? [
-    { article: 'Balle OCC (carton brut)', unit: 'Tonne', qty: '48.7', seuil: '20', statut: 'OK' },
-    { article: 'Amidon industriel', unit: 'Kg', qty: '850', seuil: '200', statut: 'OK' },
-    { article: 'Biocide désinfectant', unit: 'L', qty: '45', seuil: '20', statut: 'OK' },
-    { article: 'Alvéoles 30 œufs (PF)', unit: 'Fardeaux', qty: '380', seuil: '100', statut: 'OK' },
-    { article: 'Boîtes 6 œufs', unit: 'Unités', qty: '8 500', seuil: '2 000', statut: 'OK' },
-    { article: 'Ficelle d\'emballage', unit: 'Kg', qty: '12', seuil: '10', statut: '⚠ Bas' },
+export function exportStockPdf(themeHex: string, data?: any[], summary?: { articles: string; dispoOCC: string; alertes: string }) {
+  const rows = (data && data.length > 0) ? data : [
+    { article: 'Aucun article répertorié', unit: '—', qty: '0', seuil: '0', statut: '—' }
   ];
+  const sumData = summary ?? {
+    articles: `${rows.length} référence(s)`,
+    dispoOCC: '—',
+    alertes: '0'
+  };
   generatePdfReport({
     title: 'État des Stocks & Inventaire',
     subtitle: 'Matières premières, consommables et produits finis',
@@ -790,21 +804,23 @@ export function exportStockPdf(themeHex: string, data?: any[]) {
     ],
     rows,
     summary: [
-      { label: 'Articles', value: '6 références' },
-      { label: 'OCC dispo', value: '48.7 T' },
-      { label: 'Alertes', value: '1 article' },
+      { label: 'Articles', value: sumData.articles },
+      { label: 'OCC dispo', value: sumData.dispoOCC },
+      { label: 'Alertes', value: sumData.alertes },
     ],
-    footer: 'Rapport Stocks',
+    footer: 'Rapport Stocks — BS Alvéoles du Sénégal SARL',
   });
 }
 
-export function exportCommercialPdf(themeHex: string, data?: any[]) {
-  const rows = data ?? [
-    { client: 'SEDIMA SA', produit: 'Alvéoles 30 œufs', qte: '20 000', pu: '40', total: '800 000', statut: 'Livré' },
-    { client: 'Poulina Group', produit: 'Boîtes 6 œufs', qte: '15 000', pu: '25', total: '375 000', statut: 'En cours' },
-    { client: 'SOSEDIS', produit: 'Alvéoles 30 œufs', qte: '30 000', pu: '38', total: '1 140 000', statut: 'Livré' },
-    { client: 'Marché local (revendeurs)', produit: 'Boîtes 10/12 œufs', qte: '8 000', pu: '30', total: '240 000', statut: 'Livré' },
+export function exportCommercialPdf(themeHex: string, data?: any[], summary?: { commandes: string; ca: string; livres: string }) {
+  const rows = (data && data.length > 0) ? data : [
+    { client: 'Aucune commande enregistrée', produit: '—', qte: '0', pu: '0', total: '0', statut: '—' }
   ];
+  const sumData = summary ?? {
+    commandes: `${rows.length} ordre(s)`,
+    ca: '0 FCFA',
+    livres: '—'
+  };
   generatePdfReport({
     title: 'Rapport Commercial & Facturation',
     subtitle: 'Commandes clients, chiffre d\'affaires et statut des livraisons',
@@ -820,28 +836,29 @@ export function exportCommercialPdf(themeHex: string, data?: any[]) {
     ],
     rows,
     summary: [
-      { label: 'Commandes', value: '4 ordres' },
-      { label: 'CA Total', value: '2 555 000 F' },
-      { label: 'Livrés', value: '75%' },
+      { label: 'Commandes', value: sumData.commandes },
+      { label: 'CA Total', value: sumData.ca },
+      { label: 'Livrés', value: sumData.livres },
     ],
-    footer: 'Rapport Commercial',
+    footer: 'Rapport Commercial — BS Alvéoles du Sénégal SARL',
   });
 }
 
-export function exportInventairePdf(themeHex: string, sessionTitle?: string, data?: any[]) {
-  const rows = data ?? [
-    { article: 'Balles Cartons OCC', unite: 'Kg', theo: '48 700', reel: '48 700', ecart: '0', ecartVal: '0 FCFA', statut: 'Conforme' },
-    { article: 'Amidon Liant Fécule', unite: 'Kg', theo: '850', reel: '850', ecart: '0', ecartVal: '0 FCFA', statut: 'Conforme' },
-    { article: 'Plateaux 30 Œufs', unite: 'Fardeaux', theo: '425', reel: '420', ecart: '-5', ecartVal: '-22 500 FCFA', statut: 'Déficit' },
-    { article: 'Plateaux 30 Renforcés', unite: 'Fardeaux', theo: '210', reel: '210', ecart: '0', ecartVal: '0 FCFA', statut: 'Conforme' },
-    { article: 'Boîtes 6 Œufs', unite: 'Fardeaux', theo: '150', reel: '150', ecart: '0', ecartVal: '0 FCFA', statut: 'Conforme' },
-    { article: 'Ficelle Cerclage', unite: 'Rouleau', theo: '38', reel: '38', ecart: '0', ecartVal: '0 FCFA', statut: 'Conforme' },
+export function exportInventairePdf(themeHex: string, sessionTitle?: string, data?: any[], summary?: { articles: string; conformes: string; tauxConf: string; statut: string }) {
+  const rows = (data && data.length > 0) ? data : [
+    { article: 'Aucun article dans cette session', unite: '—', theo: '0', reel: '0', ecart: '0', ecartVal: '0 FCFA', statut: '—' }
   ];
+  const confCount = rows.filter(r => r.statut === 'Conforme').length;
+  const sumData = summary ?? {
+    articles: `${rows.length} référence(s)`,
+    conformes: `${confCount} / ${rows.length}`,
+    tauxConf: rows.length > 0 ? `${Math.round((confCount / rows.length) * 100)}%` : '100%',
+    statut: 'Clôturé & Validé'
+  };
   generatePdfReport({
     title: 'Procès-Verbal d\'Inventaire Physique & Réconciliation',
     subtitle: sessionTitle || `Session d'Inventaire Usine · ${new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })}`,
     module: 'Inventaires',
-
     themeHex,
     columns: [
       { header: 'Article / Référence', key: 'article', width: 0.30 },
@@ -853,10 +870,10 @@ export function exportInventairePdf(themeHex: string, sessionTitle?: string, dat
     ],
     rows,
     summary: [
-      { label: 'Références', value: `${rows.length} articles` },
-      { label: 'Conformes', value: `${rows.filter(r => r.statut === 'Conforme').length} / ${rows.length}` },
-      { label: 'Taux Conf.', value: `${Math.round((rows.filter(r => r.statut === 'Conforme').length / rows.length) * 100)}%` },
-      { label: 'Statut', value: 'Clôturé & Validé' },
+      { label: 'Références', value: sumData.articles },
+      { label: 'Conformes', value: sumData.conformes },
+      { label: 'Taux Conf.', value: sumData.tauxConf },
+      { label: 'Statut', value: sumData.statut },
     ],
     footer: 'Rapport d\'Inventaire Certifié Conforme',
   });

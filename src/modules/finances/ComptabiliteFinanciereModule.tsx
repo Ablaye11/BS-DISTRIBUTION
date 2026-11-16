@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
-import { Expense, ExpenseCategory, Invoice, PaymentRecord, Client, AlveoleProduct } from '../../types';
+import { Expense, ExpenseCategory, Invoice, PaymentRecord, Client, AlveoleProduct, User } from '../../types';
 import { 
   DollarSign, TrendingUp, TrendingDown, CreditCard, Wallet, 
   ArrowUpRight, ArrowDownRight, Plus, Calendar, Filter, PieChart,
   FileSpreadsheet, ShieldCheck, Banknote, Clock, AlertTriangle,
   Receipt, CheckCircle2, Phone, MapPin, Building, Search, Download,
-  Layers, Package, Sparkles, Printer
+  Layers, Package, Sparkles, Printer, Lock
 } from 'lucide-react';
 import { exportExpensePdf, exportJournalDepensesPdf } from '../../services/pdfExport';
 import { 
@@ -15,7 +15,11 @@ import {
   CartesianGrid, Tooltip, Legend, PieChart as RechartsPie, Pie, Cell 
 } from 'recharts';
 
-export const ComptabiliteFinanciereModule: React.FC = () => {
+interface ComptabiliteFinanciereModuleProps {
+  currentUser?: User | null;
+}
+
+export const ComptabiliteFinanciereModule: React.FC<ComptabiliteFinanciereModuleProps> = ({ currentUser }) => {
   const expenses = useLiveQuery(() => db.expenses.orderBy('date').reverse().toArray()) || [];
   const invoices = useLiveQuery(() => db.invoices.orderBy('date').reverse().toArray()) || [];
   const paymentRecords = useLiveQuery(() => db.paymentRecords.orderBy('date').reverse().toArray()) || [];
@@ -23,6 +27,13 @@ export const ComptabiliteFinanciereModule: React.FC = () => {
   const products = useLiveQuery(() => db.alveoleProducts.toArray()) || [];
   const factorySettingsList = useLiveQuery(() => db.factorySettings.toArray()) || [];
   const factorySettings = factorySettingsList[0];
+
+  // ─── Contrôle d'accès par rôle (Matrice CDC) ──────────────────────────────
+  const isAuditeur = currentUser?.role === 'CONTROLEUR_AUDITEUR';
+  const isComptable = currentUser?.role === 'COMPTABLE';
+  const isDirecteur = currentUser?.role === 'DIRECTEUR_USINE' || currentUser?.role === 'SUPER_ADMIN';
+  const isReadOnly = isAuditeur;
+  const canAddDepense = !isReadOnly && (isDirecteur || isComptable);
 
   type FinanceTab = 'SYNTHESE_PL' | 'RECETTES' | 'DEPENSES' | 'CREANCES' | 'RENTABILITE' | 'RAPPROCHEMENT';
   const [activeTab, setActiveTab] = useState<FinanceTab>('SYNTHESE_PL');
@@ -42,9 +53,9 @@ export const ComptabiliteFinanciereModule: React.FC = () => {
   }>({
     date: new Date().toISOString().split('T')[0],
     categorie: 'Matières Premières (Balles Cartons)',
-    montant: 250000,
-    beneficiaire: 'Fournisseur Papiers & Cartons',
-    description: 'Achat de cartons recyclés pour alimentation pulpeur',
+    montant: 0,
+    beneficiaire: '',
+    description: '',
     comptePaiement: 'Banque Principale',
     justificatifRef: ''
   });
@@ -63,11 +74,12 @@ export const ComptabiliteFinanciereModule: React.FC = () => {
   const creancesClientsTotal = invoices.reduce((sum, inv) => sum + inv.soldeRestant, 0);
   const facturesImpayees = invoices.filter(inv => inv.soldeRestant > 0);
 
-  // ── Soldes des 4 comptes de trésorerie avec mouvements réels et soldes d'ouverture ──
-  const SOLDE_OUVERTURE_BANQUE = 12500000;
-  const SOLDE_OUVERTURE_CAISSE = 1450000;
-  const SOLDE_OUVERTURE_WAVE = 3200000;
-  const SOLDE_OUVERTURE_OM = 1800000;
+  // ── Soldes d'ouverture dynamiques rattachés au capital initial défini dans les paramètres ──
+  const capitalInitial = factorySettings?.capitalInitialTresorerie ?? 15000000;
+  const SOLDE_OUVERTURE_BANQUE = Math.round(capitalInitial * 0.60);
+  const SOLDE_OUVERTURE_CAISSE = Math.round(capitalInitial * 0.08);
+  const SOLDE_OUVERTURE_WAVE = Math.round(capitalInitial * 0.18);
+  const SOLDE_OUVERTURE_OM = Math.round(capitalInitial * 0.14);
 
   const depensesBanque = realExpenses.filter(e => e.comptePaiement === 'Banque Principale').reduce((s, e) => s + e.montant, 0);
   const depensesCaisse = realExpenses.filter(e => e.comptePaiement === 'Caisse Usine').reduce((s, e) => s + e.montant, 0);
@@ -192,13 +204,21 @@ export const ComptabiliteFinanciereModule: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowAddExpenseModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:px-5 sm:py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all shadow-lg active:scale-95 shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            Enregistrer une Dépense
-          </button>
+          {isReadOnly && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-600 text-slate-300 font-bold text-xs">
+              <Lock className="w-3.5 h-3.5 text-amber-400" />
+              Lecture Seule
+            </span>
+          )}
+          {canAddDepense && (
+            <button
+              onClick={() => setShowAddExpenseModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:px-5 sm:py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-all shadow-lg active:scale-95 shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              Enregistrer une Dépense
+            </button>
+          )}
         </div>
       </div>
 

@@ -1113,7 +1113,24 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
         </div>
 
         <div className="relative z-10 flex flex-wrap items-center gap-2.5">
-          <ExportPdfButton onExport={() => exportProductionPdf(currentTheme.hex)} />
+          <ExportPdfButton onExport={() => {
+            const pdfRows = filteredShifts.map(s => ({
+              shift: `${s.date} • ${s.shift || 'Shift'} (${s.responsableShift || 'Responsable'})`,
+              machine: s.ligneProduction || 'Ligne Shuliy',
+              prod: (s.alvéolesConformes || 0).toLocaleString('fr-FR'),
+              trs: `${s.trsOEE || 0}%`,
+              defects: `${s.rebutsPourcentage || 0}%`,
+              status: s.statutValidation === 'VALIDE' ? 'Validé' : s.statutValidation === 'REJETE' ? 'Rejeté' : 'En attente',
+            }));
+            const totalProd = filteredShifts.reduce((acc, sh) => acc + (sh.alvéolesConformes || 0), 0);
+            const trsMoy = filteredShifts.length > 0 ? (filteredShifts.reduce((acc, sh) => acc + (sh.trsOEE || 0), 0) / filteredShifts.length) : 0;
+            const defMoy = filteredShifts.length > 0 ? (filteredShifts.reduce((acc, sh) => acc + (sh.rebutsPourcentage || 0), 0) / filteredShifts.length) : 0;
+            exportProductionPdf(currentTheme.hex, pdfRows, {
+              totalProd: `${totalProd.toLocaleString('fr-FR')} alv.`,
+              trsMoyen: `${trsMoy.toFixed(1)}%`,
+              tauxDefauts: `${defMoy.toFixed(1)}%`,
+            });
+          }} />
           <button
             onClick={() => {
               applyScenarioTest1();
