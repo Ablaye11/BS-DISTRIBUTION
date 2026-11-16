@@ -993,6 +993,7 @@ export interface FactorySystemParameters {
 
   // ─── Localisation Géographique Officielle de l'Usine BS-DISTRIBUTION ─────────
   usineLatitude?: number; // 14.525421
+  capitalInitialTresorerie?: number; // 15 000 000 FCFA par défaut
   usineLongitude?: number; // -17.009453
   usineZone?: string; // Sindia / Diass / Mbour (Thiès / Dakar)
   usineMapsUrl?: string; // https://maps.google.com/?q=14.525421,-17.009453

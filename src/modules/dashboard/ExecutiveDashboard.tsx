@@ -187,6 +187,19 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
     filteredShifts.reduce((sum, s) => sum + (s.heuresArret || 0), 0).toFixed(1)
   );
 
+  // Calcul du TRS Global synthétique (Disponibilité × Performance × Qualité)
+  const trsSynthetiqueGlobal = useMemo(() => {
+    if (filteredShifts.length === 0) return 85.0;
+    const totalHeuresProd = filteredShifts.reduce((sum, s) => sum + (s.heuresFonctionnement || 8), 0);
+    const totalHeuresArret = filteredShifts.reduce((sum, s) => sum + (s.heuresArret || 0), 0);
+    const totalHeuresOuverture = totalHeuresProd + totalHeuresArret;
+    const disponibilite = totalHeuresOuverture > 0 ? (totalHeuresProd / totalHeuresOuverture) : 0.90;
+    const performance = CADENCE_CIBLE > 0 ? Math.min(1.0, cadenceMoyenneReelle / CADENCE_CIBLE) : 0.88;
+    const qualite = totalProduitPeriode > 0 ? (prodConformePeriode / totalProduitPeriode) : 0.97;
+    return Number((disponibilite * performance * qualite * 100).toFixed(1));
+  }, [filteredShifts, CADENCE_CIBLE, cadenceMoyenneReelle, totalProduitPeriode, prodConformePeriode]);
+
+
   // ══════════════════════════════════════════════════════════════════════
   // 4.2.2 INDICATEURS DE SYNTHÈSE : STOCKS
   // ══════════════════════════════════════════════════════════════════════
@@ -223,7 +236,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
   });
   // Déduire les ventes effectives des commerciaux si rattachées
   Object.keys(stockParCommercialMap).forEach(comId => {
-    stockParCommercialMap[comId].valeurFCFA = stockParCommercialMap[comId].lots * 3500;
+    stockParCommercialMap[comId].valeurFCFA = stockParCommercialMap[comId].lots * (factorySettings?.prixMarcheOuvertLot || 3500);
   });
 
   const listeCommerciaux = Object.entries(stockParCommercialMap).map(([id, val]) => ({
@@ -294,7 +307,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
     .reduce((sum, r) => sum + (r.coutTotalBrutFCFA || 0), 0);
 
   // Trésorerie calculée à partir des encaissements réels et dépenses validées
-  const capitalInitialTresorerie = 15000000;
+  const capitalInitialTresorerie = factorySettings?.capitalInitialTresorerie ?? 15000000;
   const soldeTresorerieTotal = capitalInitialTresorerie + 
     invoices.reduce((sum, i) => sum + i.acompteVerse, 0) - 
     expenses.reduce((sum, e) => sum + e.montant, 0);
@@ -601,7 +614,26 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
             </button>
 
             {/* Export PDF */}
-            <ExportPdfButton onExport={() => exportDashboardPdf(currentTheme.hex)} />
+            <ExportPdfButton onExport={() => exportDashboardPdf(currentTheme.hex, {
+              periodLabel,
+              prodConforme: prodConformePeriode,
+              cadenceMoyenne: cadenceMoyenneReelle,
+              tauxRebut: tauxRebutPeriode,
+              trsGlobal: trsSynthetiqueGlobal,
+              stockPFUsine: stockPFLotsUsine,
+              stockPapierKg: stockPapierExploitableKg,
+              joursCouverture: joursCouverturePapier,
+              stockCommercialLots: totalStockDetenuCommerciauxLots,
+              caFacture: caFacturePeriode,
+              caEncaisse: caEncaissePeriode,
+              creancesClients: creancesClientsGlobales,
+              commandesAttenteLots: lotsCommandesAPreparer,
+              tresorerieNet: soldeTresorerieTotal,
+              depensesTotal: depensesPeriode,
+              margeEstimee: margeEstimeeFCFA,
+              resultatGestion: resultatGestionPeriode,
+              alertesActivesCount: autoAlerts.length
+            })} />
           </div>
         </div>
 
@@ -848,8 +880,14 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
                   Rebut {tauxRebutPeriode}%
                 </span>
               </div>
-              <div className="text-xs text-indigo-600 font-bold mt-1.5">
-                Cadence moyenne : {cadenceMoyenneReelle} alv/h
+              <div className="text-xs text-indigo-600 font-bold mt-1.5 flex items-center justify-between">
+                <span>Cadence moyenne : {cadenceMoyenneReelle} alv/h</span>
+                <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${
+                  trsSynthetiqueGlobal >= 80 ? 'bg-emerald-100 text-emerald-800' :
+                  trsSynthetiqueGlobal >= 70 ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800'
+                }`}>
+                  TRS {trsSynthetiqueGlobal}%
+                </span>
               </div>
             </div>
           </div>
@@ -1303,7 +1341,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
               <div className="p-3.5 bg-indigo-50 border border-indigo-200 rounded-2xl flex items-center justify-between text-xs font-bold text-indigo-950">
                 <span>Total général en circulation sur le terrain :</span>
                 <span className="text-sm font-black text-indigo-700">
-                  {totalStockDetenuCommerciauxLots} lots de 100 alvéoles ({ (totalStockDetenuCommerciauxLots * 3500).toLocaleString() } FCFA)
+                  {totalStockDetenuCommerciauxLots} lots de 100 alvéoles ({ (totalStockDetenuCommerciauxLots * (factorySettings?.prixMarcheOuvertLot || 3500)).toLocaleString() } FCFA)
                 </span>
               </div>
 

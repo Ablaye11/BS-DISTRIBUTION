@@ -584,33 +584,157 @@ export function generatePdfReport(config: PdfReportConfig): void {
 
 // ── Export rapide pour les modules ───────────────────────────────────
 
-export function exportDashboardPdf(themeHex: string) {
+export interface DashboardPdfData {
+  periodLabel: string;
+  prodConforme: number;
+  cadenceMoyenne: number;
+  tauxRebut: number;
+  trsGlobal: number;
+  stockPFUsine: number;
+  stockPapierKg: number;
+  joursCouverture: number;
+  stockCommercialLots: number;
+  caFacture: number;
+  caEncaisse: number;
+  creancesClients: number;
+  commandesAttenteLots: number;
+  tresorerieNet: number;
+  depensesTotal: number;
+  margeEstimee: number;
+  resultatGestion: number;
+  alertesActivesCount: number;
+}
+
+export function exportDashboardPdf(themeHex: string, data?: DashboardPdfData) {
+  const isCustom = !!data;
   generatePdfReport({
     title: 'Tableau de Bord Exécutif',
-    subtitle: `Rapport de pilotage · ${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`,
+    subtitle: `Rapport de pilotage de direction · ${data?.periodLabel || new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`,
     module: 'Dashboard',
-
     themeHex,
     columns: [
-      { header: 'KPI', key: 'kpi', width: 0.4 },
-      { header: 'Valeur', key: 'value', width: 0.25, align: 'right' },
-      { header: 'Objectif', key: 'target', width: 0.2, align: 'right' },
-      { header: 'Statut', key: 'status', width: 0.15, align: 'center' },
+      { header: 'Indicateur Clé (KPI)', key: 'kpi', width: 0.4 },
+      { header: 'Valeur Réelle', key: 'value', width: 0.25, align: 'right' },
+      { header: 'Standard / Cible CDC', key: 'target', width: 0.2, align: 'right' },
+      { header: 'Statut / Écart', key: 'status', width: 0.15, align: 'center' },
     ],
-    rows: [
+    rows: isCustom ? [
+      { 
+        kpi: 'Production Alvéoles Conformes', 
+        value: `${data.prodConforme.toLocaleString()} alv.`, 
+        target: '1 700 alv/h nominal', 
+        status: data.prodConforme > 0 ? 'Actif' : 'N/A' 
+      },
+      { 
+        kpi: 'TRS / OEE Synthétique Ligne', 
+        value: `${data.trsGlobal}%`, 
+        target: '≥ 80.0%', 
+        status: data.trsGlobal >= 80 ? 'Conforme' : 'À surveiller' 
+      },
+      { 
+        kpi: 'Cadence Moyenne Réelle Machine', 
+        value: `${data.cadenceMoyenne} alv/h`, 
+        target: '1 700 alv/h', 
+        status: data.cadenceMoyenne >= 1500 ? 'OK' : 'Basse' 
+      },
+      { 
+        kpi: 'Taux de Rebut / Non-conformité', 
+        value: `${data.tauxRebut}%`, 
+        target: '≤ 3.0% (max 5%)', 
+        status: data.tauxRebut <= 3 ? 'Optimal' : data.tauxRebut <= 5 ? 'Toléré' : 'Critique' 
+      },
+      { 
+        kpi: 'Stock Produits Finis Usine', 
+        value: `${data.stockPFUsine.toLocaleString()} lots (${(data.stockPFUsine * 100).toLocaleString()} alv.)`, 
+        target: '≥ 200 lots sécurité', 
+        status: data.stockPFUsine >= 200 ? 'OK' : 'Sous seuil' 
+      },
+      { 
+        kpi: 'Stock Papier Exploitable', 
+        value: `${(data.stockPapierKg / 1000).toFixed(1)} T (${data.stockPapierKg.toLocaleString()} kg)`, 
+        target: '≥ 5 jours autonomie', 
+        status: data.joursCouverture >= 5 ? 'Sécurisé' : 'Alerte' 
+      },
+      { 
+        kpi: 'Autonomie Matière Estimée', 
+        value: `~${data.joursCouverture} jours`, 
+        target: '≥ 5 jours', 
+        status: data.joursCouverture >= 5 ? 'OK' : 'Critique' 
+      },
+      { 
+        kpi: 'Stock Détenu par les Commerciaux', 
+        value: `${data.stockCommercialLots} lots`, 
+        target: '≤ 250 lots/agent', 
+        status: data.stockCommercialLots <= 250 ? 'Conforme' : 'Surstock' 
+      },
+      { 
+        kpi: 'Chiffre d\'Affaires Facturé', 
+        value: `${data.caFacture.toLocaleString()} FCFA`, 
+        target: '35 FCFA/alv std', 
+        status: 'OK' 
+      },
+      { 
+        kpi: 'Encaissements Clients Réalisés', 
+        value: `${data.caEncaisse.toLocaleString()} FCFA`, 
+        target: '100% à terme', 
+        status: data.caEncaisse > 0 ? 'En cours' : '-' 
+      },
+      { 
+        kpi: 'Créances Clients à Recouvrer', 
+        value: `${data.creancesClients.toLocaleString()} FCFA`, 
+        target: '≤ 1 500 000 FCFA', 
+        status: data.creancesClients <= 1500000 ? 'Normal' : 'Alerte' 
+      },
+      { 
+        kpi: 'Commandes en Préparation / Attente', 
+        value: `${data.commandesAttenteLots} lots`, 
+        target: 'Flux tendu', 
+        status: data.commandesAttenteLots > 0 ? 'À livrer' : 'À jour' 
+      },
+      { 
+        kpi: 'Situation Trésorerie Nette Usine', 
+        value: `${data.tresorerieNet.toLocaleString()} FCFA`, 
+        target: 'Positive', 
+        status: data.tresorerieNet >= 0 ? 'Saine' : 'Déficit' 
+      },
+      { 
+        kpi: 'Dépenses & Charges Période', 
+        value: `${data.depensesTotal.toLocaleString()} FCFA`, 
+        target: 'Budget maîtrisé', 
+        status: 'Comptabilisé' 
+      },
+      { 
+        kpi: 'Marge Brute Estimée', 
+        value: `${data.margeEstimee.toLocaleString()} FCFA`, 
+        target: 'Positive', 
+        status: data.margeEstimee >= 0 ? 'Rentable' : 'Pertes' 
+      },
+      { 
+        kpi: 'Alertes Opérationnelles Actives', 
+        value: `${data.alertesActivesCount} situation(s)`, 
+        target: '0 critique', 
+        status: data.alertesActivesCount === 0 ? 'Idéal' : 'Action req.' 
+      },
+    ] : [
       { kpi: 'Production du jour (alvéoles)', value: '46 000', target: '50 000', status: '92%' },
       { kpi: 'TRS / OEE Moyen (%)', value: '87.3%', target: '>80%', status: 'OK' },
       { kpi: 'Chiffre d\'Affaires (FCFA)', value: '2 640 000', target: '2 500 000', status: 'OK' },
       { kpi: 'Autonomie Matière (jours)', value: '~15 jours', target: '>10 jours', status: 'OK' },
       { kpi: 'Fardeaux emballés', value: '460', target: '500', status: '92%' },
     ],
-    summary: [
+    summary: isCustom ? [
+      { label: 'Prod. Conforme', value: `${data.prodConforme.toLocaleString()} alv.` },
+      { label: 'TRS Synthétique', value: `${data.trsGlobal}%` },
+      { label: 'CA Facturé', value: `${data.caFacture.toLocaleString()} F` },
+      { label: 'Trésorerie', value: `${data.tresorerieNet.toLocaleString()} F` },
+      { label: 'Alertes', value: `${data.alertesActivesCount}` },
+    ] : [
       { label: 'Production', value: '46 000 alv.' },
       { label: 'TRS', value: '87.3%' },
       { label: 'CA FCFA', value: '2 640 000' },
       { label: 'Stocks', value: '~15j' },
     ],
-    footer: 'Rapport Exécutif',
+    footer: `Rapport officiel de pilotage de direction • BS ALVÉOLES DU SÉNÉGAL SARL`,
   });
 }
 

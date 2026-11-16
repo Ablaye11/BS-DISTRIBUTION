@@ -1381,6 +1381,7 @@ export const DEFAULT_FACTORY_PARAMETERS: FactorySystemParameters = {
   usineMapsUrl: 'https://maps.google.com/?q=14.525421,-17.009453',
 
   derniereModification: '2026-10-27',
+  capitalInitialTresorerie: 15000000,
   modifiePar: 'Direction Générale (Validation Client 250 FCFA/kg)',
   motifDerniereModification: 'Initialisation des seuils d\'alertes configurables Module 1 CDC'
 };
