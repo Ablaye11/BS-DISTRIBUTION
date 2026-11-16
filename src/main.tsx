@@ -2,7 +2,11 @@ import React, { Component, ErrorInfo, ReactNode } from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import { ThemeProvider } from './context/ThemeContext';
+import { cloudSyncService } from './services/syncService';
 import './index.css';
+
+// Démarrage de la synchronisation temps réel Cloud multi-postes
+cloudSyncService.init();
 
 interface ErrorBoundaryProps {
   children: ReactNode;

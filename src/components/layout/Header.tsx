@@ -4,6 +4,7 @@ import { Wifi, WifiOff, LogOut, Factory, Menu, BookOpen, Database } from 'lucide
 import { NotificationCenter } from '../common/NotificationCenter';
 import { InstallPwaButton } from '../common/InstallPwaButton';
 import { ThemeSwitcher } from '../common/ThemeSwitcher';
+import { SyncStatusIndicator } from '../common/SyncStatusIndicator';
 import { useTheme } from '../../context/ThemeContext';
 import { downloadBackupFile } from '../../services/backupService';
 
@@ -146,18 +147,8 @@ export const Header: React.FC<HeaderProps> = ({
           <span>Manuel PDF</span>
         </a>
 
-        {/* Indicateur En ligne / Hors-ligne discret */}
-        <div 
-          className={`flex items-center gap-1 px-2 py-1 rounded-xl text-[11px] font-bold border transition-colors ${
-            isOnline 
-              ? 'bg-emerald-50/80 border-emerald-200 text-emerald-800' 
-              : 'bg-amber-50 border-amber-300 text-amber-800 animate-pulse'
-          }`}
-          title={isOnline ? 'Connecté au réseau' : 'Mode hors-ligne actif (IndexedDB local)'}
-        >
-          <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-          <span className="hidden md:inline">{isOnline ? 'En ligne' : 'Hors-ligne'}</span>
-        </div>
+        {/* Indicateur Synchronisation Cloud Temps Réel */}
+        <SyncStatusIndicator />
 
         {/* Bouton de déconnexion */}
         <button

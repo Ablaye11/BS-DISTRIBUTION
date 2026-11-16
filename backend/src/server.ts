@@ -1,233 +1,233 @@
 import express, { Request, Response } from 'express';
+import http from 'http';
+import { Server as SocketIOServer, Socket } from 'socket.io';
 import cors from 'cors';
+import fs from 'fs';
+import path from 'path';
 
 const app = express();
+const server = http.createServer(app as any);
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
-app.use(express.json());
+// Configuration CORS pour autoriser l'accès depuis n'importe quel appareil / domaine
+app.use(cors({
+  origin: '*',
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
+}));
+app.use((express as any).json({ limit: '50mb' }));
 
-// In-Memory Database Store (Synchronized with PostgreSQL / SQLite)
-const dbStore = {
-  prospects: [
-    {
-      id: 'p-1',
-      nom: 'Ferme Avicole Keur Massar Sud',
-      contact: 'Abdoulaye Diallo',
-      responsable: 'Mamadou Sow',
-      telephone: '77 631 00 11',
-      adresse: 'Keur Massar, Villa 124',
-      region: 'Dakar',
-      departement: 'Keur Massar',
-      commune: 'Keur Massar Sud',
-      gps: { latitude: 14.7794, longitude: -17.3129, timestamp: new Date().toISOString() },
-      typeProducteur: 'Poules Pondeuses',
-      nombrePoulets: 3500,
-      productionJournaliereOeufs: 2800,
-      status: 'En discussion',
-      scoring: 85,
-      notes: 'Intéressé par un contrat exclusif d\'approvisionnement.',
-      commercialId: 'c-1',
-      commercialName: 'Ibrahima Ndiaye',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+// Initialisation de Socket.io pour la synchronisation temps réel
+const io = new SocketIOServer(server, {
+  cors: {
+    origin: '*',
+    methods: ['GET', 'POST']
+  },
+  maxHttpBufferSize: 1e8 // 100 Mo max pour synchroniser des pièces jointes ou fiches
+});
+
+// Emplacement du stockage persistant centralisé
+const DATA_DIR = path.resolve(__dirname, '../data');
+const STORE_FILE = path.join(DATA_DIR, 'sync_store.json');
+
+// Interface des mutations temps réel
+export interface SyncMutation {
+  id: string;
+  table: string;
+  operation: 'PUT' | 'DELETE' | 'BULK_PUT';
+  data: any;
+  timestamp: number;
+  clientId: string;
+  userNom?: string;
+  userRole?: string;
+}
+
+// État mémoire de la base de données centrale
+let centralStore: Record<string, Record<string, any>> = {};
+
+// Chargement du store depuis le disque au démarrage
+function loadStoreFromDisk() {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
     }
-  ],
-  clients: [
-    {
-      id: 'cli-1',
-      raisonSociale: 'Supermarché Teranga Keur Massar',
-      responsable: 'Ousmane Ba',
-      telephone: '77 555 88 99',
-      email: 'teranga@gmail.com',
-      adresse: 'Route de Mbao, Keur Massar',
-      region: 'Dakar',
-      departement: 'Keur Massar',
-      commune: 'Keur Massar Sud',
-      gps: { latitude: 14.7731, longitude: -17.3190, timestamp: new Date().toISOString() },
-      categorie: 'Supérette',
-      commercialId: 'c-1',
-      commercialName: 'Ibrahima Ndiaye',
-      soldeCreance: 45000,
-      totalAchatsFCFA: 650000,
-      createdAt: new Date().toISOString()
+    if (fs.existsSync(STORE_FILE)) {
+      const raw = fs.readFileSync(STORE_FILE, 'utf-8');
+      centralStore = JSON.parse(raw);
+      console.log(`📦 [Sync Server] Données centrales chargées depuis ${STORE_FILE} (${Object.keys(centralStore).length} tables).`);
+    } else {
+      console.log(`ℹ️ [Sync Server] Aucune donnée existante, démarrage avec store vierge.`);
+      centralStore = {};
     }
-  ],
-  poulaillers: [
-    {
-      id: 'poul-1',
-      nom: 'Poulailler Bio Mounawara',
-      proprietaire: 'El Hadj Ndiaye',
-      telephone: '77 444 33 22',
-      adresse: 'Médinatoul Mounawara Villa 12',
-      region: 'Dakar',
-      departement: 'Keur Massar',
-      commune: 'Keur Massar Nord',
-      gps: { latitude: 14.7788, longitude: -17.3140, timestamp: new Date().toISOString() },
-      capacitePoulets: 5000,
-      productionJournaliereOeufs: 4200,
-      demarcheurId: 'd-1',
-      demarcheurName: 'Moussa Kane (Démarcheur)',
-      status: 'Fournisseur Actif',
-      tauxCommissionPercent: 2.5,
-      createdAt: new Date().toISOString()
+  } catch (err) {
+    console.error(`❌ [Sync Server] Erreur lors du chargement de sync_store.json:`, err);
+    centralStore = {};
+  }
+}
+
+// Sauvegarde debouncée sur disque pour préserver les performances
+let saveTimeout: NodeJS.Timeout | null = null;
+function persistStoreToDisk() {
+  if (saveTimeout) clearTimeout(saveTimeout);
+  saveTimeout = setTimeout(() => {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      fs.writeFileSync(STORE_FILE, JSON.stringify(centralStore, null, 2), 'utf-8');
+    } catch (err) {
+      console.error(`❌ [Sync Server] Erreur lors de la sauvegarde sur disque:`, err);
     }
-  ],
-  invoices: [
-    {
-      id: 'inv-1',
-      numero: 'FAC-2602-0001',
-      numeroBL: 'BL-2602-0001',
-      clientId: 'cli-1',
-      clientNom: 'Supermarché Teranga Keur Massar',
-      commercialId: 'c-1',
-      commercialNom: 'Ibrahima Ndiaye',
-      items: [
-        {
-          typeOeuf: 'Œufs Gros Calibre',
-          quantiteOeufs: 1500,
-          prixUnitaireOeuf: 110,
-          totalFCFA: 165000
+  }, 400);
+}
+
+loadStoreFromDisk();
+
+// Compteur des utilisateurs connectés en direct
+let activeClientsCount = 0;
+
+io.on('connection', (socket: Socket) => {
+  activeClientsCount++;
+  console.log(`🔌 [WebSocket] Nouveau client connecté: ${socket.id} (Total actifs: ${activeClientsCount})`);
+
+  // Informer le nouveau client
+  socket.emit('sync:welcome', {
+    serverTime: Date.now(),
+    clientId: socket.id,
+    activeClientsCount,
+    tablesCount: Object.keys(centralStore).length
+  });
+
+  // Notifier tous les clients du nouveau nombre d'utilisateurs connectés
+  io.emit('sync:clients_count', { count: activeClientsCount });
+
+  // 1. Demande d'état complet (quand un appareil démarre ou se reconnecte)
+  socket.on('sync:pull_all', (ackCallback?: (response: any) => void) => {
+    const payload = {
+      serverTime: Date.now(),
+      data: centralStore
+    };
+    if (typeof ackCallback === 'function') {
+      ackCallback(payload);
+    } else {
+      socket.emit('sync:all_data', payload);
+    }
+  });
+
+  // 2. Réception d'une mutation unitaire émise par un appareil
+  socket.on('sync:push_mutation', (mutation: SyncMutation, ackCallback?: (res: any) => void) => {
+    try {
+      if (!mutation || !mutation.table) return;
+
+      const { table, operation, data, id } = mutation;
+      if (!centralStore[table]) {
+        centralStore[table] = {};
+      }
+
+      if (operation === 'PUT' && data) {
+        const recordId = data.id || id;
+        if (recordId) {
+          centralStore[table][recordId] = data;
         }
-      ],
-      totalFCFA: 165000,
-      acompteFCFA: 120000,
-      soldeDuFCFA: 45000,
-      modePaiement: 'Wave',
-      referencePaiement: 'WAVE-987654321',
-      statutPaiement: 'Acompte',
-      statutVente: 'Livrée',
-      date: new Date().toISOString().split('T')[0],
-      livreurNom: 'Amadou Sow',
-      observations: 'Reste 45 000 FCFA à régler.'
-    }
-  ],
-  deliveries: [
-    {
-      id: 'del-1',
-      numeroBL: 'BL-2602-0001',
-      factureNumero: 'FAC-2602-0001',
-      clientNom: 'Supermarché Teranga Keur Massar',
-      telephone: '77 555 88 99',
-      adresse: 'Route de Mbao, Keur Massar',
-      region: 'Dakar',
-      commune: 'Keur Massar Sud',
-      quantiteOeufs: 1500,
-      livreurNom: 'Amadou Sow',
-      vehiculeType: 'Tricycle Frigorifique N° 04',
-      datePlanifiee: new Date().toISOString().split('T')[0],
-      statut: 'Livrée'
-    }
-  ],
-  stockLots: [
-    {
-      id: 'lot-1',
-      referenceLot: 'LOT-2602-001',
-      poulaillerNom: 'Poulailler Bio Mounawara',
-      fournisseurNom: 'El Hadj Ndiaye',
-      dateReception: new Date().toISOString().split('T')[0],
-      quantiteOeufsRecus: 15000,
-      prixAchatUnitaireOeuf: 85,
-      typeOeuf: 'Œufs Gros Calibre'
-    }
-  ],
-  stockLosses: [
-    {
-      id: 'loss-1',
-      date: new Date().toISOString().split('T')[0],
-      typePerte: 'Catégorie 1 - Fissurés',
-      quantiteOeufs: 120,
-      prixValeurFCFA: 6000,
-      motif: 'Transport Keur Massar',
-      saisiPar: 'Gestionnaire Stock'
-    }
-  ],
-  expenses: [
-    {
-      id: 'exp-1',
-      date: new Date().toISOString().split('T')[0],
-      categorie: 'Carburant',
-      montantFCFA: 15000,
-      description: 'Plein tricycle Keur Massar',
-      commercialNom: 'Ibrahima Ndiaye'
-    }
-  ],
-  auditLogs: [
-    {
-      id: 'audit-1',
-      timestamp: new Date().toISOString(),
-      userNom: 'Ibrahima Ndiaye',
-      userRole: 'COMMERCIAL',
-      action: 'CREATION',
-      entite: 'Facture',
-      description: 'Création FAC-2602-0001 (1 500 œufs) avec acompte Wave.',
-      nouvelleValeur: 'FAC-2602-0001'
-    }
-  ]
-};
+      } else if (operation === 'DELETE') {
+        const recordId = id || (data && data.id);
+        if (recordId && centralStore[table][recordId]) {
+          delete centralStore[table][recordId];
+        }
+      } else if (operation === 'BULK_PUT' && Array.isArray(data)) {
+        data.forEach(item => {
+          if (item && item.id) {
+            centralStore[table][item.id] = item;
+          }
+        });
+      }
 
-// Health Check
+      persistStoreToDisk();
+
+      // DIFFUSION INSTANTANÉE À TOUS LES AUTRES APPAREILS CONNECTÉS
+      socket.broadcast.emit('sync:broadcast_mutation', mutation);
+
+      if (typeof ackCallback === 'function') {
+        ackCallback({ status: 'OK', mutationId: mutation.id });
+      }
+    } catch (err: any) {
+      console.error(`❌ [Sync Server] Erreur traitement mutation:`, err);
+      if (typeof ackCallback === 'function') {
+        ackCallback({ status: 'ERROR', error: err?.message });
+      }
+    }
+  });
+
+  // 3. Réception d'un lot de mutations en vrac (post-retour de connexion offline)
+  socket.on('sync:batch_push', (mutations: SyncMutation[], ackCallback?: (res: any) => void) => {
+    try {
+      if (!Array.isArray(mutations)) return;
+
+      mutations.forEach(mut => {
+        const { table, operation, data, id } = mut;
+        if (!centralStore[table]) centralStore[table] = {};
+
+        if (operation === 'PUT' && data && (data.id || id)) {
+          centralStore[table][data.id || id] = data;
+        } else if (operation === 'DELETE' && (id || data?.id)) {
+          delete centralStore[table][id || data?.id];
+        }
+      });
+
+      persistStoreToDisk();
+
+      // Diffuser le batch aux autres
+      socket.broadcast.emit('sync:broadcast_batch', mutations);
+
+      if (typeof ackCallback === 'function') {
+        ackCallback({ status: 'OK', processedCount: mutations.length });
+      }
+    } catch (err: any) {
+      console.error(`❌ [Sync Server] Erreur batch push:`, err);
+      if (typeof ackCallback === 'function') {
+        ackCallback({ status: 'ERROR', error: err?.message });
+      }
+    }
+  });
+
+  // Déconnexion
+  socket.on('disconnect', () => {
+    activeClientsCount = Math.max(0, activeClientsCount - 1);
+    console.log(`🔌 [WebSocket] Client déconnecté: ${socket.id} (Restants: ${activeClientsCount})`);
+    io.emit('sync:clients_count', { count: activeClientsCount });
+  });
+});
+
+// ─── ENDPOINTS REST HTTP ─────────────────────────────────────────────────────
+
+// Health Check pour sondes Cloud (Render, Railway, Fly, VPS)
 app.get('/api/health', (req: Request, res: Response) => {
   res.json({
     status: 'ONLINE',
-    system: 'BS DISTRIBUTION SARL API Backend',
-    version: '1.0.0',
+    system: 'BS ALVÉOLES DU SÉNÉGAL SARL — Cloud Sync Hub',
+    version: '2.0.0',
+    mode: 'CLOUD_REALTIME_SYNC',
+    activeClientsCount,
+    tablesCount: Object.keys(centralStore).length,
     timestamp: new Date().toISOString()
   });
 });
 
-// Prospects API
-app.get('/api/prospects', (req: Request, res: Response) => {
-  res.json(dbStore.prospects);
+// Récupération complète de toutes les tables en JSON (REST fallback)
+app.get('/api/sync/state', (req: Request, res: Response) => {
+  res.json({
+    serverTime: Date.now(),
+    data: centralStore
+  });
 });
 
-app.post('/api/prospects', (req: Request, res: Response) => {
-  const newProspect = { id: `p-${Date.now()}`, ...req.body, createdAt: new Date().toISOString() };
-  dbStore.prospects.push(newProspect);
-  res.status(201).json(newProspect);
+// Sauvegarde manuelle forcée
+app.post('/api/sync/persist', (req: Request, res: Response) => {
+  persistStoreToDisk();
+  res.json({ status: 'PERSISTED', timestamp: new Date().toISOString() });
 });
 
-// Clients API
-app.get('/api/clients', (req: Request, res: Response) => {
-  res.json(dbStore.clients);
-});
-
-// Invoices API
-app.get('/api/invoices', (req: Request, res: Response) => {
-  res.json(dbStore.invoices);
-});
-
-app.post('/api/invoices', (req: Request, res: Response) => {
-  const now = new Date();
-  const yymm = `${now.getFullYear().toString().slice(2)}${(now.getMonth() + 1).toString().padStart(2, '0')}`;
-  const seq = (dbStore.invoices.length + 1).toString().padStart(4, '0');
-  
-  const newInvoice = {
-    id: `inv-${Date.now()}`,
-    numero: `FAC-${yymm}-${seq}`,
-    numeroBL: `BL-${yymm}-${seq}`,
-    ...req.body,
-    date: new Date().toISOString().split('T')[0]
-  };
-  
-  dbStore.invoices.push(newInvoice);
-  res.status(201).json(newInvoice);
-});
-
-// Stock API (EXCLUSIF ŒUFS)
-app.get('/api/stock/lots', (req: Request, res: Response) => {
-  res.json(dbStore.stockLots);
-});
-
-app.get('/api/stock/losses', (req: Request, res: Response) => {
-  res.json(dbStore.stockLosses);
-});
-
-// Audit Logs API
-app.get('/api/audit-logs', (req: Request, res: Response) => {
-  res.json(dbStore.auditLogs);
-});
-
-app.listen(PORT, () => {
-  console.log(`⚡ BS Distribution Backend REST API running on http://localhost:${PORT}`);
+// Démarrage du serveur HTTP + WebSockets
+server.listen(PORT, () => {
+  console.log(`⚡ [BS Alvéoles] Serveur de Synchronisation Cloud démarré sur http://localhost:${PORT}`);
+  console.log(`📡 WebSocket prêt pour connecter simultanément tous les postes et téléphones.`);
 });
