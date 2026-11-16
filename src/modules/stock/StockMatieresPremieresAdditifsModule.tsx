@@ -100,39 +100,39 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
     date: todayStr,
     heure: currentTimeStr,
     // Fournisseur ou Source
-    fournisseurNom: 'SONACOS Dakar',
-    fournisseurPrenom: 'Mamadou Ndiaye',
-    fournisseurContact: '+221 77 654 32 10',
-    fournisseurAdresse: 'Zone Industrielle Mbao, Km 18, Dakar',
-    transporteur: 'Transports Ba & Frères',
-    chauffeurNom: 'Alioune Badara Fall',
-    chauffeurTel: '+221 70 889 45 12',
-    chauffeurAdresse: 'Grand Yoff, Dakar',
-    vehiculeImmatriculation: 'DK-4581-BB',
-    vehiculeCouleur: 'Blanc / Bleu',
-    numeroBonPesee: 'PONT-2026-1045',
-    numeroFactureFournisseur: 'FAC-FOURN-781',
+    fournisseurNom: '',
+    fournisseurPrenom: '',
+    fournisseurContact: '',
+    fournisseurAdresse: '',
+    transporteur: '',
+    chauffeurNom: '',
+    chauffeurTel: '',
+    chauffeurAdresse: '',
+    vehiculeImmatriculation: '',
+    vehiculeCouleur: '',
+    numeroBonPesee: '',
+    numeroFactureFournisseur: '',
     // Collecte Interne par l'Usine
-    agentCollecteNom: 'Moussa Diop',
-    agentCollecteTel: '+221 77 623 88 90',
-    siteEntrepriseCollectee: 'Imprimerie Tandian & Cie',
-    siteCollecteAdresse: 'Km 24, Boulevard de la République, Rufisque',
-    structureCollecte: 'Imprimerie Partenaire',
-    numeroFicheCollecte: 'COL-2026-089',
-    heureDepart: '08:00',
-    heureRetour: '12:30',
+    agentCollecteNom: '',
+    agentCollecteTel: '',
+    siteEntrepriseCollectee: '',
+    siteCollecteAdresse: '',
+    structureCollecte: '',
+    numeroFicheCollecte: '',
+    heureDepart: '',
+    heureRetour: '',
     // Prise en charge transport / Flotte
-    priseEnChargeTransport: true,
-    coutTransportFCFA: 35000,
-    vehiculeType: 'VEHICULE_LOCATION' as 'VEHICULE_USINE' | 'VEHICULE_LOCATION',
-    loueurNom: 'Transport Ndiaye Frères',
+    priseEnChargeTransport: false,
+    coutTransportFCFA: 0,
+    vehiculeType: 'VEHICULE_USINE' as 'VEHICULE_USINE' | 'VEHICULE_LOCATION',
+    loueurNom: '',
     // Caractéristiques Matière & Pesée
     typePapierCarton: 'Balles OCC (Carton ondulé recyclé standard)',
-    quantiteDeclareeKg: 2000,
-    quantiteBruteReceptionneeKg: 2000,
-    prixUnitaireKg: 250, // Standard fournisseur ou négocié
+    quantiteDeclareeKg: 0,
+    quantiteBruteReceptionneeKg: 0,
+    prixUnitaireKg: factorySettings?.prixAchatPapierKg || 250,
     uniteMesure: 'Kg',
-    magasinierReception: 'Modou Faye (Magasinier Usine)',
+    magasinierReception: currentUser?.name || 'Magasinier Usine',
     observations: 'Réception brute sur quai. Tri obligatoire avant admission en stock utile.',
     // Géolocalisation & Itinéraire GPS (Optionnelle)
     latitude: '',
@@ -180,11 +180,11 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
     mpId: 'mp-occ-01',
     mpNom: 'Balles de Carton Récupéré (OCC)',
     quantiteKg: 400,
-    demandeurNom: 'Amadou Bâ (Responsable de Production)',
+    demandeurNom: '',
     demandeurPoste: 'Responsable de Production',
     destinationLigne: 'Ligne Shuliy 4 faces - Hydrapulpeur N°1',
     shift: 'SHIFT_UNIQUE_JOURNEE' as ShiftType,
-    magasinierNom: 'Modou Faye (Magasinier)',
+    magasinierNom: currentUser?.name || 'Magasinier Usine',
     motifSortie: 'Alimentation continue hydrapulpeur - Shift Unique Journalier (08h - 17h)'
   });
 
@@ -192,10 +192,10 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
   const [triForm, setTriForm] = useState({
     dateTri: new Date().toISOString().split('T')[0],
     heureTri: new Date().toTimeString().slice(0, 5),
-    quantiteConformeKg: 1900,
-    quantiteRejeteeKg: 100,
-    motifRejet: 'Cartons souillés d\'huile et morceaux plastifiés inexploitables',
-    responsableTri: 'Cheikh Ndiaye (Chef Équipe Tri)',
+    quantiteConformeKg: 0,
+    quantiteRejeteeKg: 0,
+    motifRejet: '',
+    responsableTri: currentUser?.name || 'Chef Équipe Tri',
     observations: 'Matière triée orientée directement vers zone stockage pulpeur'
   });
 
@@ -239,30 +239,30 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
   const [additifEntreeForm, setAdditifEntreeForm] = useState({
     date: todayStr,
     heure: currentTimeStr,
-    fournisseurNom: 'Omnichem Industries Sénégal',
-    fournisseurContact: '+221 33 820 45 60',
-    paysProvenance: 'Sénégal / Import Europe',
-    referenceFactureBL: 'BL-OMN-2026-088',
-    quantite: 500, // kg ou L
+    fournisseurNom: '',
+    fournisseurContact: '',
+    paysProvenance: 'Sénégal',
+    referenceFactureBL: '',
+    quantite: 0, // kg ou L
     prixUnitaireFCFA: 650,
-    fraisTransportFCFA: 25000,
-    lotFabricant: 'LOT-AKD-2610-A',
-    datePeremption: '2027-10-31',
-    numeroCertificatAnalyse: 'COA-8849-OK',
-    magasinierReception: 'Modou Faye (Magasinier)',
-    observations: 'Sacs étanches de 25kg intacts, conformité visuelle validée'
+    fraisTransportFCFA: 0,
+    lotFabricant: '',
+    datePeremption: '',
+    numeroCertificatAnalyse: '',
+    magasinierReception: currentUser?.name || 'Magasinier Usine',
+    observations: ''
   });
 
   // Formulaire Sortie Additif
   const [additifSortieForm, setAdditifSortieForm] = useState({
     date: todayStr,
     heure: currentTimeStr,
-    demandeurNom: 'Amadou Bâ (Responsable de Production)',
+    demandeurNom: '',
     demandeurPoste: 'Responsable de Production',
-    quantite: 25,
+    quantite: 0,
     destination: 'Cuve d\'Homogénéisation Shuliy (Concentration 2.0% - 3.0%)',
     shift: 'SHIFT_UNIQUE_JOURNEE' as ShiftType,
-    magasinierNom: 'Modou Faye (Magasinier)',
+    magasinierNom: currentUser?.name || 'Magasinier Usine',
     motifSortie: 'Expression de besoin additif pour pâte & résistance - Shift Unique Journalier (08h - 17h)'
   });
 
@@ -273,7 +273,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
     date: todayStr,
     heure: currentTimeStr,
     ligneProduction: 'Ligne 1 - Mouleuse Rotative Shuliy 4 Faces',
-    responsableNom: 'Amadou Bâ (Responsable de Production)',
+    responsableNom: currentUser?.name || 'Responsable de Production',
     volumeInitialInjecteM3: 100,
     volumeRecupereM3: 75,
     observations: 'Récupération sous vide et essorage réinjectés en bâche pour le cycle suivant'
@@ -1119,6 +1119,18 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
     alert(`✅ Cycle de Recyclage Eau ${cycleId} validé avec succès !\n• Eau injectée : ${volInjecte} m³\n• Eau récupérée : ${volRecup} m³ (${taux}% recyclé)\n• Appoint nécessaire pour cycle suivant : +${volAppoint} m³`);
   };
 
+    // Génération du rapport officiel PDF de l'état réel des stocks (MP & Additifs)
+  const handleExportStockPdfReel = () => {
+    const rows = rawMaterials.map(m => ({
+      article: m.nom,
+      unit: m.unite,
+      qty: m.stockActuel.toLocaleString(),
+      seuil: m.seuilSecurite ? m.seuilSecurite.toLocaleString() : '-',
+      statut: m.stockActuel <= (m.seuilSecurite || 0) ? 'Alerte Seuil' : 'Conforme'
+    }));
+    exportStockPdf(currentTheme.hex, rows);
+  };
+
   return (
     <div className="space-y-6 animate-fadeIn pb-16">
 
@@ -1209,6 +1221,29 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
           ══════════════════════════════════════════════════════════════════════ */}
       {activeSection === 'VUE_GLOBALE' && (
         <div className="space-y-6">
+          {/* Bandeau d'en-tête & Export PDF officiel des stocks */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-3xl border border-slate-200 shadow-sm">
+            <div>
+              <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+                <Boxes className="w-5 h-5 text-orange-500" />
+                Magasin Central des Matières Premières & Intrants
+              </h2>
+              <p className="text-xs text-slate-500">
+                Supervision consolidée des stocks, seuils de sécurité, valorisation et mouvements quai / usine
+              </p>
+            </div>
+            <div className="flex items-center gap-2 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={handleExportStockPdfReel}
+                className="px-4 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-2 shadow-md transition-all active:scale-95 cursor-pointer"
+                title="Exporter l'inventaire officiel de tous les stocks en PDF"
+              >
+                <Printer className="w-4 h-4 text-amber-400" />
+                <span>Rapport d'Inventaire PDF</span>
+              </button>
+            </div>
+          </div>
 
           {/* 1. TABLEAU DE BORD GLOBAL DES MATIÈRES PREMIÈRES ET ADDITIFS AVEC SEUILS D'ALERTE */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
