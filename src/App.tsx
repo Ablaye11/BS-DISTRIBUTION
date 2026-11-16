@@ -23,16 +23,22 @@ import { GestionCollaborateursModule } from './modules/users/GestionCollaborateu
 import { ParametresSystemeModule } from './modules/settings/ParametresSystemeModule';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 
-// Définition stricte des accès par rôle (CDC Section 3)
+// Définition stricte des accès par rôle — Matrice approuvée BS Alvéoles
 const ROLE_ALLOWED_TABS: Record<UserRole, ModuleTab[]> = {
-  DIRECTEUR_USINE: ['dashboard', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges', 'users', 'parametres', 'audit_logs'],
-  SUPER_ADMIN: ['dashboard', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges', 'users', 'parametres', 'audit_logs'],
+  DIRECTEUR_USINE:        ['dashboard', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges', 'users', 'parametres', 'audit_logs'],
+  SUPER_ADMIN:            ['dashboard', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges', 'users', 'parametres', 'audit_logs'],
+  // Chef de production : uniquement son périmètre ligne Shuliy
   RESPONSABLE_PRODUCTION: ['productivite', 'produits_finis', 'cahier_charges'],
-  RESPONSABLE_STOCK: ['stock', 'produits_finis', 'inventaire', 'cahier_charges'],
-  COMMERCIAL: ['commercial', 'produits_finis', 'stock'],
-  RESPONSABLE_COMMERCIAL: ['commercial', 'produits_finis', 'stock', 'cahier_charges', 'parametres'],
-  COMPTABLE: ['dashboard', 'finances', 'commercial', 'inventaire', 'parametres'],
-  CONTROLEUR_AUDITEUR: ['dashboard', 'audit_logs', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges', 'parametres']
+  // Gestionnaire stock : matières + PF + inventaire, pas le commercial ni finance
+  RESPONSABLE_STOCK:      ['stock', 'produits_finis', 'inventaire', 'cahier_charges'],
+  // Agent commercial : saisie commandes + consultation stocks PF, pas de finance ni MP détaillée
+  COMMERCIAL:             ['commercial', 'produits_finis'],
+  // Responsable commercial : full commercial + consultation stocks + normes
+  RESPONSABLE_COMMERCIAL: ['commercial', 'produits_finis', 'stock', 'cahier_charges'],
+  // Comptable : finance full + factures commerciales (lecture) + inventaire valorisé + dashboard KPIs
+  COMPTABLE:              ['dashboard', 'finances', 'commercial', 'inventaire'],
+  // Auditeur/contrôleur : lecture totale tous modules sauf gestion collaborateurs et paramètres
+  CONTROLEUR_AUDITEUR:    ['dashboard', 'audit_logs', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges'],
 };
 
 
@@ -213,7 +219,7 @@ export function App() {
                 <ExecutiveDashboard onNavigateTab={setActiveTab} currentUser={currentUser} />
               )}
               {activeTab === 'stock' && (
-                <StockMatieresPremieresAdditifsModule />
+                <StockMatieresPremieresAdditifsModule currentUser={currentUser} />
               )}
               {activeTab === 'productivite' && (
                 <ProductiviteModule currentUser={currentUser} />
@@ -222,7 +228,7 @@ export function App() {
                 <StockProduitsFinisModule currentUser={currentUser} />
               )}
               {activeTab === 'commercial' && (
-                <GestionCommercialeModule />
+                <GestionCommercialeModule currentUser={currentUser} />
               )}
               {activeTab === 'finances' && (
                 <ComptabiliteFinanciereModule />

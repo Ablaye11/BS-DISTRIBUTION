@@ -4,7 +4,7 @@ import { db, syncOfficialAdditives } from '../../db/database';
 import { 
   RawMaterialStock, RawMaterialReceptionVoucher, RejectedRawMaterialRecord,
   StockMovement, IntrantStockMovement, MaterialExitRequest, ShiftType, AuditLog,
-  WaterRecyclingCycleRecord
+  WaterRecyclingCycleRecord, User as UserType
 } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { ExportPdfButton } from '../../components/common/ExportPdfButton';
@@ -24,16 +24,25 @@ import {
 import { PrintConfirmModal } from '../../components/common/PrintConfirmModal';
 import { 
   Boxes, Plus, Minus, Search, Filter, Truck, CheckCircle2, 
-  AlertTriangle, DollarSign, RotateCcw, Clock, Calendar, User, 
+  AlertTriangle, DollarSign, RotateCcw, Clock, Calendar, User as UserIcon, 
   Layers, Scale, Building, FileText, ChevronDown, Check, X, 
   ShieldAlert, Droplets, Sparkles, History, ArrowRight, CornerDownRight, 
   Scissors, Info, AlertOctagon, HelpCircle, Package, ArrowDownRight, ArrowUpRight,
   MapPin, Phone, Car, Compass, Crosshair, ExternalLink, Printer, Download, CheckSquare,
-  LayoutDashboard, ShieldCheck, Activity, BarChart3, Eye, ArrowUp, ArrowDown
+  LayoutDashboard, ShieldCheck, Activity, BarChart3, Eye, ArrowUp, ArrowDown, Lock
 } from 'lucide-react';
 
-export const StockMatieresPremieresAdditifsModule: React.FC = () => {
+interface StockMatieresPremieresAdditifsModuleProps {
+  currentUser?: UserType | null;
+}
+
+export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremieresAdditifsModuleProps> = ({ currentUser }) => {
   const { currentTheme } = useTheme();
+  // ── Droits selon rôle ─────────────────────────────────────────────────────
+  const isAuditeur        = currentUser?.role === 'CONTROLEUR_AUDITEUR';
+  const isRespCommercial  = currentUser?.role === 'RESPONSABLE_COMMERCIAL';
+  // Lecture seule : Auditeur et Resp. Commercial (voit les stocks MP mais ne saisit pas)
+  const isReadOnly        = isAuditeur || isRespCommercial;
 
   // Synchronisation automatique et auto-nettoyage des 6 additifs officiels
   useEffect(() => {
@@ -2252,6 +2261,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                       Cliquer sur "Effectuer le Triage Physique" pour enregistrer la pesée nette conforme et isoler les rebuts.
                     </p>
                   </div>
+                  {!isReadOnly && (
                   <button
                     onClick={() => setShowMpEntreeModal(true)}
                     className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm self-start sm:self-auto"
@@ -2259,6 +2269,13 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                     <Plus className="w-4 h-4" />
                     + Nouvelle Réception Quai
                   </button>
+                  )}
+                  {isReadOnly && (
+                  <span className="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-400 font-bold text-xs flex items-center gap-1.5 self-start sm:self-auto">
+                    <Lock className="w-3.5 h-3.5" />
+                    Lecture seule
+                  </span>
+                  )}
                 </div>
 
                 {receptionsEnAttenteTri.length === 0 ? (
@@ -2268,13 +2285,15 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                     <p className="text-xs text-slate-500 max-w-md mx-auto">
                       Toutes les matières premières ont été validées et sont intégrées au stock net exploitable ({stockActuelCartonKg.toLocaleString()} kg prêts pour le pulpeur).
                     </p>
-                    <button
+                    {!isReadOnly && (
+              <button
                       onClick={() => setShowMpEntreeModal(true)}
                       className="mt-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-sm"
                     >
                       <Plus className="w-4 h-4" />
                       Enregistrer une Nouvelle Réception Brute
                     </button>
+              )}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -4076,7 +4095,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                           <span className="font-bold text-slate-700">Tiers :</span> {m.fournisseurNom || m.ligneProduction || 'Cuve Pulpeur'}
                         </div>
                         <div className="shrink-0 flex items-center gap-1 text-slate-600 font-semibold">
-                          <User className="w-2.5 h-2.5 text-slate-400" />
+                          <UserIcon className="w-2.5 h-2.5 text-slate-400" />
                           <span>{m.enregistrePar?.split(' ')[0] || 'Opérateur'}</span>
                         </div>
                       </div>
@@ -4222,7 +4241,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC = () => {
                           </td>
                           <td className="py-3.5 px-4 text-slate-700">
                             <div className="flex items-center gap-1.5">
-                              <User className="w-3 h-3 text-slate-400 shrink-0" />
+                              <UserIcon className="w-3 h-3 text-slate-400 shrink-0" />
                               <span className="font-semibold">{m.enregistrePar}</span>
                             </div>
                           </td>

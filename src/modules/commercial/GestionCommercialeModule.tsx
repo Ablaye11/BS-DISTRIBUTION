@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, generateInvoiceNumber } from '../../db/database';
-import { Client, Invoice, OrderItem, AlveoleProduct, PaymentMethod, OrderStatus, PaymentStatus, CommercialContract, CommercialExitVoucher, CommercialReturnVoucher, PaymentRecord, DeliveryNote, DeliveryStatus } from '../../types';
+import { Client, Invoice, OrderItem, AlveoleProduct, PaymentMethod, OrderStatus, PaymentStatus, CommercialContract, CommercialExitVoucher, CommercialReturnVoucher, PaymentRecord, DeliveryNote, DeliveryStatus, User } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { ExportPdfButton } from '../../components/common/ExportPdfButton';
 import { 
@@ -19,12 +19,28 @@ import {
   Truck, DollarSign, UserCheck, Phone, MapPin, Printer, Filter, Building, CreditCard,
   FileSignature, Users2, TrendingUp, TrendingDown, RotateCcw, Target, ArrowRight, Download, Upload,
   Compass, Crosshair, ExternalLink, Banknote, PackageCheck, AlertCircle, Receipt, Send, CheckSquare,
-  MessageCircle, Boxes, AlertTriangle, Undo2, Check, Navigation
+  MessageCircle, Boxes, AlertTriangle, Undo2, Check, Navigation, Lock
 } from 'lucide-react';
 
+interface GestionCommercialeModuleProps {
+  currentUser?: User | null;
+}
 
-export const GestionCommercialeModule: React.FC = () => {
+export const GestionCommercialeModule: React.FC<GestionCommercialeModuleProps> = ({ currentUser }) => {
   const { currentTheme } = useTheme();
+  // ── Droits selon rôle ─────────────────────────────────────────────────────
+  const isAgentCommercial = currentUser?.role === 'COMMERCIAL';
+  const isRespCommercial  = currentUser?.role === 'RESPONSABLE_COMMERCIAL';
+  const isComptable       = currentUser?.role === 'COMPTABLE';
+  const isAuditeur        = currentUser?.role === 'CONTROLEUR_AUDITEUR';
+  // Peut valider un BL/commande : Resp. Commercial, Directeur, Admin uniquement
+  const canValidateBL     = !isAgentCommercial && !isComptable && !isAuditeur;
+  // Peut encaisser un paiement : Comptable, Directeur, Admin
+  const canEncaiss        = isComptable || (!isAgentCommercial && !isRespCommercial && !isAuditeur);
+  // Peut créer un contrat : Resp. Commercial, Directeur, Admin
+  const canCreateContract = !isAgentCommercial && !isComptable && !isAuditeur;
+  // Mode lecture seule global (Auditeur + Comptable sur onglets non-finance)
+  const isReadOnly        = isAuditeur;
   const clients = useLiveQuery(() => db.clients.toArray()) || [];
   const invoices = useLiveQuery(() => db.invoices.orderBy('date').reverse().toArray()) || [];
   const products = useLiveQuery(() => db.alveoleProducts.toArray()) || [];
@@ -980,6 +996,8 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
             <UserCheck className="w-3.5 h-3.5" />
             👔 Dotations Commerciaux ({commerciauxData.length})
           </button>
+          {/* Retours invendus — pas accessible au Comptable ni à l'Auditeur */}
+          {!isComptable && !isAuditeur && (
           <button
             onClick={() => setActiveTab('RETOURS_INVENDUS')}
             className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${
@@ -991,16 +1009,21 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
             <RotateCcw className="w-3.5 h-3.5" />
             🔄 Retours Invendus ({returnVouchers.length})
           </button>
+          )}
+          {/* Encaissements — Comptable + Direction uniquement (pas Commercial simple) */}
+          {!isAgentCommercial && (
           <button
             onClick={() => setActiveTab('ENCAISSEMENTS')}
-            className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${
+            className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 ${
               activeTab === 'ENCAISSEMENTS'
                 ? 'bg-amber-600 text-white shadow-md'
                 : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
             }`}
           >
             💳 Règlements ({paymentRecords.length})
+            {isAuditeur && <Lock className="w-3 h-3 text-slate-400" aria-label="Lecture seule" />}
           </button>
+          )}
           <button
             onClick={() => setActiveTab('LIVRAISONS')}
             className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${
@@ -3097,9 +3120,12 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 text-xs font-bold text-slate-950 bg-amber-500 hover:bg-amber-400 rounded-lg shadow-md transition-all active:scale-95"
+                  disabled={!canValidateBL}
+                  title={!canValidateBL ? 'Réservé au Responsable Commercial ou à la Direction' : ''}
+                  className={`px-5 py-2.5 text-xs font-bold rounded-lg shadow-md transition-all active:scale-95 flex items-center gap-1.5 ${canValidateBL ? 'text-slate-950 bg-amber-500 hover:bg-amber-400' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}
                 >
-                  Valider la Commande & Générer BL
+                  {!canValidateBL && <Lock className="w-3.5 h-3.5" />}
+                  Valider la Commande &amp; Générer BL
                 </button>
               </div>
             </form>
@@ -3889,10 +3915,12 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-600 text-white text-xs font-extrabold shadow-md active:scale-95 transition-all flex items-center gap-1.5"
+                  disabled={!canCreateContract}
+                  title={!canCreateContract ? 'Réservé au Responsable Commercial ou à la Direction' : ''}
+                  className={`px-5 py-2.5 rounded-xl text-xs font-extrabold shadow-md active:scale-95 transition-all flex items-center gap-1.5 ${canCreateContract ? 'bg-indigo-700 hover:bg-indigo-600 text-white' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}
                 >
-                  <FileSignature className="w-4 h-4" />
-                  Valider & Signer le Contrat
+                  {canCreateContract ? <FileSignature className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                  Valider &amp; Signer le Contrat
                 </button>
               </div>
             </form>
@@ -4016,9 +4044,11 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md active:scale-95 flex items-center gap-1.5"
+                  disabled={!canEncaiss}
+                  title={!canEncaiss ? 'Réservé au Comptable ou à la Direction' : ''}
+                  className={`px-5 py-2 rounded-xl font-black text-xs shadow-md active:scale-95 flex items-center gap-1.5 ${canEncaiss ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}
                 >
-                  <CheckCircle2 className="w-4 h-4" />
+                  {canEncaiss ? <CheckCircle2 className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                   Valider l'Encaissement
                 </button>
               </div>
@@ -4235,9 +4265,11 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md active:scale-95 flex items-center gap-1.5"
+                  disabled={!canValidateBL}
+                  title={!canValidateBL ? 'Réservé au Responsable Commercial ou à la Direction' : ''}
+                  className={`px-5 py-2.5 rounded-xl font-black text-xs shadow-md active:scale-95 flex items-center gap-1.5 ${canValidateBL ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}
                 >
-                  <Truck className="w-4 h-4" />
+                  {canValidateBL ? <Truck className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                   Valider le Bon de Sortie
                 </button>
               </div>

@@ -47,6 +47,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Tableau de bord',
     sublabel: 'Vue exécutive usine',
     icon: LayoutDashboard,
+    // Direction, Admin, Comptable, Auditeur uniquement
     roles: ['DIRECTEUR_USINE', 'SUPER_ADMIN', 'COMPTABLE', 'CONTROLEUR_AUDITEUR'],
     color: 'text-sky-400',
     dot: 'bg-emerald-400',
@@ -56,7 +57,8 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Stock Matières & Additifs',
     sublabel: 'Cartons, papiers & chimie',
     icon: Boxes,
-    roles: ['DIRECTEUR_USINE', 'RESPONSABLE_STOCK', 'RESPONSABLE_COMMERCIAL', 'COMMERCIAL', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
+    // Resp. Stock full, Resp. Commercial + Auditeur en lecture, PAS le commercial simple
+    roles: ['DIRECTEUR_USINE', 'RESPONSABLE_STOCK', 'RESPONSABLE_COMMERCIAL', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
     color: 'text-orange-400',
   },
   {
@@ -64,6 +66,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Production & TRS',
     sublabel: 'Ligne Shuliy, fiches & audits',
     icon: Gauge,
+    // Chef de production + Direction + Auditeur (pas le stock, pas le commercial)
     roles: ['DIRECTEUR_USINE', 'RESPONSABLE_PRODUCTION', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
     color: 'text-amber-400',
   },
@@ -72,6 +75,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Stock Produits Finis',
     sublabel: 'Alvéoles usine & fardeaux',
     icon: PackageCheck,
+    // Tous peuvent voir le niveau de stock PF (commercial en lecture niveaux seulement)
     roles: ['DIRECTEUR_USINE', 'RESPONSABLE_STOCK', 'RESPONSABLE_PRODUCTION', 'RESPONSABLE_COMMERCIAL', 'COMMERCIAL', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
     color: 'text-blue-400',
   },
@@ -80,6 +84,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Gestion Commerciale',
     sublabel: 'Clients, contrats & livraisons',
     icon: ShoppingBag,
+    // Commercial, Resp. Commercial, Comptable (lecture factures), Directeur, Auditeur
     roles: ['DIRECTEUR_USINE', 'RESPONSABLE_COMMERCIAL', 'COMMERCIAL', 'COMPTABLE', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
     color: 'text-purple-400',
   },
@@ -88,6 +93,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Finance & Trésorerie',
     sublabel: 'P&L, recettes & dépenses',
     icon: DollarSign,
+    // Comptable full, Direction, Auditeur lecture — JAMAIS Commercial ni Production
     roles: ['DIRECTEUR_USINE', 'COMPTABLE', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
     color: 'text-emerald-400',
   },
@@ -96,6 +102,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Inventaires & Audits',
     sublabel: 'Hebdo, mensuel & écarts',
     icon: ClipboardCheck,
+    // Resp. Stock full, Comptable (validation comptable), Auditeur, Direction
     roles: ['DIRECTEUR_USINE', 'RESPONSABLE_STOCK', 'COMPTABLE', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
     color: 'text-teal-400',
   },
@@ -104,6 +111,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Journal d\'Audit',
     sublabel: 'Traçabilité & Sécurité',
     icon: ShieldCheck,
+    // Réservé Direction, Admin et Auditeur — aucune écriture
     roles: ['DIRECTEUR_USINE', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
     color: 'text-rose-400',
   },
@@ -112,6 +120,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Normes & CDC',
     sublabel: 'Cahier des charges 28p',
     icon: FileText,
+    // Lecture pour les opérationnels (Production, Stock, Resp. Commercial)
     roles: ['DIRECTEUR_USINE', 'SUPER_ADMIN', 'RESPONSABLE_PRODUCTION', 'RESPONSABLE_STOCK', 'RESPONSABLE_COMMERCIAL', 'CONTROLEUR_AUDITEUR'],
     color: 'text-blue-400',
   },
@@ -120,6 +129,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Collaborateurs',
     sublabel: 'Comptes & Accès Usine',
     icon: Users,
+    // Direction + Admin uniquement — gestion des comptes sensible
     roles: ['DIRECTEUR_USINE', 'SUPER_ADMIN'],
     color: 'text-indigo-400',
   },
@@ -128,7 +138,8 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Paramètres Usine',
     sublabel: 'Tarifs, Cadences & Backup',
     icon: Sliders,
-    roles: ['DIRECTEUR_USINE', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
+    // Direction + Admin uniquement — paramètres sensibles (tarifs, backup BDD)
+    roles: ['DIRECTEUR_USINE', 'SUPER_ADMIN'],
     color: 'text-amber-400',
   },
 ];
