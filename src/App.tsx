@@ -21,28 +21,29 @@ import { AuditLogModule } from './modules/audit/AuditLogModule';
 import { CahierDesChargesModule } from './modules/cahier_charges/CahierDesChargesModule';
 import { GestionCollaborateursModule } from './modules/users/GestionCollaborateursModule';
 import { ParametresSystemeModule } from './modules/settings/ParametresSystemeModule';
+import { NotificationsAnnoncesModule } from './modules/notifications/NotificationsAnnoncesModule';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 
 // Définition stricte des accès par rôle — Matrice approuvée BS Alvéoles
 const ROLE_ALLOWED_TABS: Record<UserRole, ModuleTab[]> = {
-  DIRECTEUR_USINE:        ['dashboard', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges', 'users', 'parametres', 'audit_logs'],
-  SUPER_ADMIN:            ['dashboard', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges', 'users', 'parametres', 'audit_logs'],
-  // Chef de production : uniquement son périmètre ligne Shuliy
-  RESPONSABLE_PRODUCTION: ['productivite', 'produits_finis', 'cahier_charges'],
-  // Gestionnaire stock : matières + PF + inventaire, pas le commercial ni finance
-  RESPONSABLE_STOCK:      ['stock', 'produits_finis', 'inventaire', 'cahier_charges'],
-  // Agent commercial : saisie commandes + consultation stocks PF, pas de finance ni MP détaillée
-  COMMERCIAL:             ['commercial', 'produits_finis'],
-  // Responsable commercial : full commercial + consultation stocks + normes
-  RESPONSABLE_COMMERCIAL: ['commercial', 'produits_finis', 'stock', 'cahier_charges'],
-  // Comptable : finance full + factures commerciales (lecture) + inventaire valorisé + dashboard KPIs
-  COMPTABLE:              ['dashboard', 'finances', 'commercial', 'inventaire'],
-  // Auditeur/contrôleur : lecture totale tous modules sauf gestion collaborateurs et paramètres
-  CONTROLEUR_AUDITEUR:    ['dashboard', 'audit_logs', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges'],
-  // Assistante : valide les expressions de besoins production → accède uniquement au module Stock
-  ASSISTANTE:             ['stock', 'cahier_charges'],
-  // Magasinier : consulte les demandes validées et sort les matières → accès Stock uniquement
-  MAGASINIER:             ['stock'],
+  DIRECTEUR_USINE:        ['dashboard', 'notifications', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges', 'users', 'parametres', 'audit_logs'],
+  SUPER_ADMIN:            ['dashboard', 'notifications', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges', 'users', 'parametres', 'audit_logs'],
+  // Chef de production : uniquement son périmètre ligne Shuliy + annonces
+  RESPONSABLE_PRODUCTION: ['productivite', 'notifications', 'produits_finis', 'cahier_charges'],
+  // Gestionnaire stock : matières + PF + inventaire + annonces
+  RESPONSABLE_STOCK:      ['stock', 'notifications', 'produits_finis', 'inventaire', 'cahier_charges'],
+  // Agent commercial : saisie commandes + consultation stocks PF + annonces
+  COMMERCIAL:             ['commercial', 'notifications', 'produits_finis'],
+  // Responsable commercial : full commercial + consultation stocks + normes + annonces
+  RESPONSABLE_COMMERCIAL: ['commercial', 'notifications', 'produits_finis', 'stock', 'cahier_charges'],
+  // Comptable : finance full + factures commerciales (lecture) + inventaire valorisé + dashboard KPIs + annonces
+  COMPTABLE:              ['dashboard', 'notifications', 'finances', 'commercial', 'inventaire'],
+  // Auditeur/contrôleur : lecture totale tous modules + annonces
+  CONTROLEUR_AUDITEUR:    ['dashboard', 'notifications', 'audit_logs', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges'],
+  // Assistante : valide les expressions de besoins production + hub annonces
+  ASSISTANTE:             ['stock', 'notifications', 'cahier_charges'],
+  // Magasinier : consulte les demandes validées et sort les matières + hub annonces
+  MAGASINIER:             ['stock', 'notifications'],
 };
 
 
@@ -190,6 +191,7 @@ export function App() {
         notifications={notifications}
         onRefreshData={() => {}}
         onToggleMobileMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+        onNavigateToAnnouncements={() => setActiveTab('notifications')}
       />
 
       <div className="flex flex-1 overflow-hidden h-[calc(100dvh-3.5rem)] sm:h-[calc(100dvh-4rem)]">
@@ -275,6 +277,9 @@ export function App() {
             <>
               {activeTab === 'dashboard' && (
                 <ExecutiveDashboard onNavigateTab={setActiveTab} currentUser={currentUser} />
+              )}
+              {activeTab === 'notifications' && (
+                <NotificationsAnnoncesModule currentUser={currentUser} onNavigateTab={setActiveTab} />
               )}
               {activeTab === 'stock' && (
                 <StockMatieresPremieresAdditifsModule currentUser={currentUser} />

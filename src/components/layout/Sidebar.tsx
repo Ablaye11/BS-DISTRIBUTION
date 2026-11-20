@@ -5,7 +5,7 @@ import { UserRole } from '../../types';
 import {
   LayoutDashboard, Gauge, Boxes, ShoppingBag,
   DollarSign, ShieldCheck, FileText, X, Smartphone, ClipboardCheck,
-  Users, Sliders, BookOpen, PackageCheck
+  Users, Sliders, BookOpen, PackageCheck, Megaphone, Bell
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { ThemeSwitcher } from '../common/ThemeSwitcher';
@@ -13,6 +13,7 @@ import { InstallPwaButton } from '../common/InstallPwaButton';
 
 export type ModuleTab =
   | 'dashboard'
+  | 'notifications'
   | 'stock'
   | 'productivite'
   | 'produits_finis'
@@ -43,6 +44,12 @@ interface SidebarProps {
   onClose?: () => void;
 }
 
+const ALL_ROLES: UserRole[] = [
+  'DIRECTEUR_USINE', 'RESPONSABLE_PRODUCTION', 'RESPONSABLE_STOCK',
+  'COMMERCIAL', 'RESPONSABLE_COMMERCIAL', 'COMPTABLE',
+  'CONTROLEUR_AUDITEUR', 'SUPER_ADMIN', 'ASSISTANTE', 'MAGASINIER'
+];
+
 const NAV_ITEMS: NavItem[] = [
   {
     id: 'dashboard',
@@ -53,6 +60,15 @@ const NAV_ITEMS: NavItem[] = [
     roles: ['DIRECTEUR_USINE', 'SUPER_ADMIN', 'COMPTABLE', 'CONTROLEUR_AUDITEUR'],
     color: 'text-sky-400',
     dot: 'bg-emerald-400',
+  },
+  {
+    id: 'notifications',
+    label: 'Annonces & Alertes',
+    sublabel: 'Directives & flux en direct',
+    icon: Megaphone,
+    roles: ALL_ROLES,
+    color: 'text-amber-400',
+    dot: 'bg-amber-400',
   },
   {
     id: 'stock',
@@ -156,10 +172,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { currentTheme } = useTheme();
 
-  // Alertes en direct pour le workflow des Besoins
+  // Alertes en direct pour le workflow des Besoins et les Annonces
   const exitRequests = useLiveQuery(() => db.materialExitRequests.toArray()) || [];
   const nbAttenteAssistante = exitRequests.filter(r => r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE').length;
   const nbPretMagasinier = exitRequests.filter(r => r.statut === 'VALIDEE_ASSISTANTE').length;
+
+  const allNotifs = useLiveQuery(() => db.notifications.toArray()) || [];
+  const nbNotifsNonLues = allNotifs.filter(n => !n.isRead).length;
 
   const visibleItems = NAV_ITEMS.filter(item =>
     item.roles.includes(userRole)
@@ -253,7 +272,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
 
                 {/* Dot live ou Badge Alertes Workflow */}
-                {item.id === 'stock' && userRole === 'ASSISTANTE' && nbAttenteAssistante > 0 ? (
+                {item.id === 'notifications' && nbNotifsNonLues > 0 ? (
+                  <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-red-500 text-white animate-pulse shrink-0 shadow-sm" title={`${nbNotifsNonLues} nouvelle(s) annonce(s)`}>
+                    {nbNotifsNonLues}
+                  </span>
+                ) : item.id === 'stock' && userRole === 'ASSISTANTE' && nbAttenteAssistante > 0 ? (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-slate-950 animate-pulse shrink-0 shadow-sm" title={`${nbAttenteAssistante} demande(s) en attente de validation`}>
                     {nbAttenteAssistante}
                   </span>

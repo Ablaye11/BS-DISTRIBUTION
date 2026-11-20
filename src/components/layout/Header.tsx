@@ -18,6 +18,7 @@ interface HeaderProps {
   notifications: SystemNotification[];
   onRefreshData: () => void;
   onToggleMobileMenu?: () => void;
+  onNavigateToAnnouncements?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -29,7 +30,8 @@ export const Header: React.FC<HeaderProps> = ({
   pendingSyncCount,
   notifications,
   onRefreshData,
-  onToggleMobileMenu
+  onToggleMobileMenu,
+  onNavigateToAnnouncements
 }) => {
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const { currentTheme } = useTheme();
@@ -117,6 +119,7 @@ export const Header: React.FC<HeaderProps> = ({
         <NotificationCenter 
           notifications={notifications}
           onRefreshData={onRefreshData}
+          onOpenFullAnnouncements={onNavigateToAnnouncements}
         />
 
         {/* Bouton Sauvegarde Rapide JSON (Test 12 CDC) */}

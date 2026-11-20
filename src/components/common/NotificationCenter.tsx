@@ -1,14 +1,19 @@
 import React, { useState } from 'react';
-import { Bell, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
+import { Bell, AlertTriangle, CheckCircle2, Info, X, Megaphone, ArrowRight } from 'lucide-react';
 import { SystemNotification } from '../../types';
 import { db } from '../../db/database';
 
 interface NotificationCenterProps {
   notifications: SystemNotification[];
   onRefreshData: () => void;
+  onOpenFullAnnouncements?: () => void;
 }
 
-export const NotificationCenter: React.FC<NotificationCenterProps> = ({ notifications, onRefreshData }) => {
+export const NotificationCenter: React.FC<NotificationCenterProps> = ({ 
+  notifications, 
+  onRefreshData,
+  onOpenFullAnnouncements 
+}) => {
   const [isOpen, setIsOpen] = useState(false);
   const unreadCount = notifications.filter(n => !n.isRead).length;
 
@@ -77,7 +82,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ notifica
                   {!n.isRead && (
                     <button 
                       onClick={() => handleMarkAsRead(n.id)}
-                      className="text-[10px] text-emerald-400 font-bold hover:underline block pt-1"
+                      className="text-[10px] text-emerald-400 font-bold hover:underline block pt-1 cursor-pointer"
                     >
                       Marquer comme lue
                     </button>
@@ -86,6 +91,22 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ notifica
               ))
             )}
           </div>
+
+          {onOpenFullAnnouncements && (
+            <div className="p-2.5 bg-slate-950 border-t border-slate-800 text-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOpen(false);
+                  onOpenFullAnnouncements();
+                }}
+                className="w-full py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 font-black text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-amber-500/30"
+              >
+                <Megaphone className="w-3.5 h-3.5 text-amber-400" />
+                <span>Ouvrir le Panneau Complet des Annonces →</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

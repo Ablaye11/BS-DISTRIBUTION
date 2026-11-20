@@ -890,11 +890,19 @@ export interface User {
 
 export interface SystemNotification {
   id: string;
-  type: 'production' | 'stock' | 'finance' | 'commercial';
+  type: 'production' | 'stock' | 'finance' | 'commercial' | 'annonce_direction' | 'urgent';
   title: string;
   message: string;
   date: string;
+  heure?: string;
   isRead: boolean;
+  auteurNom?: string;
+  auteurRole?: string;
+  priorite?: 'NORMALE' | 'HAUTE' | 'URGENTE';
+  actionUrl?: string;     // vers quel onglet naviguer : 'stock', 'productivite', etc.
+  actionLabel?: string;   // ex: 'Valider l\'expression de besoins'
+  estEpingle?: boolean;   // annonce épinglée en haut
+  demandeId?: string;     // si lié à une demande de besoin
 }
 
 export interface AuditLog {
