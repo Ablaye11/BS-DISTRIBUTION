@@ -1,4 +1,6 @@
 import React from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/database';
 import { UserRole } from '../../types';
 import {
   LayoutDashboard, Gauge, Boxes, ShoppingBag,
@@ -57,8 +59,8 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Stock Matières & Additifs',
     sublabel: 'Cartons, papiers & chimie',
     icon: Boxes,
-    // Resp. Stock full, Resp. Commercial + Auditeur en lecture, PAS le commercial simple
-    roles: ['DIRECTEUR_USINE', 'RESPONSABLE_STOCK', 'RESPONSABLE_COMMERCIAL', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
+    // Resp. Stock full, Resp. Commercial + Auditeur en lecture, Assistante & Magasinier (Workflow Besoins)
+    roles: ['DIRECTEUR_USINE', 'RESPONSABLE_STOCK', 'RESPONSABLE_COMMERCIAL', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR', 'ASSISTANTE', 'MAGASINIER'],
     color: 'text-orange-400',
   },
   {
@@ -66,8 +68,8 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Production & TRS',
     sublabel: 'Ligne Shuliy, fiches & audits',
     icon: Gauge,
-    // Chef de production + Direction + Auditeur (pas le stock, pas le commercial)
-    roles: ['DIRECTEUR_USINE', 'RESPONSABLE_PRODUCTION', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
+    // Chef de production + Direction + Auditeur + Assistante (supervision)
+    roles: ['DIRECTEUR_USINE', 'RESPONSABLE_PRODUCTION', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR', 'ASSISTANTE'],
     color: 'text-amber-400',
   },
   {
@@ -120,8 +122,8 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Normes & CDC',
     sublabel: 'Cahier des charges 28p',
     icon: FileText,
-    // Lecture pour les opérationnels (Production, Stock, Resp. Commercial)
-    roles: ['DIRECTEUR_USINE', 'SUPER_ADMIN', 'RESPONSABLE_PRODUCTION', 'RESPONSABLE_STOCK', 'RESPONSABLE_COMMERCIAL', 'CONTROLEUR_AUDITEUR'],
+    // Lecture pour les opérationnels (Production, Stock, Resp. Commercial, Assistante)
+    roles: ['DIRECTEUR_USINE', 'SUPER_ADMIN', 'RESPONSABLE_PRODUCTION', 'RESPONSABLE_STOCK', 'RESPONSABLE_COMMERCIAL', 'CONTROLEUR_AUDITEUR', 'ASSISTANTE'],
     color: 'text-blue-400',
   },
   {
@@ -153,6 +155,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onClose
 }) => {
   const { currentTheme } = useTheme();
+
+  // Alertes en direct pour le workflow des Besoins
+  const exitRequests = useLiveQuery(() => db.materialExitRequests.toArray()) || [];
+  const nbAttenteAssistante = exitRequests.filter(r => r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE').length;
+  const nbPretMagasinier = exitRequests.filter(r => r.statut === 'VALIDEE_ASSISTANTE').length;
 
   const visibleItems = NAV_ITEMS.filter(item =>
     item.roles.includes(userRole)
@@ -245,10 +252,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                 </div>
 
-                {/* Dot live */}
-                {item.dot && !isActive && (
+                {/* Dot live ou Badge Alertes Workflow */}
+                {item.id === 'stock' && userRole === 'ASSISTANTE' && nbAttenteAssistante > 0 ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-slate-950 animate-pulse shrink-0 shadow-sm" title={`${nbAttenteAssistante} demande(s) en attente de validation`}>
+                    {nbAttenteAssistante}
+                  </span>
+                ) : item.id === 'stock' && userRole === 'MAGASINIER' && nbPretMagasinier > 0 ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-500 text-white animate-pulse shrink-0 shadow-sm" title={`${nbPretMagasinier} bon(s) validé(s) prêt(s) pour déstockage`}>
+                    {nbPretMagasinier}
+                  </span>
+                ) : item.id === 'stock' && nbAttenteAssistante > 0 ? (
+                  <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/30 text-amber-300 shrink-0">
+                    {nbAttenteAssistante}
+                  </span>
+                ) : item.dot && !isActive ? (
                   <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${item.dot} animate-pulse`} />
-                )}
+                ) : null}
               </button>
             );
           })}

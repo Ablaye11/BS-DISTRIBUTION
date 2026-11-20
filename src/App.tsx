@@ -7,7 +7,7 @@ import { Sidebar, ModuleTab } from './components/layout/Sidebar';
 import { OfflineBanner } from './components/layout/OfflineBanner';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { useTheme } from './context/ThemeContext';
-import { Factory } from 'lucide-react';
+import { Factory, Bell, Boxes, CheckCircle2 } from 'lucide-react';
 
 // Les 5 Grands Modules Clés de l'Unité de Production d'Alvéoles
 import { ExecutiveDashboard } from './modules/dashboard/ExecutiveDashboard';
@@ -72,6 +72,9 @@ export function App() {
   // Données Dexie réactives
   const notifications = useLiveQuery(() => db.notifications.toArray()) || [];
   const auditLogs = useLiveQuery(() => db.auditLogs.orderBy('timestamp').reverse().toArray()) || [];
+  const materialExitRequests = useLiveQuery(() => db.materialExitRequests.toArray()) || [];
+  const nbDemandesEnAttenteAssistante = materialExitRequests.filter(r => r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE').length;
+  const nbDemandesPretesDestockageMagasinier = materialExitRequests.filter(r => r.statut === 'VALIDEE_ASSISTANTE').length;
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -202,6 +205,55 @@ export function App() {
           id="main-content-scroll"
           className="flex-1 p-3 sm:p-4 md:p-6 lg:p-8 overflow-y-auto overscroll-contain h-full max-w-7xl mx-auto w-full pb-24 md:pb-16 transition-all duration-200"
         >
+
+          {/* ═══ BANNIÈRE WORKFLOW EN TEMPS RÉEL (ASSISTANTE & MAGASINIER) ═══ */}
+          {currentRole === 'ASSISTANTE' && nbDemandesEnAttenteAssistante > 0 && activeTab !== 'stock' && (
+            <div className="mb-4 bg-gradient-to-r from-amber-600 via-amber-700 to-amber-800 text-white p-3.5 px-4 rounded-2xl shadow-lg flex items-center justify-between gap-3 animate-fadeIn border border-amber-400/40">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                  <Bell className="w-4 h-4 text-white animate-bounce" />
+                </div>
+                <div>
+                  <div className="font-black text-xs">
+                    Validation Requise : {nbDemandesEnAttenteAssistante} expression(s) de besoins en attente
+                  </div>
+                  <div className="text-[11px] text-amber-100">
+                    Le Chef de Production a émis des besoins matières. Votre validation est nécessaire pour autoriser la sortie magasin.
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => setActiveTab('stock')}
+                className="px-3.5 py-1.5 rounded-xl bg-white text-amber-950 font-black text-xs hover:bg-amber-50 shrink-0 cursor-pointer shadow-sm transition-all active:scale-95"
+              >
+                Valider maintenant →
+              </button>
+            </div>
+          )}
+
+          {currentRole === 'MAGASINIER' && nbDemandesPretesDestockageMagasinier > 0 && activeTab !== 'stock' && (
+            <div className="mb-4 bg-gradient-to-r from-blue-600 via-blue-700 to-indigo-800 text-white p-3.5 px-4 rounded-2xl shadow-lg flex items-center justify-between gap-3 animate-fadeIn border border-blue-400/40">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                  <Boxes className="w-4 h-4 text-white animate-bounce" />
+                </div>
+                <div>
+                  <div className="font-black text-xs">
+                    Sortie Autorisée : {nbDemandesPretesDestockageMagasinier} bon(s) validé(s) par l'Assistante
+                  </div>
+                  <div className="text-[11px] text-blue-100">
+                    L'Assistante a validé les expressions de besoins. Vous pouvez procéder au déstockage physique pour la ligne de production.
+                  </div>
+                </div>
+              </div>
+              <button
+                onClick={() => setActiveTab('stock')}
+                className="px-3.5 py-1.5 rounded-xl bg-white text-blue-950 font-black text-xs hover:bg-blue-50 shrink-0 cursor-pointer shadow-sm transition-all active:scale-95"
+              >
+                Consulter les sorties →
+              </button>
+            </div>
+          )}
 
           {!isCurrentTabAllowed ? (
             <div className="bg-white rounded-3xl p-8 border border-slate-200 text-center max-w-md mx-auto mt-12 shadow-sm">
