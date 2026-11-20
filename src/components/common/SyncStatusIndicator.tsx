@@ -216,3 +216,4 @@ export const SyncStatusIndicator: React.FC = () => {
     </>
   );
 };
+

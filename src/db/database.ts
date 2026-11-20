@@ -1302,6 +1302,30 @@ export const INITIAL_FACTORY_USERS: User[] = [
     actif: true,
     dateCreation: '2026-01-01',
     dernierAcces: '2026-10-25'
+  },
+  {
+    id: 'usr-assistante',
+    name: 'Fatou Sarr',
+    email: 'assistante@bsalveoles.sn',
+    password: 'BS@Assist2026!',
+    role: 'ASSISTANTE',
+    phone: '+221 77 500 10 20',
+    department: 'Administration & Approvisionnement',
+    actif: true,
+    dateCreation: '2026-01-01',
+    dernierAcces: '2026-10-25'
+  },
+  {
+    id: 'usr-magasinier',
+    name: 'Lamine Diop',
+    email: 'magasinier@bsalveoles.sn',
+    password: 'BS@Mag2026!',
+    role: 'MAGASINIER',
+    phone: '+221 76 600 20 30',
+    department: 'Magasin Matières Premières',
+    actif: true,
+    dateCreation: '2026-01-01',
+    dernierAcces: '2026-10-25'
   }
 ];
 

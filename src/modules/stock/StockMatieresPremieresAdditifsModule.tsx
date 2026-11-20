@@ -8,6 +8,7 @@ import {
 } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { ExportPdfButton } from '../../components/common/ExportPdfButton';
+import { DemandesBesoinsWorkflowPanel } from '../../components/common/DemandesBesoinsWorkflowPanel';
 import { 
   exportStockPdf, 
   exportReceptionPdf, 
@@ -29,7 +30,8 @@ import {
   ShieldAlert, Droplets, Sparkles, History, ArrowRight, CornerDownRight, 
   Scissors, Info, AlertOctagon, HelpCircle, Package, ArrowDownRight, ArrowUpRight,
   MapPin, Phone, Car, Compass, Crosshair, ExternalLink, Printer, Download, CheckSquare,
-  LayoutDashboard, ShieldCheck, Activity, BarChart3, Eye, ArrowUp, ArrowDown, Lock
+  LayoutDashboard, ShieldCheck, Activity, BarChart3, Eye, ArrowUp, ArrowDown, Lock,
+  Bell
 } from 'lucide-react';
 
 interface StockMatieresPremieresAdditifsModuleProps {
@@ -43,6 +45,12 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
   const isRespCommercial  = currentUser?.role === 'RESPONSABLE_COMMERCIAL';
   // Lecture seule : Auditeur et Resp. Commercial (voit les stocks MP mais ne saisit pas)
   const isReadOnly        = isAuditeur || isRespCommercial;
+
+  // Rôles du workflow Expression des Besoins
+  const isAssistante      = currentUser?.role === 'ASSISTANTE';
+  const isMagasinier      = currentUser?.role === 'MAGASINIER';
+  // Si le rôle est Assistante ou Magasinier, on affiche d'abord le workflow
+  const isWorkflowRole    = isAssistante || isMagasinier;
 
   // Synchronisation automatique et auto-nettoyage des 6 additifs officiels
   useEffect(() => {
@@ -64,8 +72,9 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
   const [activeSection, setActiveSection] = useState<MainSectionType>('VUE_GLOBALE');
 
   // Sous-onglets Matière Première (5 onglets incluant Tableau de bord, Entrées/Sorties, Triage, Coûts, et Audits)
-  type MpTabType = 'DASHBOARD' | 'ETAT_ET_HISTORIQUE' | 'TRIAGE_EN_COURS' | 'COUT_ET_VALEUR' | 'SORTIES_PRODUCTION' | 'AUDITS';
-  const [activeMpTab, setActiveMpTab] = useState<MpTabType>('DASHBOARD');
+  type MpTabType = 'DASHBOARD' | 'ETAT_ET_HISTORIQUE' | 'TRIAGE_EN_COURS' | 'COUT_ET_VALEUR' | 'SORTIES_PRODUCTION' | 'AUDITS' | 'WORKFLOW_BESOINS';
+  const defaultMpTab: MpTabType = (currentUser?.role === 'ASSISTANTE' || currentUser?.role === 'MAGASINIER') ? 'WORKFLOW_BESOINS' : 'DASHBOARD';
+  const [activeMpTab, setActiveMpTab] = useState<MpTabType>(defaultMpTab);
 
   // Sous-onglets Additifs (Tableau de bord, Entrées & Sorties, Audits)
   type AdditifTabType = 'DASHBOARD' | 'JOURNAL_MOUVEMENTS' | 'AUDITS';
@@ -1859,6 +1868,23 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
               <span>Audits & Traçabilité</span>
             </button>
+
+            {/* Onglet Workflow Besoins — toujours visible (rôles ASSISTANTE et MAGASINIER atterrissent ici en priorité) */}
+            <button
+              type="button"
+              onClick={() => setActiveMpTab('WORKFLOW_BESOINS')}
+              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                activeMpTab === 'WORKFLOW_BESOINS'
+                  ? 'bg-amber-600 text-white shadow-sm'
+                  : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300'
+              }`}
+            >
+              <Bell className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">
+                Workflow Besoins ({materialExitRequests.filter(r => r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE').length} en attente)
+              </span>
+              <span className="sm:hidden">Besoins ({materialExitRequests.filter(r => r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE').length})</span>
+            </button>
           </div>
 
           {/* ══════════════════════════════════════════════════════════════════
@@ -3069,6 +3095,39 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
                 </div>
               </div>
 
+            </div>
+          )}
+
+          {/* ══════════════════════════════════════════════════════════════════
+              WORKFLOW EXPRESSION DES BESOINS : ASSISTANTE + MAGASINIER
+              ══════════════════════════════════════════════════════════════════ */}
+          {activeMpTab === 'WORKFLOW_BESOINS' && (
+            <div className="bg-white rounded-3xl border border-amber-200 shadow-sm p-6 space-y-2">
+              <DemandesBesoinsWorkflowPanel
+                currentUser={currentUser}
+                onPrintBon={(req) => {
+                  exportBonSortieProductionPdf({
+                    numeroDemande: req.numeroDemande,
+                    date: req.date,
+                    heure: req.heure,
+                    mpNom: req.mpNom,
+                    quantite: req.quantiteKgDemandee,
+                    unite: req.mpNom.toLowerCase().includes('mousse') || req.mpNom.toLowerCase().includes('defoamer') ? 'Litre' : 'Kg',
+                    shift: req.shift,
+                    ligneProduction: req.ligneProduction,
+                    demandeurNom: req.demandeurNom,
+                    demandeurPoste: 'Responsable de Production',
+                    motifBesoins: req.motifBesoins,
+                    autorisePar: req.valideeParAssistante || req.autorisePar || '—',
+                    dateAutorisation: req.dateValidationAssistante || req.dateAutorisation || req.date,
+                    heureAutorisation: req.heureValidationAssistante || req.heureAutorisation,
+                    dateReception: req.dateReception || req.date,
+                    heureReception: req.heureReception || req.heure,
+                    receptionnePar: req.receptionnePar || req.demandeurNom,
+                    statut: req.statut
+                  });
+                }}
+              />
             </div>
           )}
 

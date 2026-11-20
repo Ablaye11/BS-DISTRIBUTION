@@ -1,0 +1,10 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# Redirection Single Page Application (SPA) pour éviter toute erreur 404 lors du rafraîchissement
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+

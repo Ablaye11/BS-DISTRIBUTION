@@ -39,6 +39,10 @@ const ROLE_ALLOWED_TABS: Record<UserRole, ModuleTab[]> = {
   COMPTABLE:              ['dashboard', 'finances', 'commercial', 'inventaire'],
   // Auditeur/contrôleur : lecture totale tous modules sauf gestion collaborateurs et paramètres
   CONTROLEUR_AUDITEUR:    ['dashboard', 'audit_logs', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges'],
+  // Assistante : valide les expressions de besoins production → accède uniquement au module Stock
+  ASSISTANTE:             ['stock', 'cahier_charges'],
+  // Magasinier : consulte les demandes validées et sort les matières → accès Stock uniquement
+  MAGASINIER:             ['stock'],
 };
 
 
@@ -50,7 +54,9 @@ const ROLE_DEFAULT_TABS: Record<UserRole, ModuleTab> = {
   COMMERCIAL: 'commercial',
   RESPONSABLE_COMMERCIAL: 'commercial',
   COMPTABLE: 'finances',
-  CONTROLEUR_AUDITEUR: 'dashboard'
+  CONTROLEUR_AUDITEUR: 'dashboard',
+  ASSISTANTE: 'stock',  // Atterrit sur le module Stock → onglet Workflow Besoins par défaut
+  MAGASINIER: 'stock',  // Idem
 };
 
 export function App() {

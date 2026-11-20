@@ -3,18 +3,25 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { 
   DailyOperationalSheetRecord, DailyFicheType, ShiftType, 
-  MachineIncidentRecord, IncidentNatureType 
+  MachineIncidentRecord, IncidentNatureType, User, MaterialExitRequest
 } from '../../types';
 import { exportFicheOperationnellePdf } from '../../services/pdfExport';
 import { 
   FileText, CheckCircle2, AlertCircle, Plus, Printer, 
   Trash2, Eye, ShieldCheck, ChevronRight, Layers, Droplets, 
-  Settings, Flame, Package, Sparkles, Check, Clock, User,
+  Settings, Flame, Package, Sparkles, Check, Clock, User as UserIcon,
   AlertTriangle, Wrench, Lock, ArrowRight, ShieldAlert,
   FlameKindling, CheckCheck, Info, RefreshCw, Activity, Boxes
 } from 'lucide-react';
 
-export const FichesOperationnellesSection: React.FC = () => {
+interface FichesOperationnellesSectionProps {
+  currentUser?: User | null;
+}
+
+export const FichesOperationnellesSection: React.FC<FichesOperationnellesSectionProps> = ({ currentUser }) => {
+  const isAssistante = currentUser?.role === 'ASSISTANTE' || currentUser?.role === 'SUPER_ADMIN' || currentUser?.role === 'DIRECTEUR_USINE';
+  const isMagasinier = currentUser?.role === 'MAGASINIER' || currentUser?.role === 'RESPONSABLE_STOCK';
+  const isChefProd = currentUser?.role === 'RESPONSABLE_PRODUCTION';
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
   const currentTimeStr = useMemo(() => {
     const d = new Date();
@@ -359,6 +366,14 @@ export const FichesOperationnellesSection: React.FC = () => {
         alert(`⚠️ ORDRE SÉQUENTIEL NON RESPECTÉ : La fiche précédente (${fichesConfig[prevType]?.num}) doit être complétée pour le ${formDate} avant de valider cette étape.`);
         return;
       }
+      // Règle stricte client : Si l'étape précédente est la Fiche 1 (Expression des Besoins), elle DOIT avoir été validée par l'Assistante
+      if (prevType === 'FICHE_1_RECEPTION_TRI') {
+        const f1Validee = prevFiches.some(f => f.statutValidation === 'VALIDE');
+        if (!f1Validee) {
+          alert(`⏳ ATTENTE VALIDATION ASSISTANTE : La Fiche 1 (Expression des Besoins) du ${formDate} est en attente de validation par l'Assistante. Le magasinier ne peut pas déstocker les matières et la production ne peut pas démarrer le pulpage tant que l'Assistante n'a pas validé.`);
+          return;
+        }
+      }
     }
 
     let donnees: Record<string, any> = {};
@@ -475,6 +490,12 @@ export const FichesOperationnellesSection: React.FC = () => {
     const numPrefix = fichesConfig[selectedFicheType]?.num.replace('FICHE ', 'F') || 'F';
     const numeroFicheGenere = `${numPrefix}-${formDate.replace(/-/g, '')}-${String(countExisting + 1).padStart(3, '0')}`;
 
+    const isFiche1 = selectedFicheType === 'FICHE_1_RECEPTION_TRI';
+
+    // Règle client : Le Chef de Production enregistre ses besoins mais NE PEUT PAS valider lui-même la Fiche 1
+    // La fiche part avec le statut 'EN_ATTENTE_VALIDATION', et c'est l'Assistante qui doit la valider
+    const statutInitial = isFiche1 ? 'EN_ATTENTE_VALIDATION' : 'VALIDE';
+
     const newRecord: DailyOperationalSheetRecord = {
       id: numeroFicheGenere,
       numeroFiche: numeroFicheGenere,
@@ -486,13 +507,63 @@ export const FichesOperationnellesSection: React.FC = () => {
       chefEquipe: formChefEquipe,
       signatureChefEquipe: formSignature,
       donnees,
-      statutValidation: 'VALIDE',
-      dateValidation: formDate,
-      heureValidation: formHeure
+      statutValidation: statutInitial,
+      dateValidation: isFiche1 ? undefined : formDate,
+      heureValidation: isFiche1 ? undefined : formHeure
     };
 
     try {
       await db.dailyOperationalSheets.add(newRecord);
+
+      // Si Fiche 1 (Expression des Besoins), créer la notification pour l'Assistante et le Magasinier
+      if (isFiche1) {
+        const qtePapier = donnees.quantitePapierDemandeeKg || 0;
+        const nowIso = new Date().toISOString();
+
+        // 1. Notification Assistante (pour validation)
+        await db.notifications.add({
+          id: `notif-f1-assist-${Date.now()}`,
+          type: 'stock',
+          title: `🔔 Fiche 1 : Expression des Besoins en attente de validation`,
+          message: `${formChefEquipe} a renseigné la Fiche 1 (${numeroFicheGenere}) : ${qtePapier} kg de papier carton demandé. En attente de votre validation pour autoriser le magasinier.`,
+          date: nowIso,
+          isRead: false
+        });
+
+        // 2. Notification Magasinier (pour consultation / préparation sans sortie)
+        await db.notifications.add({
+          id: `notif-f1-mag-${Date.now()}`,
+          type: 'stock',
+          title: `📋 Fiche 1 : Demande de besoins soumise (Attente validation Assistante)`,
+          message: `${formChefEquipe} a émis l'expression des besoins (${numeroFicheGenere}) pour ${qtePapier} kg. Statut : EN ATTENTE VALIDATION ASSISTANTE. Consultez la fiche ; attendez la validation pour sortir les matières.`,
+          date: nowIso,
+          isRead: false
+        });
+
+        // 3. Création automatique d'une MaterialExitRequest pour traçabilité magasin
+        const numDemande = `DSM-${formDate.replace(/-/g, '')}-F1`;
+        const reqExistante = await db.materialExitRequests.where('numeroDemande').equals(numDemande).first();
+        if (!reqExistante) {
+          const newReq: MaterialExitRequest = {
+            id: `dsm-f1-${Date.now()}`,
+            numeroDemande: numDemande,
+            date: formDate,
+            heure: formHeure,
+            mpId: 'mp-occ-01',
+            mpNom: 'Balles Cartons Recyclés OCC 100%',
+            quantiteKgDemandee: qtePapier,
+            shift: formShift,
+            ligneProduction: 'Ligne Shuliy 4 Faces',
+            demandeurNom: formChefEquipe,
+            motifBesoins: `Fiche 1 Opérationnelle (${numeroFicheGenere}) — Expression des besoins pulpeur`,
+            statut: 'EN_ATTENTE_AUTORISATION',
+            observations: `Généré depuis la Fiche 1 : ${donnees.sourceMatiere || 'Balles OCC'} - Conformité lot: ${donnees.etatConformiteLot || 'A_VERIFIER'}`
+          };
+          await db.materialExitRequests.add(newReq);
+        }
+
+        alert(`📋 EXPRESSION DES BESOINS ENREGISTRÉE (${numeroFicheGenere})\n\n• Statut : ⏳ EN ATTENTE VALIDATION ASSISTANTE\n• Quantité papier : ${qtePapier} kg\n\nL'Assistante de direction a été notifiée pour valider cette demande.\nLe Magasinier a été notifié pour préparer les stocks sans les sortir.`);
+      }
 
       if (panneSurvenue) {
         const incidentId = `INC-${Date.now()}`;
@@ -532,6 +603,67 @@ export const FichesOperationnellesSection: React.FC = () => {
 
   const handleExportPdf = async (fiche: DailyOperationalSheetRecord) => {
     await exportFicheOperationnellePdf(fiche, '#1e3a8a');
+  };
+
+  // ── Action spécifique : Validation de la Fiche 1 par l'Assistante de direction ──
+  const handleValiderFiche1ParAssistante = async (fiche: DailyOperationalSheetRecord) => {
+    const now = new Date();
+    const dateStr = now.toISOString().slice(0, 10);
+    const timeStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const assistanteNom = currentUser?.name || 'Assistante de Direction';
+
+    await db.dailyOperationalSheets.update(fiche.id, {
+      statutValidation: 'VALIDE',
+      dateValidation: dateStr,
+      heureValidation: timeStr,
+      valideParRole: currentUser?.role || 'ASSISTANTE',
+      valideParNom: assistanteNom
+    });
+
+    // Mettre à jour aussi la MaterialExitRequest correspondante si trouvée
+    const numDemande = `DSM-${fiche.date.replace(/-/g, '')}-F1`;
+    const req = await db.materialExitRequests.where('numeroDemande').equals(numDemande).first();
+    if (req) {
+      await db.materialExitRequests.update(req.id, {
+        statut: 'VALIDEE_ASSISTANTE',
+        valideeParAssistante: assistanteNom,
+        dateValidationAssistante: dateStr,
+        heureValidationAssistante: timeStr,
+        commentaireAssistante: `Fiche ${fiche.numeroFiche} validée par l'Assistante — Sortie magasin autorisée.`
+      });
+    }
+
+    // Notification pour le Magasinier (il peut maintenant sortir les stocks)
+    await db.notifications.add({
+      id: `notif-mag-f1val-${Date.now()}`,
+      type: 'stock',
+      title: `✅ Fiche 1 Validée par l'Assistante (${fiche.numeroFiche})`,
+      message: `${assistanteNom} a validé la demande de ${fiche.chefEquipe} (${fiche.donnees?.quantitePapierDemandeeKg || 0} kg papier). Vous pouvez maintenant procéder à la sortie physique du stock.`,
+      date: now.toISOString(),
+      isRead: false
+    });
+
+    // Notification pour le Chef de Production
+    await db.notifications.add({
+      id: `notif-prod-f1val-${Date.now()}`,
+      type: 'production',
+      title: `✅ Expression des Besoins validée (${fiche.numeroFiche})`,
+      message: `Votre demande de matières a été validée par ${assistanteNom}. Le magasinier prépare la sortie physique pour votre ligne.`,
+      date: now.toISOString(),
+      isRead: false
+    });
+
+    await db.auditLogs.add({
+      id: `audit-f1-val-${Date.now()}`,
+      timestamp: now.toISOString(),
+      userNom: assistanteNom,
+      userRole: (currentUser?.role as any) || 'ASSISTANTE',
+      action: 'VALIDATION_ASSISTANTE_FICHE_1',
+      entite: 'PRODUCTION',
+      description: `Fiche 1 (${fiche.numeroFiche}) validée par ${assistanteNom}. Sortie magasin autorisée.`
+    });
+
+    alert(`✅ FICHE 1 VALIDÉE AVEC SUCCÈS !\n\n• Fiche : ${fiche.numeroFiche}\n• Validée par : ${assistanteNom}\n\nLe Magasinier a été notifié pour autoriser la sortie des matières.\nL'équipe de production peut désormais enchaîner sur la Fiche 2 (Hydrapulpage).`);
   };
 
   return (
@@ -729,9 +861,41 @@ export const FichesOperationnellesSection: React.FC = () => {
                             ))}
                         </td>
                         <td className="p-3">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
-                            VALIDE
-                          </span>
+                          {fiche.statutValidation === 'EN_ATTENTE_VALIDATION' ? (
+                            <div className="space-y-1">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-300">
+                                <Clock className="w-3 h-3 text-amber-700" />
+                                ⏳ Attente Assistante
+                              </span>
+                              {isAssistante && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleValiderFiche1ParAssistante(fiche)}
+                                  className="block w-full text-center px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[10px] shadow-xs transition-all cursor-pointer active:scale-95"
+                                  title="Valider cette expression des besoins"
+                                >
+                                  Valider (Assistante)
+                                </button>
+                              )}
+                              {isMagasinier && (
+                                <span className="block text-[9px] text-amber-700 font-bold">
+                                  En attente • Ne pas sortir stock
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="space-y-0.5">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                VALIDÉ
+                              </span>
+                              {fiche.typeFiche === 'FICHE_1_RECEPTION_TRI' && (
+                                <span className="block text-[9px] text-emerald-700 font-bold">
+                                  {fiche.valideParNom ? `Validé: ${fiche.valideParNom}` : 'Sortie magasin autorisée'}
+                                </span>
+                              )}
+                            </div>
+                          )}
                           {aPanne && (
                             <span className="block mt-1 text-[9px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
                               ⚠️ Panne {panneInfo?.dureeMinutes} min
@@ -1453,10 +1617,23 @@ export const FichesOperationnellesSection: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black shadow-lg shadow-indigo-900/30 flex items-center gap-2 cursor-pointer active:scale-95"
+                  className={`px-5 py-2.5 rounded-xl text-white text-xs font-black shadow-lg flex items-center gap-2 cursor-pointer active:scale-95 ${
+                    selectedFicheType === 'FICHE_1_RECEPTION_TRI'
+                      ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-900/30'
+                      : 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-900/30'
+                  }`}
                 >
-                  <Check className="w-4 h-4" />
-                  <span>Enregistrer et Valider l'Étape</span>
+                  {selectedFicheType === 'FICHE_1_RECEPTION_TRI' ? (
+                    <>
+                      <Clock className="w-4 h-4" />
+                      <span>Enregistrer & Transmettre à l'Assistante (En Attente Validation)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>Enregistrer et Valider l'Étape</span>
+                    </>
+                  )}
                 </button>
               </div>
             </form>

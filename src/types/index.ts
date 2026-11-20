@@ -6,7 +6,9 @@ export type UserRole =
   | 'RESPONSABLE_COMMERCIAL'
   | 'COMPTABLE'
   | 'CONTROLEUR_AUDITEUR'
-  | 'SUPER_ADMIN';
+  | 'SUPER_ADMIN'
+  | 'ASSISTANTE'      // Assistante de direction : valide les expressions de besoins
+  | 'MAGASINIER';     // Magasinier : consulte les demandes validées pour sortir les stocks
 
 export type SenegalRegion = 
   | 'Dakar'
@@ -540,10 +542,21 @@ export interface MaterialExitRequest {
   ligneProduction: string;
   demandeurNom: string; // Responsable Production (Émetteur de la demande)
   motifBesoins: string; // Alimentation pulpeur, dosage intrants CMC/amidon...
-  statut: 'EN_ATTENTE_AUTORISATION' | 'APPROUVEE_DESTOCKEE' | 'REJETEE';
+  statut:
+    | 'EN_ATTENTE_AUTORISATION'       // Soumise par Chef Production, en attente Assistante
+    | 'EN_ATTENTE_VALIDATION_ASSISTANTE' // Alias explicite (même état)
+    | 'VALIDEE_ASSISTANTE'            // Validée par l'Assistante → Magasinier peut sortir
+    | 'APPROUVEE_DESTOCKEE'           // Magasin a effectivement sorti les matières
+    | 'REJETEE';                      // Refusée par l'Assistante
   autorisePar?: string; // Chef de l'Entreprise / Direction Générale
   dateAutorisation?: string;
   heureAutorisation?: string;
+  // Validation par l'Assistante
+  valideeParAssistante?: string;         // Nom de l'Assistante qui a validé
+  dateValidationAssistante?: string;     // Date YYYY-MM-DD
+  heureValidationAssistante?: string;    // HH:MM
+  commentaireAssistante?: string;
+  // Réception magasin
   dateReception?: string;
   heureReception?: string;
   receptionnePar?: string;
@@ -1079,7 +1092,9 @@ export interface DailyOperationalSheetRecord {
   shift?: ShiftType;
   agentResponsable: string;
   chefEquipe: string;
-  statutValidation: 'BROUILLON' | 'VALIDE' | 'REJETE';
+  statutValidation: 'BROUILLON' | 'VALIDE' | 'REJETE' | 'EN_ATTENTE_VALIDATION';
+  valideParRole?: string;
+  valideParNom?: string;
   dateValidation?: string;
   heureValidation?: string;
   signatureChefEquipe?: string;

@@ -998,18 +998,28 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
         description: `Fiche opérationnelle validée. Objectif: ${fopObjectifJour} alv, Papier: ${fopCalculs.besoinPapierKg} kg. Eau recyclée: ${fopCalculs.niveauEauLitres} L. ${demandesCreees.length} demande(s) de sortie émise(s) au magasin.`
       });
 
-      // Notification Magasinier
+      // Notification pour l'Assistante (doit valider avant que le Magasinier puisse sortir)
+      await db.notifications.add({
+        id: `notif-assist-${Date.now()}`,
+        type: 'stock',
+        title: `🔔 Expression des Besoins en attente de validation (${demandesCreees.length} bons)`,
+        message: `${chefNom} a soumis une expression des besoins : ${fopCalculs.besoinPapierKg} kg papier carton + ${fopCalculs.nbAdditifsDemandes} additif(s). En attente de votre validation.`,
+        date: now.toISOString(),
+        isRead: false
+      });
+
+      // Notification pour le Magasinier (en attente de validation Assistante)
       await db.notifications.add({
         id: `notif-mag-${Date.now()}`,
         type: 'stock',
-        title: `📦 Nouvelles Expressions des Besoins (${demandesCreees.length} bons)`,
-        message: `${chefNom} a validé la fiche opérationnelle : ${fopCalculs.besoinPapierKg} kg papier carton + ${fopCalculs.nbAdditifsDemandes} additif(s). Déstockage requis au magasin.`,
+        title: `📦 Demande de sortie matières soumise — En attente validation Assistante`,
+        message: `${chefNom} a soumis ${demandesCreees.length} demande(s) de sortie matières. Statut : EN ATTENTE VALIDATION ASSISTANTE. Consultez la section "Demandes de Sortie" pour suivre l'avancement.`,
         date: now.toISOString(),
         isRead: false
       });
 
       setPendingPrintDemande(reqPapier);
-      alert(`✅ FICHE OPÉRATIONNELLE VALIDÉE !\n\n• Besoin Papier : ${fopCalculs.besoinPapierKg} kg (pour ${fopObjectifJour} alvéoles)\n• Additifs demandés : ${fopCalculs.nbAdditifsDemandes} bon(s) ${fopCalculs.deltaEau <= 0 ? '(0 car eau recyclée suffisante)' : ''}\n\nLes demandes ont été transmises au Magasinier pour déstockage.`);
+      alert(`✅ EXPRESSION DES BESOINS SOUMISE !\n\n• Besoin Papier : ${fopCalculs.besoinPapierKg} kg (pour ${fopObjectifJour} alvéoles)\n• Additifs demandés : ${fopCalculs.nbAdditifsDemandes} bon(s) ${fopCalculs.deltaEau <= 0 ? '(0 car eau recyclée suffisante)' : ''}\n\n📋 ETAPE SUIVANTE :\nL'Assistante doit valider ces demandes.\nLe Magasinier recevra la confirmation pour sortir les matières du stock.`);
     } catch (err: any) {
       alert("Erreur lors de la génération de la fiche opérationnelle : " + err?.message);
     }
@@ -1854,7 +1864,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
           CONTENU : ÉTAPE 3 - LES 6 FICHES OPÉRATIONNELLES JOURNALIÈRES
           ══════════════════════════════════════════════════════════════════ */}
       {activeTab === 'FICHES_JOURNALIERES' && (
-        <FichesOperationnellesSection />
+        <FichesOperationnellesSection currentUser={currentUser} />
       )}
 
       {/* ══════════════════════════════════════════════════════════════════

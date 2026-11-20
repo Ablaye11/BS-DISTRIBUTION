@@ -62,6 +62,18 @@ const ROLES_INFO: Record<UserRole, { label: string; badgeBg: string; textCol: st
     badgeBg: 'bg-slate-900 text-white border-slate-700',
     textCol: 'text-slate-900',
     desc: "Maintenance système, base de données Dexie.js, PWA et configuration avancée."
+  },
+  ASSISTANTE: {
+    label: "Assistante de Direction",
+    badgeBg: 'bg-pink-100 text-pink-800 border-pink-200',
+    textCol: 'text-pink-700',
+    desc: "Validation administrative des expressions des besoins émises par la Production avant sortie magasin."
+  },
+  MAGASINIER: {
+    label: "Magasinier Usine",
+    badgeBg: 'bg-teal-100 text-teal-800 border-teal-200',
+    textCol: 'text-teal-700',
+    desc: "Consultation des expressions des besoins validées et exécution des sorties physiques de matières premières."
   }
 };
 
