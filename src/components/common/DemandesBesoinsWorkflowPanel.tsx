@@ -61,9 +61,11 @@ export const DemandesBesoinsWorkflowPanel: React.FC<Props> = ({ currentUser, onP
   const isMagasinier = role === 'MAGASINIER';
   const isGestionnaire = role === 'RESPONSABLE_STOCK' || role === 'DIRECTEUR_USINE' || role === 'SUPER_ADMIN';
 
-  // Droits combinés
-  const peutValider  = isAssistante || isGestionnaire;    // Peut Valider/Rejeter la demande
-  const peutDestocker = isMagasinier || isGestionnaire;   // Peut marquer comme sorti
+  // Droits stricts selon la directive usine :
+  // SEULE l'Assistante valide/rejette l'expression des besoins de production
+  const peutValider  = isAssistante;
+  // Le Magasinier (ou Responsable Stock) effectue la sortie physique une fois validée
+  const peutDestocker = isMagasinier || isGestionnaire;
 
   const demandes = useLiveQuery(
     () => db.materialExitRequests.orderBy('date').reverse().toArray()

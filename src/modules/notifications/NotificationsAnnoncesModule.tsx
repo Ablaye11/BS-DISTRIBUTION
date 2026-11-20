@@ -37,10 +37,12 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
   const role: UserRole | undefined = currentUser?.role;
 
   const isDirection = role === 'DIRECTEUR_USINE' || role === 'SUPER_ADMIN';
-  const isAssistante = role === 'ASSISTANTE' || isDirection;
+  // STRICT : seul le rôle ASSISTANTE peut valider les expressions de besoins
+  const isAssistante = role === 'ASSISTANTE';
   const isMagasinier = role === 'MAGASINIER' || role === 'RESPONSABLE_STOCK';
   const isChefProd = role === 'RESPONSABLE_PRODUCTION';
-
+  // Direction peut lire/publier mais PAS valider les besoins matières
+  const canValidateBesoins = isAssistante;
   const canPublish = isDirection || isAssistante || isChefProd;
 
   // Données Dexie réactives
@@ -52,6 +54,13 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
   const [filterStatut, setFilterStatut] = useState<'TOUS' | 'NON_LUES' | 'EPINGLES'>('TOUS');
   const [searchTerm, setSearchTerm] = useState('');
   const [showModalNewAnnonce, setShowModalNewAnnonce] = useState(false);
+
+  // Modal de prévisualisation avant validation (ASSISTANTE uniquement)
+  const [previewData, setPreviewData] = useState<{
+    notif: SystemNotification;
+    req: MaterialExitRequest | null;
+  } | null>(null);
+  const [motifRejetModal, setMotifRejetModal] = useState('');
 
   // Formulaire nouvelle annonce
   const [nouvelleAnnonce, setNouvelleAnnonce] = useState({
@@ -180,46 +189,104 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
     alert('📢 Annonce officielle publiée avec succès sur le tableau d’affichage usine !');
   };
 
-  // Validation rapide par l'Assistante depuis une notification de demande
-  const handleValiderDemandeDepuisNotif = async (notif: SystemNotification) => {
-    const req = exitRequests.find(r => 
-      (notif.demandeId && r.id === notif.demandeId) ||
-      (notif.title.includes(r.numeroDemande) || notif.message.includes(r.numeroDemande))
-    ) || exitRequests.find(r => r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE');
-
-    if (!req) {
-      if (onNavigateTab) onNavigateTab('stock');
-      return;
+  // Trouver la demande correspondante à une notification
+  const findReqForNotif = (notif: SystemNotification): MaterialExitRequest | null => {
+    if (notif.demandeId) {
+      const byId = exitRequests.find(r => r.id === notif.demandeId);
+      if (byId) return byId;
     }
+    const allText = `${notif.title} ${notif.message}`;
+    const found = exitRequests.find(r => r.numeroDemande && allText.includes(r.numeroDemande));
+    if (found) return found;
 
+    const pending = exitRequests.filter(r => r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE');
+    return pending.length > 0 ? pending[0] : null;
+  };
+
+  // Ouverture du modal de vérification préalable (STRICT ASSISTANTE)
+  const handleOuvrirVerification = (notif: SystemNotification) => {
+    const req = findReqForNotif(notif);
+    setPreviewData({ notif, req });
+    setMotifRejetModal('');
+  };
+
+  // Validation confirmée après vérification détaillée par l'Assistante
+  const handleConfirmerValidationModal = async () => {
+    if (!previewData) return;
+    const { notif, req } = previewData;
     const now = new Date();
     const dateStr = now.toISOString().slice(0, 10);
     const heureStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     const assistanteNom = currentUser?.name || 'Fatou Sarr (Assistante)';
 
-    await db.materialExitRequests.update(req.id, {
-      statut: 'VALIDEE_ASSISTANTE',
-      valideeParAssistante: assistanteNom,
-      dateValidationAssistante: dateStr,
-      heureValidationAssistante: heureStr,
-      commentaireAssistante: `Validé par l'Assistante via le Panneau d'Annonces.`
-    });
+    if (req) {
+      await db.materialExitRequests.update(req.id, {
+        statut: 'VALIDEE_ASSISTANTE',
+        valideeParAssistante: assistanteNom,
+        dateValidationAssistante: dateStr,
+        heureValidationAssistante: heureStr,
+        commentaireAssistante: `Vérifié et validé par l'Assistante via le Panneau d'Annonces.`
+      });
+
+      // Notification pour le Magasinier (prêt au déstockage)
+      await db.notifications.add({
+        id: `notif-mag-valid-${Date.now()}`,
+        type: 'stock',
+        title: `✅ Demande ${req.numeroDemande} VALIDÉE par l'Assistante`,
+        message: `${assistanteNom} a vérifié et validé la sortie de ${req.quantiteKgDemandee} kg/L de ${req.mpNom} (${req.ligneProduction}, ${req.shift}). Vous pouvez procéder à la sortie physique.`,
+        date: dateStr,
+        heure: heureStr,
+        isRead: false,
+        priorite: 'HAUTE',
+        demandeId: req.id
+      });
+    }
 
     await db.notifications.update(notif.id, { isRead: true });
+    setPreviewData(null);
+    alert(`✅ Expression des besoins validée avec succès par l'Assistante !\nLe Magasinier a été notifié pour préparer et délivrer le stock.`);
+  };
 
-    // Notification pour le Magasinier
-    await db.notifications.add({
-      id: `notif-mag-valid-${Date.now()}`,
-      type: 'stock',
-      title: `✅ Demande ${req.numeroDemande} VALIDÉE par l'Assistante`,
-      message: `${assistanteNom} a validé la sortie de ${req.quantiteKgDemandee} kg/L de ${req.mpNom}. Vous pouvez sortir les matières.`,
-      date: dateStr,
-      heure: heureStr,
-      isRead: false,
-      priorite: 'HAUTE'
-    });
+  // Rejet de la demande avec motif par l'Assistante
+  const handleRejeterModal = async () => {
+    if (!previewData) return;
+    if (!motifRejetModal.trim()) {
+      alert('Veuillez renseigner le motif du rejet pour informer le Chef de Production.');
+      return;
+    }
+    const { notif, req } = previewData;
+    const now = new Date();
+    const dateStr = now.toISOString().slice(0, 10);
+    const heureStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const assistanteNom = currentUser?.name || 'Fatou Sarr (Assistante)';
 
-    alert(`✅ Demande ${req.numeroDemande} validée par l'Assistante !\nLe Magasinier a été notifié pour effectuer la sortie physique.`);
+    if (req) {
+      await db.materialExitRequests.update(req.id, {
+        statut: 'REJETEE',
+        valideeParAssistante: assistanteNom,
+        dateValidationAssistante: dateStr,
+        heureValidationAssistante: heureStr,
+        motifRefus: motifRejetModal.trim(),
+        commentaireAssistante: `Demande rejetée par l'Assistante : ${motifRejetModal.trim()}`
+      });
+
+      // Notifier le Chef de Production du rejet
+      await db.notifications.add({
+        id: `notif-prod-refus-${Date.now()}`,
+        type: 'production',
+        title: `❌ Demande ${req.numeroDemande} REJETÉE par l'Assistante`,
+        message: `L'Assistante (${assistanteNom}) a rejeté la demande de ${req.quantiteKgDemandee} kg de ${req.mpNom}.\nMotif : ${motifRejetModal.trim()}`,
+        date: dateStr,
+        heure: heureStr,
+        isRead: false,
+        priorite: 'URGENTE',
+        demandeId: req.id
+      });
+    }
+
+    await db.notifications.update(notif.id, { isRead: true });
+    setPreviewData(null);
+    alert(`❌ Demande rejetée. Le Chef de Production a été notifié du motif.`);
   };
 
   return (
@@ -476,16 +543,24 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
 
                   {/* Boutons d'action contextuelle */}
                   <div className="flex items-center gap-2 shrink-0">
-                    {/* Bouton direct pour l'Assistante si c'est une demande à valider */}
+                    {/* STRICT DIRECTIVE : Seule l'Assistante peut valider, et elle doit d'abord vérifier le détail */}
                     {isAssistante && isDemandeAttente && (
                       <button
                         type="button"
-                        onClick={() => handleValiderDemandeDepuisNotif(n)}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] shadow-sm cursor-pointer transition-all active:scale-95 flex items-center gap-1.5"
+                        onClick={() => handleOuvrirVerification(n)}
+                        className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] shadow-sm cursor-pointer transition-all active:scale-95 flex items-center gap-1.5"
+                        title="Vérifier les détails de la demande avant validation"
                       >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Valider la demande</span>
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Vérifier & Valider</span>
                       </button>
+                    )}
+
+                    {/* Pour la Direction ou autres rôles : affichage indicatif sans bouton d'approbation directe */}
+                    {!isAssistante && isDemandeAttente && (
+                      <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                        ⏳ Attente Assistante
+                      </span>
                     )}
 
                     {/* Bouton direct pour le Magasinier si c'est un bon validé */}
@@ -518,8 +593,149 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
       )}
 
       {/* ══════════════════════════════════════════════════════════════════
-          MODAL DE RÉDACTION D'UNE NOUVELLE ANNONCE USINE
+          MODAL DE VÉRIFICATION PRÉALABLE AVANT VALIDATION (ASSISTANTE)
           ══════════════════════════════════════════════════════════════════ */}
+      {previewData && (
+        <div className="fixed inset-0 z-[750] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-7 shadow-2xl border border-slate-200 my-8 space-y-5 animate-scaleUp">
+            
+            {/* Header du Modal */}
+            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-500 text-slate-950">
+                      Rôle Assistante Exclusif
+                    </span>
+                    <span className="text-xs font-mono font-bold text-slate-500">
+                      {previewData.req?.numeroDemande || 'Demande de besoins'}
+                    </span>
+                  </div>
+                  <h3 className="font-black text-base text-slate-900 mt-0.5">
+                    Vérification de l'Expression des Besoins
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewData(null)}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Contenu détaillé pour vérification */}
+            <div className="space-y-4">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-200/60">
+                  <span className="text-slate-500 font-semibold">Émetteur / Demandeur :</span>
+                  <span className="font-black text-slate-900 flex items-center gap-1.5">
+                    <UserCheck className="w-4 h-4 text-indigo-600" />
+                    {previewData.req?.demandeurNom || 'Chef de Production'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Date & Heure :</span>
+                    <span className="font-bold text-slate-800">
+                      {previewData.req?.date || previewData.notif.date} {previewData.req?.heure ? `à ${previewData.req.heure}` : ''}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[11px]">Ligne & Shift :</span>
+                    <span className="font-bold text-slate-800">
+                      {previewData.req?.ligneProduction || 'Ligne Shuliy 1'} • Shift {previewData.req?.shift || 'MATIN'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between">
+                  <div>
+                    <span className="text-slate-500 text-[11px] block">Matière demandée :</span>
+                    <span className="font-black text-sm text-slate-900">
+                      {previewData.req?.mpNom || 'Papier Recyclé / Vieux Journaux'}
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-slate-500 text-[11px] block">Quantité requise :</span>
+                    <span className="px-3 py-1 rounded-xl bg-indigo-600 text-white font-black text-sm inline-block shadow-xs">
+                      {previewData.req?.quantiteKgDemandee || '—'} kg / L
+                    </span>
+                  </div>
+                </div>
+
+                {previewData.req?.motifBesoins && (
+                  <div className="pt-2 border-t border-slate-200/60">
+                    <span className="text-slate-500 text-[11px] block">Motif de la demande :</span>
+                    <p className="text-xs text-slate-700 font-medium italic mt-0.5">
+                      « {previewData.req.motifBesoins} »
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Message de rappel du protocole */}
+              <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                <div className="text-[11px] text-amber-900 leading-relaxed">
+                  <strong className="block font-bold">Directive Opérationnelle Usine :</strong>
+                  Votre validation autorise formellement le <strong>Magasinier</strong> à déstocker physiquement les matières. Le Chef de Production ne peut pas valider lui-même cette fiche.
+                </div>
+              </div>
+
+              {/* Zone motif de rejet si désaccord */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  En cas de rejet (Motif obligatoire) :
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ex: Stock insuffisant, anomalie de dosage, attendre validation du Directeur..."
+                  value={motifRejetModal}
+                  onChange={e => setMotifRejetModal(e.target.value)}
+                  className="w-full text-xs p-2.5 rounded-xl border border-slate-300 focus:border-rose-500"
+                />
+              </div>
+            </div>
+
+            {/* Actions du Modal */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-4 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setPreviewData(null)}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer order-3 sm:order-1"
+              >
+                Fermer sans valider
+              </button>
+
+              <div className="flex items-center gap-2 w-full sm:w-auto order-1 sm:order-2">
+                <button
+                  type="button"
+                  onClick={handleRejeterModal}
+                  className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer transition-all active:scale-95"
+                >
+                  Rejeter
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleConfirmerValidationModal}
+                  className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Valider & Autoriser Magasin</span>
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      )}
       {showModalNewAnnonce && (
         <div className="fixed inset-0 z-[700] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl border border-slate-200 my-8 space-y-5 animate-scaleUp">
@@ -639,3 +855,4 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
     </div>
   );
 };
+
