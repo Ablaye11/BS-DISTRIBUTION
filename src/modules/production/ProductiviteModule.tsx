@@ -4,7 +4,7 @@ import { db } from '../../db/database';
 import { 
   ProductionShiftRecord, ShiftType, ShiftValidationStatus,
   QualityControlRecord, MachineIncidentRecord, DefautQualiteType, IncidentNatureType,
-  MaterialExitRequest, User
+  MaterialExitRequest, User, DailyFicheType, DailyOperationalSheetRecord
 } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { ExportPdfButton } from '../../components/common/ExportPdfButton';
@@ -34,6 +34,7 @@ interface ProductiviteModuleProps {
 export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentUser }) => {
   const { currentTheme } = useTheme();
   const isChefProduction = currentUser?.role === 'RESPONSABLE_PRODUCTION';
+  const isAssistante = currentUser?.role === 'ASSISTANTE' || currentUser?.role === 'SUPER_ADMIN' || currentUser?.role === 'DIRECTEUR_USINE';
 
   // ── Données Dexie réactives ─────────────────────────────────────────
   const shifts = useLiveQuery(() => db.productionShifts.orderBy('date').reverse().toArray()) || [];
@@ -43,6 +44,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
   const factorySettingsList = useLiveQuery(() => db.factorySettings.toArray()) || [];
   const factorySettings = factorySettingsList[0];
   const stockMovements = useLiveQuery(() => db.stockMovements.orderBy('date').reverse().limit(40).toArray()) || [];
+  const dailyOperationalSheets = useLiveQuery(() => db.dailyOperationalSheets.orderBy('date').reverse().toArray()) || [];
 
   // ── Navigation entre onglets du Module 2 (Ordonnée selon la Procédure Obligatoire) ───
   type TabType = 
@@ -121,18 +123,121 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
     { num: 10, nom: 'Palettisation & Entrée Stock PF', desc: 'Constitution palettes (5 000 alv), houssage et visa entrée officielle au Stock Produits Finis', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' }
   ]);
 
-  // Bascule de statut d'une étape du process
+  // Correspondance officielle entre les 10 étapes du process et les fiches opérationnelles
+  const ETAPE_FICHE_MAP: Record<number, { typeFiche: DailyFicheType; labelFiche: string }> = {
+    1: { typeFiche: 'FICHE_1_RECEPTION_TRI', labelFiche: 'Fiche 1 (Expression Besoins)' },
+    2: { typeFiche: 'FICHE_2_PULPAGE', labelFiche: 'Fiche 2 (Hydrapulpage)' },
+    3: { typeFiche: 'FICHE_3_HOMOGENEISATION', labelFiche: 'Fiche 3 (Homogénéisation)' },
+    4: { typeFiche: 'FICHE_4_EAU_RECYCLEE', labelFiche: 'Fiche 4 (Eau Recyclée)' },
+    5: { typeFiche: 'FICHE_5_MOULAGE', labelFiche: 'Fiche 5 (Moulage Shuliy)' },
+    6: { typeFiche: 'FICHE_6_DEMOULAGE', labelFiche: 'Fiche 6 (Démoulage & Transfert)' },
+    7: { typeFiche: 'FICHE_7_SECHAGE', labelFiche: 'Fiche 7 (Séchage Tunnel)' },
+    8: { typeFiche: 'FICHE_8_CONTROLE_QUALITE', labelFiche: 'Fiche 8 (Contrôle Qualité)' },
+    9: { typeFiche: 'FICHE_9_CONDITIONNEMENT', labelFiche: 'Fiche 9 (Conditionnement)' },
+    10: { typeFiche: 'FICHE_10_NETTOYAGE_CLOTURE', labelFiche: 'Fiche 10 (Nettoyage & Clôture)' }
+  };
+
+  // Synchronisation automatique des 10 étapes avec les Fiches Opérationnelles réelles enregistrées en DB
+  useEffect(() => {
+    setEtapesProcess(prev => prev.map(et => {
+      const mapping = ETAPE_FICHE_MAP[et.num];
+      if (!mapping) return et;
+
+      // Recherche de la fiche correspondante du jour
+      const fiche = dailyOperationalSheets.find(f => 
+        f.date === todayStr && 
+        (f.typeFiche === mapping.typeFiche || 
+         (mapping.typeFiche === 'FICHE_5_MOULAGE' && f.typeFiche === 'FICHE_3_MOULAGE') ||
+         (mapping.typeFiche === 'FICHE_7_SECHAGE' && f.typeFiche === 'FICHE_4_SECHAGE_QC') ||
+         (mapping.typeFiche === 'FICHE_9_CONDITIONNEMENT' && f.typeFiche === 'FICHE_5_CONDITIONNEMENT') ||
+         (mapping.typeFiche === 'FICHE_10_NETTOYAGE_CLOTURE' && f.typeFiche === 'FICHE_6_NETTOYAGE_CLOTURE'))
+      );
+
+      // Pour l'Étape 1 : Expression des Besoins
+      if (et.num === 1) {
+        if (fiche) {
+          if (fiche.statutValidation === 'VALIDE') {
+            return { ...et, statut: 'VALIDE', heure: fiche.heureValidation || fiche.heure || et.heure };
+          } else if (fiche.statutValidation === 'EN_ATTENTE_VALIDATION') {
+            return { ...et, statut: 'EN_COURS', heure: fiche.heure || et.heure };
+          }
+        }
+        return et;
+      }
+
+      // Pour les Étapes 2 à 10
+      if (fiche && fiche.statutValidation === 'VALIDE') {
+        return { ...et, statut: 'VALIDE', heure: fiche.heureValidation || fiche.heure || et.heure };
+      }
+
+      return et;
+    }));
+  }, [dailyOperationalSheets, todayStr]);
+
+  // Gestion du clic sur une étape (RÈGLE CLIENT STRICTE : LE CHEF DE PROD NE PEUT PAS DOUBLE-CLIQUER POUR VALIDER)
   const handleToggleEtape = (etapeNum: number) => {
     const timeNow = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-    setEtapesProcess(prev => prev.map(et => {
-      if (et.num !== etapeNum) return et;
-      const nextStatut = et.statut === 'A_FAIRE' ? 'EN_COURS' : et.statut === 'EN_COURS' ? 'VALIDE' : 'A_FAIRE';
-      return {
-        ...et,
-        statut: nextStatut,
-        heure: nextStatut === 'A_FAIRE' ? '' : (et.heure || timeNow)
-      };
-    }));
+    const etape = etapesProcess.find(e => e.num === etapeNum);
+    if (!etape) return;
+
+    // 1. Si déjà validée officiellement : ne pas annuler
+    if (etape.statut === 'VALIDE') {
+      alert(`✅ ÉTAPE ${etapeNum} DÉJÀ VALIDÉE :\n\nL'étape « ${etape.nom} » a été officiellement consignée et validée à ${etape.heure || 'l’horodatage de shift'}.`);
+      return;
+    }
+
+    // 2. Vérification de l'ordre séquentiel obligatoire : l'étape précédente doit être VALIDE
+    if (etapeNum > 1) {
+      const etapePrec = etapesProcess.find(e => e.num === etapeNum - 1);
+      if (!etapePrec || etapePrec.statut !== 'VALIDE') {
+        alert(`⚠️ ORDRE SÉQUENTIEL OBLIGATOIRE (DIRECTIVES CLIENT) :\n\nVous ne pouvez pas démarrer l'Étape ${etapeNum} (« ${etape.nom} ») tant que l'Étape ${etapeNum - 1} (« ${etapePrec?.nom} ») n'est pas COMPLÈTEMENT VALIDÉE.`);
+        return;
+      }
+    }
+
+    // 3. Premier clic : de 'A_FAIRE' vers 'EN_COURS'
+    if (etape.statut === 'A_FAIRE') {
+      setEtapesProcess(prev => prev.map(e => e.num === etapeNum ? { ...e, statut: 'EN_COURS', heure: timeNow } : e));
+      return;
+    }
+
+    // 4. Deuxième clic sur 'EN_COURS' : LE CHEF DE PRODUCTION NE PEUT PAS VALIDER TOUT SEUL
+    if (etape.statut === 'EN_COURS') {
+      // Cas Étape 1 : Expression des Besoins (Validation réservée à l'Assistante)
+      if (etapeNum === 1) {
+        if (isAssistante) {
+          if (confirm(`Confirmez-vous en tant qu'Assistante la validation officielle de l'Étape 1 (Expression des Besoins) ?`)) {
+            setEtapesProcess(prev => prev.map(e => e.num === 1 ? { ...e, statut: 'VALIDE', heure: timeNow } : e));
+            alert(`✅ Étape 1 validée par l'Assistante ! Le magasinier est autorisé à déstocker les matières premières.`);
+          }
+        } else {
+          alert(`⏳ VALIDATION RÉSERVÉE À L'ASSISTANTE :\n\nConformément au protocole d'usine de BS ALVÉOLES DU SÉNÉGAL SARL, le Chef de Production renseigne ses besoins mais NE PEUT PAS valider lui-même l'Étape 1.\n\nL'Assistante de direction doit valider l'expression de besoins pour autoriser le déstockage magasinier et permettre l'étape suivante.`);
+        }
+        return;
+      }
+
+      // Cas Étapes 2 à 10 : Fiches opérationnelles obligatoires
+      const mapping = ETAPE_FICHE_MAP[etapeNum];
+      const ficheExistante = dailyOperationalSheets.find(f => 
+        f.date === todayStr && 
+        (f.typeFiche === mapping.typeFiche ||
+         (mapping.typeFiche === 'FICHE_5_MOULAGE' && f.typeFiche === 'FICHE_3_MOULAGE') ||
+         (mapping.typeFiche === 'FICHE_7_SECHAGE' && f.typeFiche === 'FICHE_4_SECHAGE_QC') ||
+         (mapping.typeFiche === 'FICHE_9_CONDITIONNEMENT' && f.typeFiche === 'FICHE_5_CONDITIONNEMENT') ||
+         (mapping.typeFiche === 'FICHE_10_NETTOYAGE_CLOTURE' && f.typeFiche === 'FICHE_6_NETTOYAGE_CLOTURE'))
+      );
+
+      if (ficheExistante && ficheExistante.statutValidation === 'VALIDE') {
+        // La fiche a été validée dans le sous-menu 3
+        setEtapesProcess(prev => prev.map(e => e.num === etapeNum ? { ...e, statut: 'VALIDE', heure: ficheExistante.heureValidation || ficheExistante.heure || timeNow } : e));
+      } else {
+        // Interdiction d'auto-validation par simple clic : obligation de remplir la fiche opérationnelle
+        const allerFiche = confirm(`📋 FICHE OPÉRATIONNELLE TECHNIQUE REQUISE (DIRECTIVES CLIENT) :\n\nPour valider officiellement l'Étape ${etapeNum} (« ${etape.nom} »), les paramètres industriels réels doivent être consignés dans la ${mapping.labelFiche}.\n\nLe Chef de Production ne peut pas accomplir cette étape d'un simple double clic sans enregistrer la fiche de contrôle correspondante.\n\nSouhaitez-vous ouvrir la ${mapping.labelFiche} dans le sous-menu 3 ?`);
+        if (allerFiche) {
+          setActiveTab('FICHES_JOURNALIERES');
+        }
+      }
+    }
   };
 
   // ── Maintenance Préventive : Compteurs d'heures machines ────────────
@@ -1680,17 +1785,21 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                   {etapesProcess.map((et, idx) => {
                     const isValide = et.statut === 'VALIDE';
                     const isEnCours = et.statut === 'EN_COURS';
+                    const isVerrouille = idx > 0 && etapesProcess[idx - 1].statut !== 'VALIDE';
+                    const isEtape1Attente = et.num === 1 && isEnCours;
 
                     return (
                       <div
                         key={et.num}
                         onClick={() => handleToggleEtape(et.num)}
-                        className={`p-3 rounded-2xl border transition-all cursor-pointer select-none flex flex-col justify-between ${
+                        className={`p-3 rounded-2xl border transition-all select-none flex flex-col justify-between ${
                           isValide
-                            ? 'bg-emerald-50/80 border-emerald-300 text-emerald-950 shadow-xs'
+                            ? 'bg-emerald-50/80 border-emerald-300 text-emerald-950 shadow-xs cursor-pointer'
                             : isEnCours
-                            ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-300 text-amber-950 shadow-xs'
-                            : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                            ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-300 text-amber-950 shadow-xs cursor-pointer'
+                            : isVerrouille
+                            ? 'bg-slate-100/70 border-slate-200 text-slate-400 opacity-60 cursor-not-allowed'
+                            : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer'
                         }`}
                       >
                         <div>
@@ -1700,14 +1809,24 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                                 ? 'bg-emerald-600 text-white'
                                 : isEnCours
                                 ? 'bg-amber-500 text-white animate-pulse'
+                                : isVerrouille
+                                ? 'bg-slate-200 text-slate-400'
                                 : 'bg-slate-200 text-slate-600'
                             }`}>
                               {et.num}
                             </span>
                             <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded ${
-                              isValide ? 'bg-emerald-200 text-emerald-900' : isEnCours ? 'bg-amber-200 text-amber-900' : 'bg-slate-200 text-slate-500'
+                              isValide 
+                                ? 'bg-emerald-200 text-emerald-900' 
+                                : isEtape1Attente
+                                ? 'bg-amber-200 text-amber-900 border border-amber-300'
+                                : isEnCours 
+                                ? 'bg-amber-200 text-amber-900' 
+                                : isVerrouille
+                                ? 'bg-slate-200 text-slate-400'
+                                : 'bg-slate-200 text-slate-500'
                             }`}>
-                              {isValide ? 'Fait' : isEnCours ? 'En cours' : 'À faire'}
+                              {isValide ? '✓ Fait' : isEtape1Attente ? '⏳ Attente Assistante' : isEnCours ? '⚙️ En cours' : isVerrouille ? '🔒 Séquence' : 'À faire'}
                             </span>
                           </div>
                           <h5 className="font-black text-xs leading-tight">
@@ -1722,6 +1841,37 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                           <span className="text-slate-400">Heure :</span>
                           <span className="font-bold text-slate-700">{et.heure || '—'}</span>
                         </div>
+
+                        {/* Indication d'action pour le chef de production ou l'assistante */}
+                        {isEtape1Attente && isAssistante && (
+                          <div className="mt-2 pt-1 border-t border-amber-200">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleToggleEtape(1);
+                              }}
+                              className="w-full text-center py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[9px] cursor-pointer shadow-xs"
+                            >
+                              Valider (Assistante)
+                            </button>
+                          </div>
+                        )}
+
+                        {isEnCours && et.num > 1 && (
+                          <div className="mt-2 pt-1 border-t border-amber-200">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveTab('FICHES_JOURNALIERES');
+                              }}
+                              className="w-full text-center py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-black text-[9px] cursor-pointer shadow-xs"
+                            >
+                              Renseigner Fiche {et.num} →
+                            </button>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
