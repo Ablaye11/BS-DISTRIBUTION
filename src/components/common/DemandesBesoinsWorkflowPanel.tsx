@@ -82,14 +82,32 @@ export const DemandesBesoinsWorkflowPanel: React.FC<Props> = ({ currentUser, onP
   // ── Action : Assistante Valide une demande ──────────────────────────────────
   const handleValiderAssistante = async (req: MaterialExitRequest) => {
     const now = new Date();
+    const dateStr = now.toISOString().slice(0, 10);
+    const heureStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const assistanteNom = currentUser?.name || 'Assistante';
+
     await db.materialExitRequests.put({
       ...req,
       statut: 'VALIDEE_ASSISTANTE',
-      valideeParAssistante: currentUser?.name || 'Assistante',
-      dateValidationAssistante: now.toISOString().slice(0, 10),
-      heureValidationAssistante: now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+      valideeParAssistante: assistanteNom,
+      dateValidationAssistante: dateStr,
+      heureValidationAssistante: heureStr,
       commentaireAssistante: 'Validée — Sortie autorisée au Magasinier.'
     } as MaterialExitRequest);
+
+    // Synchroniser la Fiche 1 (Expression des Besoins) dans les Fiches Opérationnelles
+    const fiches1 = await db.dailyOperationalSheets
+      .filter(f => f.date === req.date && f.typeFiche === 'FICHE_1_RECEPTION_TRI' && f.statutValidation !== 'VALIDE')
+      .toArray();
+    for (const f1 of fiches1) {
+      await db.dailyOperationalSheets.update(f1.id, {
+        statutValidation: 'VALIDE',
+        dateValidation: dateStr,
+        heureValidation: heureStr,
+        valideParRole: 'ASSISTANTE',
+        valideParNom: assistanteNom
+      });
+    }
 
     // Notification pour le Magasinier
     await db.notifications.add({

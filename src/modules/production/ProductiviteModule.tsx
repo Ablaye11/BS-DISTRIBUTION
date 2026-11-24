@@ -153,14 +153,19 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
          (mapping.typeFiche === 'FICHE_10_NETTOYAGE_CLOTURE' && f.typeFiche === 'FICHE_6_NETTOYAGE_CLOTURE'))
       );
 
-      // Pour l'Étape 1 : Expression des Besoins
+      // Pour l'Étape 1 : Expression des Besoins (synchronisée avec Fiche 1 ET Demandes Sortie Magasin)
       if (et.num === 1) {
-        if (fiche) {
-          if (fiche.statutValidation === 'VALIDE') {
-            return { ...et, statut: 'VALIDE', heure: fiche.heureValidation || fiche.heure || et.heure };
-          } else if (fiche.statutValidation === 'EN_ATTENTE_VALIDATION') {
-            return { ...et, statut: 'EN_COURS', heure: fiche.heure || et.heure };
-          }
+        const reqValidee = materialExitRequests.some(
+          r => r.date === todayStr && (r.statut === 'VALIDEE_ASSISTANTE' || r.statut === 'APPROUVEE_DESTOCKEE')
+        );
+        const reqEnAttente = materialExitRequests.some(
+          r => r.date === todayStr && (r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE')
+        );
+
+        if (fiche?.statutValidation === 'VALIDE' || reqValidee) {
+          return { ...et, statut: 'VALIDE', heure: fiche?.heureValidation || fiche?.heure || et.heure };
+        } else if (fiche?.statutValidation === 'EN_ATTENTE_VALIDATION' || reqEnAttente) {
+          return { ...et, statut: 'EN_COURS', heure: fiche?.heure || et.heure };
         }
         return et;
       }
@@ -172,10 +177,10 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
 
       return et;
     }));
-  }, [dailyOperationalSheets, todayStr]);
+  }, [dailyOperationalSheets, materialExitRequests, todayStr]);
 
   // Gestion du clic sur une étape (RÈGLE CLIENT STRICTE : LE CHEF DE PROD NE PEUT PAS DOUBLE-CLIQUER POUR VALIDER)
-  const handleToggleEtape = (etapeNum: number) => {
+  const handleToggleEtape = async (etapeNum: number) => {
     const timeNow = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     const etape = etapesProcess.find(e => e.num === etapeNum);
     if (!etape) return;
@@ -207,8 +212,50 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
       if (etapeNum === 1) {
         if (isAssistante) {
           if (confirm(`Confirmez-vous en tant qu'Assistante la validation officielle de l'Étape 1 (Expression des Besoins) ?`)) {
+            const now = new Date();
+            const dateStr = now.toISOString().slice(0, 10);
+            const assistanteNom = currentUser?.name || 'Assistante';
+
+            // 1. Valider la Fiche 1 du jour en DB
+            const fiches1 = await db.dailyOperationalSheets
+              .filter(f => f.date === todayStr && f.typeFiche === 'FICHE_1_RECEPTION_TRI')
+              .toArray();
+            for (const f1 of fiches1) {
+              await db.dailyOperationalSheets.update(f1.id, {
+                statutValidation: 'VALIDE',
+                dateValidation: dateStr,
+                heureValidation: timeNow,
+                valideParRole: 'ASSISTANTE',
+                valideParNom: assistanteNom
+              });
+            }
+
+            // 2. Valider toutes les demandes d'expression des besoins en attente du jour
+            const pendingReqs = await db.materialExitRequests
+              .filter(r => r.date === todayStr && (r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE'))
+              .toArray();
+            for (const req of pendingReqs) {
+              await db.materialExitRequests.update(req.id, {
+                statut: 'VALIDEE_ASSISTANTE',
+                valideeParAssistante: assistanteNom,
+                dateValidationAssistante: dateStr,
+                heureValidationAssistante: timeNow,
+                commentaireAssistante: `Validée par l'Assistante depuis le suivi des étapes.`
+              });
+            }
+
+            // 3. Notifier le Magasinier
+            await db.notifications.add({
+              id: `notif-mag-etape1-${Date.now()}`,
+              type: 'stock',
+              title: `✅ Expression des Besoins VALIDÉE par l'Assistante`,
+              message: `${assistanteNom} a validé l'Expression des Besoins du ${todayStr}. Vous pouvez procéder à la sortie physique des matières.`,
+              date: now.toISOString(),
+              isRead: false
+            });
+
             setEtapesProcess(prev => prev.map(e => e.num === 1 ? { ...e, statut: 'VALIDE', heure: timeNow } : e));
-            alert(`✅ Étape 1 validée par l'Assistante ! Le magasinier est autorisé à déstocker les matières premières.`);
+            alert(`✅ Étape 1 (Expression des Besoins) validée par l'Assistante !\nLa Fiche 2 (Pulpage) est débloquée et le Magasinier est autorisé à déstocker.`);
           }
         } else {
           alert(`⏳ VALIDATION RÉSERVÉE À L'ASSISTANTE :\n\nConformément au protocole d'usine de BS ALVÉOLES DU SÉNÉGAL SARL, le Chef de Production renseigne ses besoins mais NE PEUT PAS valider lui-même l'Étape 1.\n\nL'Assistante de direction doit valider l'expression de besoins pour autoriser le déstockage magasinier et permettre l'étape suivante.`);
@@ -938,6 +985,42 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
 
       await db.materialExitRequests.add(newReq);
 
+      // Synchronisation automatique avec la Fiche 1 (Expression des Besoins) dans Fiches Opérationnelles
+      const existingF1 = await db.dailyOperationalSheets
+        .filter(f => f.date === currentDateStr && f.typeFiche === 'FICHE_1_RECEPTION_TRI')
+        .first();
+      if (!existingF1) {
+        await db.dailyOperationalSheets.add({
+          id: `FOP-EB-${currentDateStr.replace(/-/g, '')}-001`,
+          numeroFiche: `FOP-EB-${currentDateStr.replace(/-/g, '')}-001`,
+          typeFiche: 'FICHE_1_RECEPTION_TRI',
+          date: currentDateStr,
+          heure: currentTimeStr,
+          shift: expressionForm.shift,
+          agentResponsable: newReq.demandeurNom,
+          chefEquipe: newReq.demandeurNom,
+          signatureChefEquipe: newReq.demandeurNom,
+          donnees: {
+            sourceMatiere: 'Magasin Matières Premières',
+            quantitePapierDemandeeKg: newReq.quantiteKgDemandee,
+            additifsDemandes: `${newReq.mpNom} (${newReq.quantiteKgDemandee} ${expressionForm.unite})`,
+            numeroDemandeLiee: numDemande
+          },
+          statutValidation: 'EN_ATTENTE_VALIDATION'
+        });
+      }
+
+      // Notifier l'Assistante
+      await db.notifications.add({
+        id: `notif-assist-eb-${Date.now()}`,
+        type: 'stock',
+        title: `🔔 Demande d'Expression des Besoins ${numDemande} en attente`,
+        message: `${newReq.demandeurNom} a demandé ${newReq.quantiteKgDemandee} ${expressionForm.unite} de ${newReq.mpNom}. En attente de votre validation.`,
+        date: now.toISOString(),
+        isRead: false,
+        demandeId: newReq.id
+      });
+
       await db.auditLogs.add({
         id: `audit-dsm-${Date.now()}`,
         timestamp: new Date().toISOString(),
@@ -1090,6 +1173,48 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
         });
       } catch (errDb) {
         console.warn('operationalProductionSheets log:', errDb);
+      }
+
+      // Synchroniser la Fiche 1 (Expression des Besoins) dans dailyOperationalSheets pour le sous-menu 3
+      try {
+        const existingF1 = await db.dailyOperationalSheets
+          .filter(f => f.date === currentDateStr && f.typeFiche === 'FICHE_1_RECEPTION_TRI')
+          .first();
+        const f1Donnees = {
+          sourceMatiere: 'Magasin Matières Premières & Zone tampon alimentation pulpeur',
+          quantitePapierDemandeeKg: fopCalculs.besoinPapierKg,
+          etatConformiteLot: 'SEC',
+          quantiteAdmisePulpeurKg: fopCalculs.besoinPapierKg,
+          ecartRejetKg: 0,
+          additifsDemandes: fopCalculs.additifs
+            .filter(a => a.demandeRequise)
+            .map(a => `${a.nom}: ${a.besoinCalcule} ${a.unite}`)
+            .join(', ') || 'Aucun additif requis (eau recyclée suffisante)',
+          visaMagasinBonSortie: demandesCreees.map(d => d.numeroDemande).join(', ')
+        };
+
+        if (existingF1) {
+          await db.dailyOperationalSheets.update(existingF1.id, {
+            donnees: f1Donnees,
+            statutValidation: existingF1.statutValidation === 'VALIDE' ? 'VALIDE' : 'EN_ATTENTE_VALIDATION'
+          });
+        } else {
+          await db.dailyOperationalSheets.add({
+            id: `FOP-EB-${currentDateStr.replace(/-/g, '')}-001`,
+            numeroFiche: `FOP-EB-${currentDateStr.replace(/-/g, '')}-001`,
+            typeFiche: 'FICHE_1_RECEPTION_TRI',
+            date: currentDateStr,
+            heure: currentTimeStr,
+            shift: 'SHIFT_UNIQUE_JOURNEE',
+            agentResponsable: chefNom,
+            chefEquipe: chefNom,
+            signatureChefEquipe: chefNom,
+            donnees: f1Donnees,
+            statutValidation: 'EN_ATTENTE_VALIDATION'
+          });
+        }
+      } catch (errF1) {
+        console.warn('Sync Fiche 1:', errF1);
       }
 
       // Audit Log
@@ -1295,11 +1420,24 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
             <Lock className="w-4 h-4 text-slate-400" />
           )}
           <span>2. Expression des Besoins</span>
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-            checklistAujourdhui ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-500'
-          }`}>
-            Étape 2 {checklistAujourdhui ? '✓' : '🔒'}
-          </span>
+          {(() => {
+            const f1Today = dailyOperationalSheets.find(f => f.date === todayStr && f.typeFiche === 'FICHE_1_RECEPTION_TRI');
+            const isValidee = f1Today?.statutValidation === 'VALIDE' || materialExitRequests.some(r => r.date === todayStr && (r.statut === 'VALIDEE_ASSISTANTE' || r.statut === 'APPROUVEE_DESTOCKEE'));
+            const isSoumise = Boolean(f1Today) || materialExitRequests.some(r => r.date === todayStr);
+            return (
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                !checklistAujourdhui
+                  ? 'bg-slate-200 text-slate-500'
+                  : isValidee
+                  ? 'bg-emerald-500 text-white'
+                  : isSoumise
+                  ? 'bg-amber-500 text-white animate-pulse'
+                  : 'bg-slate-200 text-slate-700'
+              }`}>
+                {!checklistAujourdhui ? 'Étape 2 🔒' : isValidee ? 'Étape 2 ✓' : isSoumise ? 'Étape 2 ⏳' : 'Étape 2'}
+              </span>
+            );
+          })()}
         </button>
 
         <button
@@ -1754,26 +1892,26 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                   <button
                     type="button"
                     onClick={handleGenererExpressionAutomatiqueFOP}
-                    className="px-6 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-lg flex items-center gap-2 cursor-pointer active:scale-95 transition-all shadow-emerald-600/20"
+                    className="px-6 py-3.5 rounded-2xl bg-amber-600 hover:bg-amber-500 text-white font-black text-xs shadow-lg flex items-center gap-2 cursor-pointer active:scale-95 transition-all shadow-amber-600/20"
                   >
                     <CheckCheck className="w-4 h-4" />
-                    <span>Valider la Fiche Opérationnelle & Émettre les Demandes de Sortie</span>
+                    <span>Enregistrer & Transmettre l'Expression des Besoins à l'Assistante</span>
                   </button>
                 </div>
               </div>
 
               {/* ═══════════════════════════════════════════════════════════
-                  SUITE LOGIQUE DU PROCESS INDUSTRIEL (LES 9 ÉTAPES CLIENT)
+                  SUITE LOGIQUE DU PROCESS INDUSTRIEL (LES 10 ÉTAPES CLIENT)
                   ═══════════════════════════════════════════════════════════ */}
               <div className="bg-white p-6 sm:p-7 rounded-3xl border border-slate-200 shadow-sm space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-2">
                   <div>
                     <span className="text-[11px] font-black uppercase tracking-wider text-indigo-600">
-                      Cycle de Fabrication Post-Réception Matières (Directives Client)
+                      Cycle de Fabrication & Expression des Besoins (Directives Client)
                     </span>
                     <h4 className="text-base font-black text-slate-900 mt-0.5 flex items-center gap-2">
                       <Layers className="w-5 h-5 text-indigo-600" />
-                      2. Suite Logique du Processus de Fabrication (9 Étapes Séquentielles)
+                      2. Suite Logique du Processus de Fabrication (10 Étapes Séquentielles)
                     </h4>
                   </div>
                   <span className="text-xs text-slate-500 font-medium">

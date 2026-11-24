@@ -47,12 +47,12 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
     equipementParDefaut: string;
   }> = {
     FICHE_1_RECEPTION_TRI: {
-      titre: 'Expression de Besoins & Approvisionnement Ligne',
+      titre: 'Expression des Besoins Matières & Additifs',
       titreCourt: '1. Expression Besoins',
       num: 'FICHE 1',
       stepIndex: 1,
       icone: Layers,
-      description: 'Expression des besoins journaliers en papier et additifs, validation sortie magasin et mise à disposition pulpeur.',
+      description: 'Expression des besoins journaliers en papier et additifs, validation Assistante, sortie magasin et mise à disposition pulpeur.',
       equipementParDefaut: 'Magasin Matières Premières & Zone tampon alimentation pulpeur'
     },
     FICHE_2_PULPAGE: {
@@ -620,10 +620,12 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
       valideParNom: assistanteNom
     });
 
-    // Mettre à jour aussi la MaterialExitRequest correspondante si trouvée
-    const numDemande = `DSM-${fiche.date.replace(/-/g, '')}-F1`;
-    const req = await db.materialExitRequests.where('numeroDemande').equals(numDemande).first();
-    if (req) {
+    // Mettre à jour aussi toutes les MaterialExitRequest en attente pour cette date
+    const pendingReqs = await db.materialExitRequests
+      .filter(r => r.date === fiche.date && (r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE'))
+      .toArray();
+
+    for (const req of pendingReqs) {
       await db.materialExitRequests.update(req.id, {
         statut: 'VALIDEE_ASSISTANTE',
         valideeParAssistante: assistanteNom,

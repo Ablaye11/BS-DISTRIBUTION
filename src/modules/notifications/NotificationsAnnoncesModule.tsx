@@ -228,6 +228,20 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
         commentaireAssistante: `Vérifié et validé par l'Assistante via le Panneau d'Annonces.`
       });
 
+      // Synchroniser la Fiche 1 (Expression des Besoins) dans les Fiches Opérationnelles du jour
+      const fiches1 = await db.dailyOperationalSheets
+        .filter(f => f.date === req.date && f.typeFiche === 'FICHE_1_RECEPTION_TRI' && f.statutValidation !== 'VALIDE')
+        .toArray();
+      for (const f1 of fiches1) {
+        await db.dailyOperationalSheets.update(f1.id, {
+          statutValidation: 'VALIDE',
+          dateValidation: dateStr,
+          heureValidation: heureStr,
+          valideParRole: 'ASSISTANTE',
+          valideParNom: assistanteNom
+        });
+      }
+
       // Notification pour le Magasinier (prêt au déstockage)
       await db.notifications.add({
         id: `notif-mag-valid-${Date.now()}`,
