@@ -1,20 +1,24 @@
 import React, { useState } from 'react';
-import { Bell, AlertTriangle, CheckCircle2, Info, X, Megaphone, ArrowRight } from 'lucide-react';
-import { SystemNotification } from '../../types';
+import { Bell, AlertTriangle, X, Megaphone, Eye } from 'lucide-react';
+import { SystemNotification, User } from '../../types';
 import { db } from '../../db/database';
+import { DemandeBesoinsModal } from './DemandeBesoinsModal';
 
 interface NotificationCenterProps {
   notifications: SystemNotification[];
   onRefreshData: () => void;
   onOpenFullAnnouncements?: () => void;
+  currentUser?: User | null;
 }
 
 export const NotificationCenter: React.FC<NotificationCenterProps> = ({ 
   notifications, 
   onRefreshData,
-  onOpenFullAnnouncements 
+  onOpenFullAnnouncements,
+  currentUser
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [modalState, setModalState] = useState<{ open: boolean; demandeId?: string | null; notifId?: string | null }>({ open: false });
   const unreadCount = notifications.filter(n => !n.isRead).length;
 
   const handleMarkAsRead = async (id: string) => {
@@ -79,14 +83,29 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                     <span className="text-[10px] text-slate-400">{n.date}</span>
                   </div>
                   <p className="text-slate-300 text-[11px]">{n.message}</p>
-                  {!n.isRead && (
-                    <button 
-                      onClick={() => handleMarkAsRead(n.id)}
-                      className="text-[10px] text-emerald-400 font-bold hover:underline block pt-1 cursor-pointer"
-                    >
-                      Marquer comme lue
-                    </button>
-                  )}
+                  <div className="flex items-center gap-3 pt-1">
+                    {(n.type === 'stock' || n.demandeId || n.title.includes('Besoins') || n.title.includes('Demande')) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsOpen(false);
+                          setModalState({ open: true, demandeId: n.demandeId || null, notifId: n.id });
+                        }}
+                        className="text-[10px] text-amber-300 font-black hover:underline flex items-center gap-1 cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>Voir détails & Statut</span>
+                      </button>
+                    )}
+                    {!n.isRead && (
+                      <button 
+                        onClick={() => handleMarkAsRead(n.id)}
+                        className="text-[10px] text-emerald-400 font-bold hover:underline cursor-pointer"
+                      >
+                        Marquer comme lue
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))
             )}
@@ -109,6 +128,17 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
           )}
         </div>
       )}
+
+      <DemandeBesoinsModal
+        isOpen={modalState.open}
+        onClose={() => {
+          setModalState({ open: false });
+          onRefreshData();
+        }}
+        currentUser={currentUser}
+        targetDemandeId={modalState.demandeId}
+        targetNotifId={modalState.notifId}
+      />
     </div>
   );
 };

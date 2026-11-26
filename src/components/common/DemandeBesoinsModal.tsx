@@ -1,0 +1,452 @@
+import React, { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/database';
+import { MaterialExitRequest, User } from '../../types';
+import {
+  X, ShieldCheck, UserCheck, Clock, CheckCircle2, AlertTriangle,
+  Boxes, PackageCheck, XCircle, Lock
+} from 'lucide-react';
+
+interface DemandeBesoinsModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  currentUser?: User | null;
+  targetDemandeId?: string | null;
+  targetNotifId?: string | null;
+}
+
+export const DemandeBesoinsModal: React.FC<DemandeBesoinsModalProps> = ({
+  isOpen,
+  onClose,
+  currentUser,
+  targetDemandeId,
+  targetNotifId
+}) => {
+  const role = currentUser?.role;
+  // STRICT : Seule l'Assistante peut valider ou rejeter une expression des besoins
+  const isAssistante = role === 'ASSISTANTE';
+  // Le Magasinier ne valide PAS l'autorisation : il consulte le statut et confirme la livraison physique si validée
+  const isMagasinier = role === 'MAGASINIER' || role === 'RESPONSABLE_STOCK';
+
+  const demandes = useLiveQuery(
+    () => db.materialExitRequests.orderBy('date').reverse().toArray()
+  ) || [];
+
+  const [motifRejet, setMotifRejet] = useState<Record<string, string>>({});
+  const [showRejetBox, setShowRejetBox] = useState<Record<string, boolean>>({});
+  const [livraisonInfo, setLivraisonInfo] = useState<Record<string, { receptionnePar: string; obs: string }>>({});
+
+  if (!isOpen) return null;
+
+  // Filtrer les demandes pertinentes selon l'appelant
+  const demandesAffichees: MaterialExitRequest[] = targetDemandeId
+    ? demandes.filter(d => d.id === targetDemandeId)
+    : isAssistante
+    ? demandes.filter(d => d.statut === 'EN_ATTENTE_AUTORISATION' || d.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE')
+    : isMagasinier
+    ? demandes.filter(d =>
+        d.statut === 'EN_ATTENTE_AUTORISATION' ||
+        d.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE' ||
+        d.statut === 'VALIDEE_ASSISTANTE'
+      )
+    : demandes.slice(0, 10);
+
+  const handleValiderAssistante = async (req: MaterialExitRequest) => {
+    if (!isAssistante) return;
+    const now = new Date();
+    const dateStr = now.toISOString().slice(0, 10);
+    const heureStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const assistanteNom = currentUser?.name || 'Assistante de Direction';
+
+    await db.materialExitRequests.update(req.id, {
+      statut: 'VALIDEE_ASSISTANTE',
+      valideeParAssistante: assistanteNom,
+      dateValidationAssistante: dateStr,
+      heureValidationAssistante: heureStr,
+      commentaireAssistante: `Vérifiée et validée par l'Assistante depuis le Tableau de bord.`
+    });
+
+    // Synchroniser la Fiche 1 (Expression des Besoins) dans les Fiches Opérationnelles du jour
+    const fiches1 = await db.dailyOperationalSheets
+      .filter(f => f.date === req.date && f.typeFiche === 'FICHE_1_RECEPTION_TRI' && f.statutValidation !== 'VALIDE')
+      .toArray();
+    for (const f1 of fiches1) {
+      await db.dailyOperationalSheets.update(f1.id, {
+        statutValidation: 'VALIDE',
+        dateValidation: dateStr,
+        heureValidation: heureStr,
+        valideParRole: 'ASSISTANTE',
+        valideParNom: assistanteNom
+      });
+    }
+
+    if (targetNotifId) {
+      await db.notifications.update(targetNotifId, { isRead: true });
+    }
+
+    // Notifier le Magasinier
+    await db.notifications.add({
+      id: `notif-mag-val-${Date.now()}`,
+      type: 'stock',
+      title: `✅ Demande ${req.numeroDemande} VALIDÉE par l'Assistante`,
+      message: `${assistanteNom} a validé ${req.quantiteKgDemandee} kg/L de ${req.mpNom} pour ${req.demandeurNom}. Vous pouvez livrer les matières au Chef de Production.`,
+      date: dateStr,
+      heure: heureStr,
+      isRead: false,
+      priorite: 'HAUTE',
+      demandeId: req.id
+    });
+
+    // Notifier le Chef de Production
+    await db.notifications.add({
+      id: `notif-prod-val-${Date.now()}`,
+      type: 'production',
+      title: `✅ Expression des Besoins ${req.numeroDemande} validée`,
+      message: `${assistanteNom} a validé votre demande de ${req.quantiteKgDemandee} kg/L de ${req.mpNom}. Le Magasinier est autorisé à vous livrer.`,
+      date: dateStr,
+      heure: heureStr,
+      isRead: false,
+      demandeId: req.id
+    });
+
+    await db.auditLogs.add({
+      id: `audit-val-dash-${Date.now()}`,
+      timestamp: now.toISOString(),
+      userNom: assistanteNom,
+      userRole: 'ASSISTANTE',
+      action: 'VALIDATION_ASSISTANTE_EXPRESSION_BESOIN',
+      entite: 'STOCK',
+      description: `Validation directe depuis tableau de bord : ${req.numeroDemande} (${req.quantiteKgDemandee} kg/L ${req.mpNom}).`
+    });
+  };
+
+  const handleRejeterAssistante = async (req: MaterialExitRequest) => {
+    if (!isAssistante) return;
+    const motif = (motifRejet[req.id] || '').trim();
+    if (!motif) {
+      alert('Veuillez saisir un motif de rejet.');
+      return;
+    }
+
+    const now = new Date();
+    const dateStr = now.toISOString().slice(0, 10);
+    const heureStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const assistanteNom = currentUser?.name || 'Assistante de Direction';
+
+    await db.materialExitRequests.update(req.id, {
+      statut: 'REJETEE',
+      valideeParAssistante: assistanteNom,
+      dateValidationAssistante: dateStr,
+      heureValidationAssistante: heureStr,
+      motifRefus: motif,
+      commentaireAssistante: `Rejetée par l'Assistante : ${motif}`
+    });
+
+    if (targetNotifId) {
+      await db.notifications.update(targetNotifId, { isRead: true });
+    }
+
+    await db.notifications.add({
+      id: `notif-prod-rej-${Date.now()}`,
+      type: 'production',
+      title: `❌ Demande ${req.numeroDemande} REJETÉE par l'Assistante`,
+      message: `${assistanteNom} a rejeté la demande de ${req.quantiteKgDemandee} kg/L de ${req.mpNom}. Motif : ${motif}`,
+      date: dateStr,
+      heure: heureStr,
+      isRead: false,
+      priorite: 'URGENTE',
+      demandeId: req.id
+    });
+  };
+
+  const handleConfirmerLivraisonMagasinier = async (req: MaterialExitRequest) => {
+    if (!isMagasinier || req.statut !== 'VALIDEE_ASSISTANTE') return;
+    const now = new Date();
+    const dateStr = now.toISOString().slice(0, 10);
+    const heureStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const magasinierNom = currentUser?.name || 'Magasinier';
+    const info = livraisonInfo[req.id] || { receptionnePar: req.demandeurNom, obs: '' };
+    const bonNum = `BS-${dateStr.replace(/-/g, '')}-${req.numeroDemande.split('-').pop() || '01'}`;
+
+    await db.materialExitRequests.update(req.id, {
+      statut: 'APPROUVEE_DESTOCKEE',
+      autorisePar: magasinierNom,
+      dateReception: dateStr,
+      heureReception: heureStr,
+      receptionnePar: info.receptionnePar || req.demandeurNom,
+      numeroBonSortieGenere: bonNum,
+      observations: info.obs
+        ? `${req.observations || ''} | Livraison Magasinier (${magasinierNom}): ${info.obs}`
+        : `${req.observations || ''} | Livrée au Chef de Production par ${magasinierNom} (${bonNum}).`
+    });
+
+    if (targetNotifId) {
+      await db.notifications.update(targetNotifId, { isRead: true });
+    }
+
+    // Notifier le Chef de Production et l'Assistante que les produits ont été livrés
+    await db.notifications.add({
+      id: `notif-liv-prod-${Date.now()}`,
+      type: 'stock',
+      title: `📦 Besoins livrés — ${req.numeroDemande} (${bonNum})`,
+      message: `Le Magasinier (${magasinierNom}) a livré ${req.quantiteKgDemandee} kg/L de ${req.mpNom} à ${info.receptionnePar || req.demandeurNom}.`,
+      date: dateStr,
+      heure: heureStr,
+      isRead: false,
+      demandeId: req.id
+    });
+
+    await db.auditLogs.add({
+      id: `audit-mag-liv-${Date.now()}`,
+      timestamp: now.toISOString(),
+      userNom: magasinierNom,
+      userRole: (role as any) || 'MAGASINIER',
+      action: 'LIVRAISON_MATIERES_MAGASINIER',
+      entite: 'STOCK',
+      description: `Livraison physique effectuée par ${magasinierNom} pour ${req.numeroDemande} (${bonNum}) — ${req.quantiteKgDemandee} kg/L de ${req.mpNom} remis à ${info.receptionnePar || req.demandeurNom}.`
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-[800] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 my-8 space-y-5 max-h-[90vh] flex flex-col">
+        {/* Header */}
+        <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
+              isAssistante ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'
+            }`}>
+              {isAssistante ? <ShieldCheck className="w-5 h-5" /> : <Boxes className="w-5 h-5" />}
+            </div>
+            <div>
+              <h3 className="font-black text-base text-slate-900">
+                {isAssistante
+                  ? 'Détails & Validation des Expressions de Besoins'
+                  : isMagasinier
+                  ? 'Suivi des Demandes & Livraison Magasin'
+                  : 'Détails de l’Expression des Besoins'}
+              </h3>
+              <p className="text-xs text-slate-500">
+                {isAssistante
+                  ? 'Vérifiez chaque détail avant de valider ou rejeter directement depuis votre tableau de bord.'
+                  : isMagasinier
+                  ? 'Consultez le statut de validation Assistante et renseignez la livraison une fois les matières remises.'
+                  : 'Consultation en temps réel du statut de la demande.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Liste des demandes */}
+        <div className="overflow-y-auto space-y-4 pr-1">
+          {demandesAffichees.length === 0 ? (
+            <div className="text-center py-8 text-slate-500 text-xs">
+              Aucune demande correspondante trouvée ou toutes les demandes ont déjà été traitées.
+            </div>
+          ) : (
+            demandesAffichees.map(req => {
+              const enAttente = req.statut === 'EN_ATTENTE_AUTORISATION' || req.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE';
+              const valideeAssistante = req.statut === 'VALIDEE_ASSISTANTE';
+              const livree = req.statut === 'APPROUVEE_DESTOCKEE';
+              const rejetee = req.statut === 'REJETEE';
+
+              return (
+                <div key={req.id} className="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3">
+                  {/* Ligne Statut & Numéro */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/70">
+                    <span className="text-xs font-mono font-black text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
+                      {req.numeroDemande}
+                    </span>
+
+                    {enAttente && (
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5" /> En attente validation Assistante
+                      </span>
+                    )}
+                    {valideeAssistante && (
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-900 border border-emerald-300 flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Validée par l'Assistante — Prête à livrer
+                      </span>
+                    )}
+                    {livree && (
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-blue-100 text-blue-900 border border-blue-300 flex items-center gap-1">
+                        <PackageCheck className="w-3.5 h-3.5" /> Livrée au Chef de Production ({req.numeroBonSortieGenere || 'OK'})
+                      </span>
+                    )}
+                    {rejetee && (
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-rose-100 text-rose-900 border border-rose-300 flex items-center gap-1">
+                        <XCircle className="w-3.5 h-3.5" /> Rejetée par l'Assistante
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Détails complets */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    <div>
+                      <span className="text-[11px] text-slate-500 block">Demandeur :</span>
+                      <span className="font-bold text-slate-900 flex items-center gap-1">
+                        <UserCheck className="w-3.5 h-3.5 text-indigo-600" />
+                        {req.demandeurNom}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-slate-500 block">Date, Heure & Ligne :</span>
+                      <span className="font-bold text-slate-800">
+                        {req.date} à {req.heure} • {req.ligneProduction}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-slate-500 block">Matière / Intrant demandé :</span>
+                      <span className="font-black text-slate-900">{req.mpNom}</span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-slate-500 block">Quantité demandée :</span>
+                      <span className="px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white font-black inline-block">
+                        {req.quantiteKgDemandee} kg / L
+                      </span>
+                    </div>
+                  </div>
+
+                  {req.motifBesoins && (
+                    <div className="text-xs bg-white p-2.5 rounded-xl border border-slate-200/80 text-slate-700">
+                      <span className="font-bold text-slate-500 text-[10px] uppercase block mb-0.5">Motif :</span>
+                      {req.motifBesoins}
+                    </div>
+                  )}
+
+                  {req.valideeParAssistante && (
+                    <div className="text-[11px] text-emerald-800 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
+                      ✅ Validée par <strong>{req.valideeParAssistante}</strong> le {req.dateValidationAssistante} à {req.heureValidationAssistante}
+                    </div>
+                  )}
+
+                  {livree && req.receptionnePar && (
+                    <div className="text-[11px] text-blue-900 bg-blue-50 px-3 py-1.5 rounded-xl border border-blue-200">
+                      📦 Remis à <strong>{req.receptionnePar}</strong> le {req.dateReception} à {req.heureReception}
+                    </div>
+                  )}
+
+                  {/* ACTIONS ASSISTANTE (Seule autorisée à valider/rejeter) */}
+                  {isAssistante && enAttente && (
+                    <div className="pt-2 border-t border-slate-200 space-y-2">
+                      {showRejetBox[req.id] && (
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            placeholder="Motif obligatoire du rejet..."
+                            value={motifRejet[req.id] || ''}
+                            onChange={e => setMotifRejet(prev => ({ ...prev, [req.id]: e.target.value }))}
+                            className="flex-1 text-xs p-2 rounded-xl border border-rose-300 bg-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRejeterAssistante(req)}
+                            className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs cursor-pointer"
+                          >
+                            Confirmer Rejet
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowRejetBox(prev => ({ ...prev, [req.id]: !prev[req.id] }))}
+                          className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs cursor-pointer"
+                        >
+                          Rejeter
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleValiderAssistante(req)}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-sm flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>Valider & Autoriser la Sortie</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* VUE MAGASINIER : Attente si non validée, ou formulaire de livraison si validée */}
+                  {isMagasinier && enAttente && (
+                    <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-center gap-2">
+                      <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+                      <span>
+                        <strong>Livraison bloquée :</strong> En attente de validation par l'Assistante. Vous ne pouvez pas valider ni sortir ces matières avant son accord.
+                      </span>
+                    </div>
+                  )}
+
+                  {isMagasinier && valideeAssistante && (
+                    <div className="pt-2 border-t border-slate-200 space-y-2.5 bg-white p-3 rounded-xl border">
+                      <div className="text-[11px] font-black text-blue-900 flex items-center gap-1.5">
+                        <PackageCheck className="w-4 h-4 text-blue-600" />
+                        Renseigner la livraison physique au Chef de Production :
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          placeholder="Nom du réceptionnaire (Chef Prod)"
+                          value={livraisonInfo[req.id]?.receptionnePar ?? req.demandeurNom}
+                          onChange={e =>
+                            setLivraisonInfo(prev => ({
+                              ...prev,
+                              [req.id]: { receptionnePar: e.target.value, obs: prev[req.id]?.obs || '' }
+                            }))
+                          }
+                          className="text-xs p-2 rounded-xl border border-slate-300"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Observation livraison (lot, poids réel...)"
+                          value={livraisonInfo[req.id]?.obs || ''}
+                          onChange={e =>
+                            setLivraisonInfo(prev => ({
+                              ...prev,
+                              [req.id]: { receptionnePar: prev[req.id]?.receptionnePar ?? req.demandeurNom, obs: e.target.value }
+                            }))
+                          }
+                          className="text-xs p-2 rounded-xl border border-slate-300"
+                        />
+                      </div>
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => handleConfirmerLivraisonMagasinier(req)}
+                          className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs shadow-sm flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <PackageCheck className="w-4 h-4" />
+                          <span>Confirmer Livraison Effectuée</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="pt-3 border-t border-slate-100 flex justify-end shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+          >
+            Fermer
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+

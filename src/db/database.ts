@@ -2230,9 +2230,10 @@ async function seedIntrantMovementsIfEmpty() {
 }
 
 // SEED : Workflow Opérationnel de Production (Checklist Démarrage, Fiches 1 à 6, Stratégie de Performance)
+// IMPORTANT : Les données de démonstration sont datées d'HIER pour que la journée d'AUJOURD'HUI démarre proprement à 0% (étape par étape)
 async function seedProductionWorkflowIfEmpty() {
   const chkCount = await db.startupChecklists.count();
-  const today = new Date().toISOString().split('T')[0];
+  const today = new Date(Date.now() - 86400000).toISOString().split('T')[0];
 
   if (chkCount === 0) {
     await db.startupChecklists.add({

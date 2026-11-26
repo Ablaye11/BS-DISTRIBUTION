@@ -538,23 +538,25 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
           </div>
         </div>
 
-        {/* Valeur Financière Magasin */}
-        <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-              Valorisation Stock PF
-            </span>
-            <div className="text-xl font-black text-emerald-800 mt-1">
-              {valorisationPF.toLocaleString()} <span className="text-xs font-bold text-slate-500">FCFA</span>
+        {/* Valeur Financière Magasin (Masquée au Chef de Production) */}
+        {!isRespProduction && (
+          <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm flex items-center justify-between">
+            <div>
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+                Valorisation Stock PF
+              </span>
+              <div className="text-xl font-black text-emerald-800 mt-1">
+                {valorisationPF.toLocaleString()} <span className="text-xs font-bold text-slate-500">FCFA</span>
+              </div>
+              <span className="text-[11px] text-slate-500 font-bold block mt-0.5">
+                Au tarif conventionnel usine
+              </span>
             </div>
-            <span className="text-[11px] text-slate-500 font-bold block mt-0.5">
-              Au tarif conventionnel usine
-            </span>
+            <div className="p-3 rounded-2xl bg-emerald-50 text-emerald-700">
+              <DollarSign className="w-6 h-6" />
+            </div>
           </div>
-          <div className="p-3 rounded-2xl bg-emerald-50 text-emerald-700">
-            <DollarSign className="w-6 h-6" />
-          </div>
-        </div>
+        )}
 
       </div>
 
@@ -647,8 +649,8 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
                     <th className="py-3 px-4">Désignation</th>
                     <th className="py-3 px-4 text-center">Fardeaux Disponibles</th>
                     <th className="py-3 px-4 text-center">Total Alvéoles</th>
-                    {!isCommercial && <th className="py-3 px-4 text-right">Prix Unitaire</th>}
-                    {!isCommercial && <th className="py-3 px-4 text-right">Valeur Stock</th>}
+                    {!isCommercial && !isRespProduction && <th className="py-3 px-4 text-right">Prix Unitaire</th>}
+                    {!isCommercial && !isRespProduction && <th className="py-3 px-4 text-right">Valeur Stock</th>}
                     <th className="py-3 px-5 text-center">Statut</th>
                   </tr>
                 </thead>
@@ -670,12 +672,12 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
                         <td className="py-3.5 px-4 text-center font-black text-slate-900 text-sm">
                           {p.stockTotalUnites.toLocaleString()} alv.
                         </td>
-                        {!isCommercial && (
+                        {!isCommercial && !isRespProduction && (
                           <td className="py-3.5 px-4 text-right font-bold text-slate-700">
                             {p.prixUnitaireFCFA} FCFA / alv
                           </td>
                         )}
-                        {!isCommercial && (
+                        {!isCommercial && !isRespProduction && (
                           <td className="py-3.5 px-4 text-right font-black text-emerald-700">
                             {valeur.toLocaleString()} FCFA
                           </td>
@@ -837,7 +839,7 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
                     <th className="py-3 px-4 text-center">Lots Facturés / Vendus</th>
                     <th className="py-3 px-4 text-center">Lots Retournés Usine</th>
                     <th className="py-3 px-4 text-center">Solde Détenu Actuel</th>
-                    <th className="py-3 px-4 text-right">Valeur Détenue (FCFA)</th>
+                    {!isRespProduction && <th className="py-3 px-4 text-right">Valeur Détenue (FCFA)</th>}
                     <th className="py-3 px-5 text-center">Action</th>
                   </tr>
                 </thead>
@@ -874,9 +876,11 @@ export const StockProduitsFinisModule: React.FC<StockProduitsFinisModuleProps> =
                               {c.soldeActuelLots} fardeaux ({c.soldeActuelLots * 100} alv.)
                             </span>
                           </td>
-                          <td className="py-3.5 px-4 text-right font-black text-slate-900">
-                            {valeurDetenue.toLocaleString()} FCFA
-                          </td>
+                          {!isRespProduction && (
+                            <td className="py-3.5 px-4 text-right font-black text-slate-900">
+                              {valeurDetenue.toLocaleString()} FCFA
+                            </td>
+                          )}
                           <td className="py-3.5 px-5 text-center">
                             <button
                               onClick={() => {

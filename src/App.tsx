@@ -23,27 +23,28 @@ import { GestionCollaborateursModule } from './modules/users/GestionCollaborateu
 import { ParametresSystemeModule } from './modules/settings/ParametresSystemeModule';
 import { NotificationsAnnoncesModule } from './modules/notifications/NotificationsAnnoncesModule';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
+import { DemandeBesoinsModal } from './components/common/DemandeBesoinsModal';
 
 // Définition stricte des accès par rôle — Matrice approuvée BS Alvéoles
 const ROLE_ALLOWED_TABS: Record<UserRole, ModuleTab[]> = {
-  DIRECTEUR_USINE:        ['dashboard', 'notifications', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges', 'users', 'parametres', 'audit_logs'],
-  SUPER_ADMIN:            ['dashboard', 'notifications', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges', 'users', 'parametres', 'audit_logs'],
+  DIRECTEUR_USINE: ['dashboard', 'notifications', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges', 'users', 'parametres', 'audit_logs'],
+  SUPER_ADMIN: ['dashboard', 'notifications', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges', 'users', 'parametres', 'audit_logs'],
   // Chef de production : uniquement son périmètre ligne Shuliy + annonces
   RESPONSABLE_PRODUCTION: ['productivite', 'notifications', 'produits_finis', 'cahier_charges'],
   // Gestionnaire stock : matières + PF + inventaire + annonces
-  RESPONSABLE_STOCK:      ['stock', 'notifications', 'produits_finis', 'inventaire', 'cahier_charges'],
+  RESPONSABLE_STOCK: ['stock', 'notifications', 'produits_finis', 'inventaire', 'cahier_charges'],
   // Agent commercial : saisie commandes + consultation stocks PF + annonces
-  COMMERCIAL:             ['commercial', 'notifications', 'produits_finis'],
+  COMMERCIAL: ['commercial', 'notifications', 'produits_finis'],
   // Responsable commercial : full commercial + consultation stocks + normes + annonces
   RESPONSABLE_COMMERCIAL: ['commercial', 'notifications', 'produits_finis', 'stock', 'cahier_charges'],
   // Comptable : finance full + factures commerciales (lecture) + inventaire valorisé + dashboard KPIs + annonces
-  COMPTABLE:              ['dashboard', 'notifications', 'finances', 'commercial', 'inventaire'],
+  COMPTABLE: ['dashboard', 'notifications', 'finances', 'commercial', 'inventaire'],
   // Auditeur/contrôleur : lecture totale tous modules + annonces
-  CONTROLEUR_AUDITEUR:    ['dashboard', 'notifications', 'audit_logs', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges'],
+  CONTROLEUR_AUDITEUR: ['dashboard', 'notifications', 'audit_logs', 'stock', 'productivite', 'produits_finis', 'commercial', 'finances', 'inventaire', 'cahier_charges'],
   // Assistante : valide les expressions de besoins production + hub annonces
-  ASSISTANTE:             ['stock', 'notifications', 'cahier_charges'],
+  ASSISTANTE: ['stock', 'notifications', 'cahier_charges'],
   // Magasinier : consulte les demandes validées et sort les matières + hub annonces
-  MAGASINIER:             ['stock', 'notifications'],
+  MAGASINIER: ['stock', 'notifications'],
 };
 
 
@@ -69,6 +70,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<ModuleTab>('dashboard');
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [showDemandesModal, setShowDemandesModal] = useState(false);
 
   // Données Dexie réactives
   const notifications = useLiveQuery(() => db.notifications.toArray()) || [];
@@ -150,7 +152,7 @@ export function App() {
         />
 
         {/* Trame subtile en pointillés */}
-        <div 
+        <div
           className="absolute inset-0 pointer-events-none opacity-[0.07] -z-0"
           style={{
             backgroundImage: `radial-gradient(rgba(255, 255, 255, 0.6) 1px, transparent 1px)`,
@@ -189,7 +191,7 @@ export function App() {
         isOnline={isOnline}
         pendingSyncCount={0}
         notifications={notifications}
-        onRefreshData={() => {}}
+        onRefreshData={() => { }}
         onToggleMobileMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
         onNavigateToAnnouncements={() => setActiveTab('notifications')}
       />
@@ -203,14 +205,14 @@ export function App() {
           onClose={() => setIsMobileMenuOpen(false)}
         />
 
-        <main 
+        <main
           id="main-content-scroll"
           className="flex-1 p-3 sm:p-4 md:p-6 lg:p-8 overflow-y-auto overscroll-contain h-full max-w-7xl mx-auto w-full pb-24 md:pb-16 transition-all duration-200"
         >
 
           {/* ═══ BANNIÈRE WORKFLOW EN TEMPS RÉEL (ASSISTANTE & MAGASINIER) ═══ */}
-          {currentRole === 'ASSISTANTE' && nbDemandesEnAttenteAssistante > 0 && activeTab !== 'stock' && (
-            <div className="mb-4 bg-gradient-to-r from-amber-600 via-amber-700 to-amber-800 text-white p-3.5 px-4 rounded-2xl shadow-lg flex items-center justify-between gap-3 animate-fadeIn border border-amber-400/40">
+          {currentRole === 'ASSISTANTE' && nbDemandesEnAttenteAssistante > 0 && (
+            <div className="mb-4 bg-gradient-to-r from-amber-600 via-amber-700 to-amber-800 text-white p-3.5 px-4 rounded-2xl shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fadeIn border border-amber-400/40">
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
                   <Bell className="w-4 h-4 text-white animate-bounce" />
@@ -220,39 +222,47 @@ export function App() {
                     Validation Requise : {nbDemandesEnAttenteAssistante} expression(s) de besoins en attente
                   </div>
                   <div className="text-[11px] text-amber-100">
-                    Le Chef de Production a émis des besoins matières. Votre validation est nécessaire pour autoriser la sortie magasin.
+                    Le Chef de Production a émis des besoins matières. Vérifiez les détails et validez directement ici.
                   </div>
                 </div>
               </div>
               <button
-                onClick={() => setActiveTab('stock')}
-                className="px-3.5 py-1.5 rounded-xl bg-white text-amber-950 font-black text-xs hover:bg-amber-50 shrink-0 cursor-pointer shadow-sm transition-all active:scale-95"
+                onClick={() => setShowDemandesModal(true)}
+                className="px-3.5 py-2 rounded-xl bg-white text-amber-950 font-black text-xs hover:bg-amber-50 shrink-0 cursor-pointer shadow-sm transition-all active:scale-95"
               >
-                Valider maintenant →
+                👁️ Voir détails & Valider
               </button>
             </div>
           )}
 
-          {currentRole === 'MAGASINIER' && nbDemandesPretesDestockageMagasinier > 0 && activeTab !== 'stock' && (
-            <div className="mb-4 bg-gradient-to-r from-blue-600 via-blue-700 to-indigo-800 text-white p-3.5 px-4 rounded-2xl shadow-lg flex items-center justify-between gap-3 animate-fadeIn border border-blue-400/40">
+          {currentRole === 'MAGASINIER' && (nbDemandesPretesDestockageMagasinier > 0 || nbDemandesEnAttenteAssistante > 0) && (
+            <div className={`mb-4 text-white p-3.5 px-4 rounded-2xl shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fadeIn border ${
+              nbDemandesPretesDestockageMagasinier > 0
+                ? 'bg-gradient-to-r from-blue-600 via-blue-700 to-indigo-800 border-blue-400/40'
+                : 'bg-gradient-to-r from-slate-800 via-slate-900 to-slate-800 border-slate-600/50'
+            }`}>
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                  <Boxes className="w-4 h-4 text-white animate-bounce" />
+                  <Boxes className="w-4 h-4 text-white" />
                 </div>
                 <div>
                   <div className="font-black text-xs">
-                    Sortie Autorisée : {nbDemandesPretesDestockageMagasinier} bon(s) validé(s) par l'Assistante
+                    {nbDemandesPretesDestockageMagasinier > 0
+                      ? `Sortie Autorisée : ${nbDemandesPretesDestockageMagasinier} bon(s) validé(s) par l'Assistante`
+                      : `Information Magasin : ${nbDemandesEnAttenteAssistante} demande(s) en attente de validation Assistante`}
                   </div>
-                  <div className="text-[11px] text-blue-100">
-                    L'Assistante a validé les expressions de besoins. Vous pouvez procéder au déstockage physique pour la ligne de production.
+                  <div className="text-[11px] text-slate-200">
+                    {nbDemandesPretesDestockageMagasinier > 0
+                      ? "L'Assistante a validé la sortie. Consultez les détails et confirmez la livraison au Chef de Production."
+                      : "Consultez les détails et le statut en direct. Attendez la validation de l'Assistante avant de livrer."}
                   </div>
                 </div>
               </div>
               <button
-                onClick={() => setActiveTab('stock')}
-                className="px-3.5 py-1.5 rounded-xl bg-white text-blue-950 font-black text-xs hover:bg-blue-50 shrink-0 cursor-pointer shadow-sm transition-all active:scale-95"
+                onClick={() => setShowDemandesModal(true)}
+                className="px-3.5 py-2 rounded-xl bg-white text-slate-950 font-black text-xs hover:bg-slate-100 shrink-0 cursor-pointer shadow-sm transition-all active:scale-95"
               >
-                Consulter les sorties →
+                {nbDemandesPretesDestockageMagasinier > 0 ? '📦 Détails & Confirmer Livraison' : '👁️ Voir détails & Statut'}
               </button>
             </div>
           )}
@@ -327,6 +337,13 @@ export function App() {
         }}
         onToggleMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
         isMenuOpen={isMobileMenuOpen}
+      />
+
+      {/* Modal Direct de Vérification / Livraison des Demandes (Sans quitter la page) */}
+      <DemandeBesoinsModal
+        isOpen={showDemandesModal}
+        onClose={() => setShowDemandesModal(false)}
+        currentUser={currentUser}
       />
     </div>
   );

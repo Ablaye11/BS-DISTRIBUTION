@@ -123,6 +123,9 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
     { num: 10, nom: 'Palettisation & Entrée Stock PF', desc: 'Constitution palettes (5 000 alv), houssage et visa entrée officielle au Stock Produits Finis', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' }
   ]);
 
+  // Fiche ciblée lors de la redirection depuis la timeline des étapes
+  const [requestedFicheType, setRequestedFicheType] = useState<DailyFicheType | null>(null);
+
   // Correspondance officielle entre les 10 étapes du process et les fiches opérationnelles
   const ETAPE_FICHE_MAP: Record<number, { typeFiche: DailyFicheType; labelFiche: string }> = {
     1: { typeFiche: 'FICHE_1_RECEPTION_TRI', labelFiche: 'Fiche 1 (Expression Besoins)' },
@@ -281,6 +284,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
         // Interdiction d'auto-validation par simple clic : obligation de remplir la fiche opérationnelle
         const allerFiche = confirm(`📋 FICHE OPÉRATIONNELLE TECHNIQUE REQUISE (DIRECTIVES CLIENT) :\n\nPour valider officiellement l'Étape ${etapeNum} (« ${etape.nom} »), les paramètres industriels réels doivent être consignés dans la ${mapping.labelFiche}.\n\nLe Chef de Production ne peut pas accomplir cette étape d'un simple double clic sans enregistrer la fiche de contrôle correspondante.\n\nSouhaitez-vous ouvrir la ${mapping.labelFiche} dans le sous-menu 3 ?`);
         if (allerFiche) {
+          setRequestedFicheType(mapping.typeFiche);
           setActiveTab('FICHES_JOURNALIERES');
         }
       }
@@ -2002,6 +2006,8 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
+                                const targetType = ETAPE_FICHE_MAP[et.num]?.typeFiche || null;
+                                setRequestedFicheType(targetType);
                                 setActiveTab('FICHES_JOURNALIERES');
                               }}
                               className="w-full text-center py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-black text-[9px] cursor-pointer shadow-xs"
@@ -2152,7 +2158,11 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
           CONTENU : ÉTAPE 3 - LES 6 FICHES OPÉRATIONNELLES JOURNALIÈRES
           ══════════════════════════════════════════════════════════════════ */}
       {activeTab === 'FICHES_JOURNALIERES' && (
-        <FichesOperationnellesSection currentUser={currentUser} />
+        <FichesOperationnellesSection
+          currentUser={currentUser}
+          requestedFicheType={requestedFicheType}
+          onConsumedRequestedFiche={() => setRequestedFicheType(null)}
+        />
       )}
 
       {/* ══════════════════════════════════════════════════════════════════
@@ -2365,13 +2375,15 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                   </p>
                 </div>
 
-                <div className="bg-blue-900/40 border border-blue-500/30 rounded-2xl p-4 text-right shrink-0">
-                  <span className="text-[10px] font-bold text-blue-300 uppercase tracking-wider block">Valeur Stock Usine</span>
-                  <div className="text-2xl font-black text-white mt-1">
-                    {totalValeurStock.toLocaleString('fr-FR')} <span className="text-xs font-semibold text-blue-400">FCFA</span>
+                {!isChefProduction && (
+                  <div className="bg-blue-900/40 border border-blue-500/30 rounded-2xl p-4 text-right shrink-0">
+                    <span className="text-[10px] font-bold text-blue-300 uppercase tracking-wider block">Valeur Stock Usine</span>
+                    <div className="text-2xl font-black text-white mt-1">
+                      {totalValeurStock.toLocaleString('fr-FR')} <span className="text-xs font-semibold text-blue-400">FCFA</span>
+                    </div>
+                    <span className="text-[10px] text-blue-300">Base tarif standard 3 500 FCFA/lot</span>
                   </div>
-                  <span className="text-[10px] text-blue-300">Base tarif standard 3 500 FCFA/lot</span>
-                </div>
+                )}
               </div>
 
               {/* 4 Indicateurs Synthétiques */}
@@ -2436,10 +2448,12 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                         <span className="text-slate-500">Poids unitaire moyen :</span>
                         <span className="font-semibold text-slate-700">{p.poidsMoyenGrammes || 68}g</span>
                       </div>
-                      <div className="flex justify-between items-center text-xs pt-2 border-t border-dashed border-slate-200">
-                        <span className="text-slate-500">Tarif usine officiel :</span>
-                        <span className="font-black text-emerald-700">3 500 FCFA / lot</span>
-                      </div>
+                      {!isChefProduction && (
+                        <div className="flex justify-between items-center text-xs pt-2 border-t border-dashed border-slate-200">
+                          <span className="text-slate-500">Tarif usine officiel :</span>
+                          <span className="font-black text-emerald-700">3 500 FCFA / lot</span>
+                        </div>
+                      )}
                       {alerte && (
                         <div className="p-2 rounded-xl bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-800 flex items-center gap-1.5 mt-1">
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />

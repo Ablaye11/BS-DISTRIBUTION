@@ -17,6 +17,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { SystemNotification, User, UserRole, MaterialExitRequest } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
+import { DemandeBesoinsModal } from '../../components/common/DemandeBesoinsModal';
 import {
   Megaphone, Bell, AlertTriangle, CheckCircle2, Clock, Pin,
   Filter, Plus, Search, Check, Trash2, Eye, ShieldCheck,
@@ -61,6 +62,7 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
     req: MaterialExitRequest | null;
   } | null>(null);
   const [motifRejetModal, setMotifRejetModal] = useState('');
+  const [magasinierModal, setMagasinierModal] = useState<{ open: boolean; demandeId?: string | null; notifId?: string | null }>({ open: false });
 
   // Formulaire nouvelle annonce
   const [nouvelleAnnonce, setNouvelleAnnonce] = useState({
@@ -577,15 +579,18 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
                       </span>
                     )}
 
-                    {/* Bouton direct pour le Magasinier si c'est un bon validé */}
-                    {isMagasinier && (isBonValide || isStock) && (
+                    {/* Bouton direct pour le Magasinier : voir détails, statut & confirmer livraison sans quitter */}
+                    {isMagasinier && (isBonValide || isStock || isDemandeAttente) && (
                       <button
                         type="button"
-                        onClick={() => onNavigateTab && onNavigateTab('stock')}
+                        onClick={() => {
+                          const matchedReq = findReqForNotif(n);
+                          setMagasinierModal({ open: true, demandeId: matchedReq?.id || n.demandeId || null, notifId: n.id });
+                        }}
                         className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-[11px] shadow-sm cursor-pointer transition-all active:scale-95 flex items-center gap-1.5"
                       >
-                        <Boxes className="w-3.5 h-3.5" />
-                        <span>Sorties Stock →</span>
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>{isBonValide ? 'Détails & Livrer' : 'Voir détails & Statut'}</span>
                       </button>
                     )}
 
@@ -865,6 +870,14 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
           </div>
         </div>
       )}
+
+      <DemandeBesoinsModal
+        isOpen={magasinierModal.open}
+        onClose={() => setMagasinierModal({ open: false })}
+        currentUser={currentUser}
+        targetDemandeId={magasinierModal.demandeId}
+        targetNotifId={magasinierModal.notifId}
+      />
 
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { 
@@ -16,10 +16,17 @@ import {
 
 interface FichesOperationnellesSectionProps {
   currentUser?: User | null;
+  requestedFicheType?: DailyFicheType | null;
+  onConsumedRequestedFiche?: () => void;
 }
 
-export const FichesOperationnellesSection: React.FC<FichesOperationnellesSectionProps> = ({ currentUser }) => {
-  const isAssistante = currentUser?.role === 'ASSISTANTE' || currentUser?.role === 'SUPER_ADMIN' || currentUser?.role === 'DIRECTEUR_USINE';
+export const FichesOperationnellesSection: React.FC<FichesOperationnellesSectionProps> = ({
+  currentUser,
+  requestedFicheType,
+  onConsumedRequestedFiche
+}) => {
+  // STRICT : Seule l'Assistante peut valider l'Expression des Besoins (Fiche 1)
+  const isAssistante = currentUser?.role === 'ASSISTANTE';
   const isMagasinier = currentUser?.role === 'MAGASINIER' || currentUser?.role === 'RESPONSABLE_STOCK';
   const isChefProd = currentUser?.role === 'RESPONSABLE_PRODUCTION';
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -35,6 +42,13 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
   const [selectedFicheType, setSelectedFicheType] = useState<DailyFicheType>('FICHE_1_RECEPTION_TRI');
   const [searchTerm, setSearchTerm] = useState('');
   const [previewFiche, setPreviewFiche] = useState<DailyOperationalSheetRecord | null>(null);
+
+  useEffect(() => {
+    if (requestedFicheType) {
+      setSelectedFicheType(requestedFicheType);
+      onConsumedRequestedFiche?.();
+    }
+  }, [requestedFicheType, onConsumedRequestedFiche]);
 
   // Configuration des 10 étapes opérationnelles séquentielles (CDC Usine d'Alvéoles Ngekhoh)
   const fichesConfig: Record<string, {

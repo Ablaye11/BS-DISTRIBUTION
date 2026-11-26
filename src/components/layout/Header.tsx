@@ -120,6 +120,7 @@ export const Header: React.FC<HeaderProps> = ({
           notifications={notifications}
           onRefreshData={onRefreshData}
           onOpenFullAnnouncements={onNavigateToAnnouncements}
+          currentUser={currentUser}
         />
 
         {/* Bouton Sauvegarde Rapide JSON (Test 12 CDC) */}
