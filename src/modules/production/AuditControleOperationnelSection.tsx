@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { exportAuditRegisterPdf } from '../../services/pdfExport';
 
-export const AuditControleOperationnelSection: React.FC = () => {
+export const AuditControleOperationnelSection: React.FC<{ hideFinancials?: boolean }> = ({ hideFinancials = false }) => {
   const shifts = useLiveQuery(() => db.productionShifts.orderBy('date').reverse().limit(30).toArray()) || [];
   const incidents = useLiveQuery(() => db.machineIncidents.orderBy('date').reverse().toArray()) || [];
   const auditLogs = useLiveQuery(() => db.auditLogs.orderBy('timestamp').reverse().limit(50).toArray()) || [];
@@ -82,10 +82,10 @@ export const AuditControleOperationnelSection: React.FC = () => {
             { id: 'TQP', label: 'Outil 1 : TQP', sub: 'Quotidien Production', badge: regleDorDeclenchee ? 'ALERTE' : 'OK' },
             { id: 'RMR', label: 'Outil 2 : RMR', sub: 'Matière & Rendement', badge: `${rendementReel} alv/kg` },
             { id: 'RMI', label: 'Outil 3 : RMI', sub: 'Maintenance & Incidents', badge: pannesFrequentes.length > 0 ? 'CRITIQUE' : 'STABLE' },
-            { id: 'TEE', label: 'Outil 4 : TEE', sub: 'Énergie & Eau', badge: '180k FCFA' },
+            ...(!hideFinancials ? [{ id: 'TEE', label: 'Outil 4 : TEE', sub: 'Énergie & Eau', badge: 'DIRECTION' }] : []),
             { id: 'TPMC', label: 'Outil 5 : TPMC', sub: 'Performance Mensuelle', badge: 'DIRECTION' },
             { id: 'CAS', label: 'Outil 6 : CAS', sub: 'Checklist Semestrielle', badge: 'PRÉALABLE' },
-            { id: 'TPP', label: 'Outil 7 : TPP', sub: 'Prime & Performance', badge: 'ÉCONOMIES' },
+            ...(!hideFinancials ? [{ id: 'TPP', label: 'Outil 7 : TPP', sub: 'Prime & Performance', badge: 'ÉCONOMIES' }] : []),
           ].map(tool => {
             const isSelected = activeTool === tool.id;
             return (

@@ -34,7 +34,8 @@ interface ProductiviteModuleProps {
 export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentUser }) => {
   const { currentTheme } = useTheme();
   const isChefProduction = currentUser?.role === 'RESPONSABLE_PRODUCTION';
-  const isAssistante = currentUser?.role === 'ASSISTANTE' || currentUser?.role === 'SUPER_ADMIN' || currentUser?.role === 'DIRECTEUR_USINE';
+  // STRICT : Seule l'Assistante valide les Expressions des Besoins
+  const isAssistante = currentUser?.role === 'ASSISTANTE';
 
   // ── Données Dexie réactives ─────────────────────────────────────────
   const shifts = useLiveQuery(() => db.productionShifts.orderBy('date').reverse().toArray()) || [];
@@ -2030,12 +2031,15 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                       3. Registre des Bons d'Expression des Besoins Émis ({materialExitRequests.length})
                     </h4>
                     <p className="text-xs text-slate-500">
-                      Circuit officiel : Production (Émission) → Magasin (Validation & Déstockage physique)
+                      Circuit officiel : Production (Émission) → Assistante (Validation) → Magasin (Vérification & Livraison)
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
-                      {materialExitRequests.filter(r => r.statut === 'EN_ATTENTE_AUTORISATION').length} en attente magasin
+                      {materialExitRequests.filter(r => r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE').length} en attente Assistante
+                    </span>
+                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800">
+                      {materialExitRequests.filter(r => r.statut === 'VALIDEE_ASSISTANTE').length} validée(s) / à livrer
                     </span>
                   </div>
                 </div>
@@ -2062,7 +2066,8 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                         </tr>
                       ) : (
                         materialExitRequests.map(req => {
-                          const isEnAttente = req.statut === 'EN_ATTENTE_AUTORISATION';
+                          const isEnAttente = req.statut === 'EN_ATTENTE_AUTORISATION' || req.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE';
+                          const isValideeAssistante = req.statut === 'VALIDEE_ASSISTANTE';
                           const isApprouvee = req.statut === 'APPROUVEE_DESTOCKEE';
 
                           return (
@@ -2094,13 +2099,25 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                                 {isEnAttente ? (
                                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300">
                                     <Clock className="w-3 h-3 text-amber-600" />
-                                    En attente magasinier
+                                    En attente Assistante
                                   </span>
+                                ) : isValideeAssistante ? (
+                                  <div>
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-blue-100 text-blue-800 border border-blue-300">
+                                      <CheckCircle2 className="w-3 h-3 text-blue-600" />
+                                      Validée Assistante (À livrer)
+                                    </span>
+                                    {req.valideeParAssistante && (
+                                      <div className="text-[9px] text-slate-400 mt-0.5 font-medium">
+                                        Par {req.valideeParAssistante}
+                                      </div>
+                                    )}
+                                  </div>
                                 ) : isApprouvee ? (
                                   <div>
                                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
                                       <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                      Validée & Déstockée
+                                      Livrée & Déstockée
                                     </span>
                                     <div className="text-[9px] text-slate-400 mt-0.5 font-medium">
                                       Par {req.autorisePar || 'Magasinier'}
@@ -2169,7 +2186,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
           CONTENU : ÉTAPE 3 - LES 7 OUTILS D'AUDIT & CONTRÔLE OPÉRATIONNEL
           ══════════════════════════════════════════════════════════════════ */}
       {activeTab === 'AUDIT_CONTROLE_OP' && (
-        <AuditControleOperationnelSection />
+        <AuditControleOperationnelSection hideFinancials={isChefProduction} />
       )}
 
       {/* ══════════════════════════════════════════════════════════════════
