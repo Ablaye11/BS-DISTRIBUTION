@@ -29,6 +29,7 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
   const isAssistante = currentUser?.role === 'ASSISTANTE';
   const isMagasinier = currentUser?.role === 'MAGASINIER' || currentUser?.role === 'RESPONSABLE_STOCK';
   const isChefProd = currentUser?.role === 'RESPONSABLE_PRODUCTION';
+  const isAuditeur = currentUser?.role === 'CONTROLEUR_AUDITEUR';
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
   const currentTimeStr = useMemo(() => {
     const d = new Date();
@@ -371,6 +372,10 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
 
   const handleCreateFiche = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAuditeur) {
+      alert('Mode lecture seule : le Contrôleur / Auditeur ne peut pas enregistrer de fiche opérationnelle.');
+      return;
+    }
 
     const index = FICHE_KEYS.indexOf(selectedFicheType);
     if (index > 0) {
@@ -610,6 +615,10 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
   };
 
   const handleDeleteFiche = async (id: string) => {
+    if (isAuditeur) {
+      alert('Mode lecture seule : le Contrôleur / Auditeur ne peut pas supprimer une fiche opérationnelle.');
+      return;
+    }
     if (confirm(`Confirmez-vous la suppression de la fiche ${id} ?`)) {
       await db.dailyOperationalSheets.delete(id);
     }

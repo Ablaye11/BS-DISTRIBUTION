@@ -173,6 +173,8 @@ export function App() {
   // ══════════════════════════════════════════════════════════════════
   const allowedTabs = ROLE_ALLOWED_TABS[currentRole] || [];
   const isCurrentTabAllowed = allowedTabs.includes(activeTab);
+  // Utilisateur effectif tenant compte du sélecteur de vue (Directeur / Super Admin)
+  const effectiveUser: User = { ...currentUser, role: currentRole };
 
 
 
@@ -286,28 +288,28 @@ export function App() {
           ) : (
             <>
               {activeTab === 'dashboard' && (
-                <ExecutiveDashboard onNavigateTab={setActiveTab} currentUser={currentUser} />
+                <ExecutiveDashboard onNavigateTab={setActiveTab} currentUser={effectiveUser} />
               )}
               {activeTab === 'notifications' && (
-                <NotificationsAnnoncesModule currentUser={currentUser} onNavigateTab={setActiveTab} />
+                <NotificationsAnnoncesModule currentUser={effectiveUser} onNavigateTab={setActiveTab} />
               )}
               {activeTab === 'stock' && (
-                <StockMatieresPremieresAdditifsModule currentUser={currentUser} />
+                <StockMatieresPremieresAdditifsModule currentUser={effectiveUser} />
               )}
               {activeTab === 'productivite' && (
-                <ProductiviteModule currentUser={currentUser} />
+                <ProductiviteModule currentUser={effectiveUser} />
               )}
               {activeTab === 'produits_finis' && (
-                <StockProduitsFinisModule currentUser={currentUser} />
+                <StockProduitsFinisModule currentUser={effectiveUser} />
               )}
               {activeTab === 'commercial' && (
-                <GestionCommercialeModule currentUser={currentUser} />
+                <GestionCommercialeModule currentUser={effectiveUser} />
               )}
               {activeTab === 'finances' && (
-                <ComptabiliteFinanciereModule currentUser={currentUser} />
+                <ComptabiliteFinanciereModule currentUser={effectiveUser} />
               )}
               {activeTab === 'inventaire' && (
-                <InventaireModule currentUser={currentUser} />
+                <InventaireModule currentUser={effectiveUser} />
               )}
               {activeTab === 'audit_logs' && (
                 <AuditLogModule auditLogs={auditLogs} />
@@ -316,10 +318,10 @@ export function App() {
                 <CahierDesChargesModule />
               )}
               {activeTab === 'users' && (
-                <GestionCollaborateursModule currentUser={currentUser} />
+                <GestionCollaborateursModule currentUser={effectiveUser} />
               )}
               {activeTab === 'parametres' && (
-                <ParametresSystemeModule currentUser={currentUser} />
+                <ParametresSystemeModule currentUser={effectiveUser} />
               )}
             </>
 
@@ -343,7 +345,7 @@ export function App() {
       <DemandeBesoinsModal
         isOpen={showDemandesModal}
         onClose={() => setShowDemandesModal(false)}
-        currentUser={currentUser}
+        currentUser={effectiveUser}
       />
     </div>
   );

@@ -129,7 +129,7 @@ io.on('connection', (socket: Socket) => {
           centralStore[table][recordId] = data;
         }
       } else if (operation === 'DELETE') {
-        const recordId = id || (data && data.id);
+        const recordId = (data && data.id) || id;
         if (recordId && centralStore[table][recordId]) {
           delete centralStore[table][recordId];
         }
@@ -168,8 +168,14 @@ io.on('connection', (socket: Socket) => {
 
         if (operation === 'PUT' && data && (data.id || id)) {
           centralStore[table][data.id || id] = data;
-        } else if (operation === 'DELETE' && (id || data?.id)) {
-          delete centralStore[table][id || data?.id];
+        } else if (operation === 'DELETE' && ((data && data.id) || id)) {
+          delete centralStore[table][(data && data.id) || id];
+        } else if (operation === 'BULK_PUT' && Array.isArray(data)) {
+          data.forEach((item: any) => {
+            if (item && item.id) {
+              centralStore[table][item.id] = item;
+            }
+          });
         }
       });
 

@@ -84,8 +84,8 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Production & TRS',
     sublabel: 'Ligne Shuliy, fiches & audits',
     icon: Gauge,
-    // Chef de production + Direction + Auditeur + Assistante (supervision)
-    roles: ['DIRECTEUR_USINE', 'RESPONSABLE_PRODUCTION', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR', 'ASSISTANTE'],
+    // Chef de production + Direction + Auditeur
+    roles: ['DIRECTEUR_USINE', 'RESPONSABLE_PRODUCTION', 'SUPER_ADMIN', 'CONTROLEUR_AUDITEUR'],
     color: 'text-amber-400',
   },
   {

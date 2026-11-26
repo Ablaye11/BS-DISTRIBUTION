@@ -69,7 +69,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
 
   // ─── Navigation Principale : Vue d'ensemble Globale / Matière Première / Additifs ─
   type MainSectionType = 'VUE_GLOBALE' | 'MATIERE_PREMIERE' | 'ADDITIFS';
-  const [activeSection, setActiveSection] = useState<MainSectionType>('VUE_GLOBALE');
+  const [activeSection, setActiveSection] = useState<MainSectionType>(isWorkflowRole ? 'MATIERE_PREMIERE' : 'VUE_GLOBALE');
 
   // Sous-onglets Matière Première (5 onglets incluant Tableau de bord, Entrées/Sorties, Triage, Coûts, et Audits)
   type MpTabType = 'DASHBOARD' | 'ETAT_ET_HISTORIQUE' | 'TRIAGE_EN_COURS' | 'COUT_ET_VALEUR' | 'SORTIES_PRODUCTION' | 'AUDITS' | 'WORKFLOW_BESOINS';
@@ -629,6 +629,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
   // 1. Enregistrement Entrée Matière
   const handleSaveMpEntree = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly || isWorkflowRole) { alert('Action non autorisée pour ce profil.'); return; }
     const qteBrute = Number(mpEntreeForm.quantiteBruteReceptionneeKg);
     const prixKg = mpEntreeMode === 'COLLECTEE' && collecteType === 'GRATUITE' ? 0 : Number(mpEntreeForm.prixUnitaireKg);
     const transportFCFA = mpEntreeForm.priseEnChargeTransport ? Number(mpEntreeForm.coutTransportFCFA) : 0;
@@ -851,6 +852,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
   // 3. Enregistrement Sortie Matière vers Pulpeur / Production
   const handleSaveMpSortie = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly || isWorkflowRole) { alert('Action non autorisée pour ce profil.'); return; }
     const qteKg = Number(mpSortieForm.quantiteKg);
 
     if (cartonExploitableStock && cartonExploitableStock.stockActuel < qteKg) {
@@ -930,6 +932,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
   // 1. Entrée Achat Additif
   const handleSaveAdditifEntree = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly || isWorkflowRole) { alert('Action non autorisée pour ce profil.'); return; }
     if (!currentAdditif) return;
 
     const qte = Number(additifEntreeForm.quantite);
@@ -993,6 +996,7 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
   // 2. Sortie Additif vers Production
   const handleSaveAdditifSortie = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly || isWorkflowRole) { alert('Action non autorisée pour ce profil.'); return; }
     if (!currentAdditif) return;
 
     const qte = Number(additifSortieForm.quantite);
@@ -1146,15 +1150,22 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
       {/* ── BANDEAU DE RETOUR ET ACTIONS RAPIDES (Uniquement visible dans Matière Première ou Additifs) ── */}
       {activeSection !== 'VUE_GLOBALE' && (
         <div className="bg-white p-3 sm:p-4 rounded-3xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          {/* Bouton Retour élégant vers le Tableau de Bord Global */}
-          <button
-            type="button"
-            onClick={() => setActiveSection('VUE_GLOBALE')}
-            className="px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-black text-xs sm:text-sm flex items-center gap-2 transition-all self-start sm:self-auto cursor-pointer group shadow-xs"
-          >
-            <span className="text-base group-hover:-translate-x-1 transition-transform">←</span>
-            <span>Retour au Tableau de Bord Global</span>
-          </button>
+          {/* Bouton Retour élégant vers le Tableau de Bord Global (masqué pour Assistante/Magasinier) */}
+          {!isWorkflowRole ? (
+            <button
+              type="button"
+              onClick={() => setActiveSection('VUE_GLOBALE')}
+              className="px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-black text-xs sm:text-sm flex items-center gap-2 transition-all self-start sm:self-auto cursor-pointer group shadow-xs"
+            >
+              <span className="text-base group-hover:-translate-x-1 transition-transform">←</span>
+              <span>Retour au Tableau de Bord Global</span>
+            </button>
+          ) : (
+            <div className="px-3.5 py-2 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 font-black text-xs flex items-center gap-2">
+              <Bell className="w-4 h-4 text-amber-600" />
+              <span>Espace Workflow Besoins &amp; Sorties Magasin</span>
+            </div>
+          )}
 
           {/* Titre contextuel & Indicateur de section */}
           <div className="flex items-center gap-2">
@@ -1177,48 +1188,50 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
             )}
           </div>
 
-          {/* Boutons d'Action Rapide Dédiés (+ Entrée / - Sortie) */}
-          <div className="flex items-center gap-2 shrink-0">
-            {activeSection === 'MATIERE_PREMIERE' ? (
-              <div className="grid grid-cols-2 gap-2 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={() => setShowMpSortieModal(true)}
-                  className="px-3.5 py-2.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs"
-                >
-                  <Minus className="w-4 h-4 text-red-500 shrink-0" />
-                  <span>Sortie Pulpeur</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowMpEntreeModal(true)}
-                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95"
-                >
-                  <Plus className="w-4 h-4 shrink-0" />
-                  <span>+ Réception Quai</span>
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={() => setShowAdditifSortieModal(true)}
-                  className="px-3.5 py-2.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs"
-                >
-                  <Minus className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>Expression des Besoins Additifs</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowAdditifEntreeModal(true)}
-                  className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95"
-                >
-                  <Plus className="w-4 h-4 shrink-0" />
-                  <span>+ Achat Additif</span>
-                </button>
-              </div>
-            )}
-          </div>
+          {/* Boutons d'Action Rapide Dédiés (+ Entrée / - Sortie) — masqués en lecture seule et pour Assistante/Magasinier */}
+          {!isReadOnly && !isWorkflowRole && (
+            <div className="flex items-center gap-2 shrink-0">
+              {activeSection === 'MATIERE_PREMIERE' ? (
+                <div className="grid grid-cols-2 gap-2 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => setShowMpSortieModal(true)}
+                    className="px-3.5 py-2.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                  >
+                    <Minus className="w-4 h-4 text-red-500 shrink-0" />
+                    <span>Sortie Pulpeur</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowMpEntreeModal(true)}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95"
+                  >
+                    <Plus className="w-4 h-4 shrink-0" />
+                    <span>+ Réception Quai</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => setShowAdditifSortieModal(true)}
+                    className="px-3.5 py-2.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+                  >
+                    <Minus className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>Expression des Besoins Additifs</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAdditifEntreeModal(true)}
+                    className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95"
+                  >
+                    <Plus className="w-4 h-4 shrink-0" />
+                    <span>+ Achat Additif</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -1780,94 +1793,98 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
 
           {/* ── SOUS-ONGLETS MATIÈRE PREMIÈRE (TABLEAU DE BORD, ACTIVITÉS, AUDITS) ── */}
           <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto no-scrollbar w-full">
-            <button
-              type="button"
-              onClick={() => setActiveMpTab('DASHBOARD')}
-              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeMpTab === 'DASHBOARD'
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-              }`}
-            >
-              <LayoutDashboard className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span>Tableau de Bord</span>
-            </button>
+            {!isWorkflowRole && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActiveMpTab('DASHBOARD')}
+                  className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                    activeMpTab === 'DASHBOARD'
+                      ? 'bg-slate-900 text-white shadow-sm'
+                      : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                  }`}
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>Tableau de Bord</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveMpTab('ETAT_ET_HISTORIQUE')}
-              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeMpTab === 'ETAT_ET_HISTORIQUE'
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-              }`}
-            >
-              <History className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">Entrées / Sorties & Mouvements</span>
-              <span className="sm:hidden">Flux & Mouvements</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveMpTab('ETAT_ET_HISTORIQUE')}
+                  className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                    activeMpTab === 'ETAT_ET_HISTORIQUE'
+                      ? 'bg-slate-900 text-white shadow-sm'
+                      : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                  }`}
+                >
+                  <History className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Entrées / Sorties & Mouvements</span>
+                  <span className="sm:hidden">Flux & Mouvements</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveMpTab('TRIAGE_EN_COURS')}
-              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeMpTab === 'TRIAGE_EN_COURS'
-                  ? 'bg-amber-500 text-slate-950 shadow-md'
-                  : receptionsEnAttenteTri.length > 0 
-                    ? 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200' 
-                    : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-              }`}
-            >
-              <Scissors className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">Tableau 2 : Phase de Triage Obligatoire</span>
-              <span className="sm:hidden">T2 : Triage</span>
-              {receptionsEnAttenteTri.length > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-red-600 text-white font-black animate-pulse shrink-0">
-                  {receptionsEnAttenteTri.length} à trier
-                </span>
-              )}
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveMpTab('TRIAGE_EN_COURS')}
+                  className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                    activeMpTab === 'TRIAGE_EN_COURS'
+                      ? 'bg-amber-500 text-slate-950 shadow-md'
+                      : receptionsEnAttenteTri.length > 0 
+                        ? 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200' 
+                        : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                  }`}
+                >
+                  <Scissors className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Tableau 2 : Phase de Triage Obligatoire</span>
+                  <span className="sm:hidden">T2 : Triage</span>
+                  {receptionsEnAttenteTri.length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-red-600 text-white font-black animate-pulse shrink-0">
+                      {receptionsEnAttenteTri.length} à trier
+                    </span>
+                  )}
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveMpTab('COUT_ET_VALEUR')}
-              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeMpTab === 'COUT_ET_VALEUR'
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-              }`}
-            >
-              <DollarSign className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span className="hidden sm:inline">Tableau 3 : Coût & Valeur du Stock</span>
-              <span className="sm:hidden">T3 : Coût</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveMpTab('COUT_ET_VALEUR')}
+                  className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                    activeMpTab === 'COUT_ET_VALEUR'
+                      ? 'bg-slate-900 text-white shadow-sm'
+                      : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                  }`}
+                >
+                  <DollarSign className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <span className="hidden sm:inline">Tableau 3 : Coût & Valeur du Stock</span>
+                  <span className="sm:hidden">T3 : Coût</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveMpTab('SORTIES_PRODUCTION')}
-              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeMpTab === 'SORTIES_PRODUCTION'
-                  ? 'bg-red-600 text-white shadow-sm'
-                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">Expression de Besoin & Sorties Prod (${materialExitRequests.length})</span>
-              <span className="sm:hidden">Sorties (${materialExitRequests.length})</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveMpTab('SORTIES_PRODUCTION')}
+                  className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                    activeMpTab === 'SORTIES_PRODUCTION'
+                      ? 'bg-red-600 text-white shadow-sm'
+                      : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Expression de Besoin & Sorties Prod ({materialExitRequests.length})</span>
+                  <span className="sm:hidden">Sorties ({materialExitRequests.length})</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveMpTab('AUDITS')}
-              className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeMpTab === 'AUDITS'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>Audits & Traçabilité</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveMpTab('AUDITS')}
+                  className={`px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                    activeMpTab === 'AUDITS'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>Audits & Traçabilité</span>
+                </button>
+              </>
+            )}
 
             {/* Onglet Workflow Besoins — toujours visible (rôles ASSISTANTE et MAGASINIER atterrissent ici en priorité) */}
             <button

@@ -78,7 +78,7 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Côté Droit : Rôle, Notifications, Outils & Déconnexion */}
       <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
         {/* Sélecteur de rôle / Supervision (Directeur & Super Admin) */}
-        {(currentRole === 'DIRECTEUR_USINE' || currentRole === 'SUPER_ADMIN') ? (
+        {(currentUser?.role === 'DIRECTEUR_USINE' || currentUser?.role === 'SUPER_ADMIN') ? (
           <div className="flex items-center gap-1.5 bg-slate-100/80 border border-slate-200 rounded-xl px-2 py-1">
             <span className="text-[10px] text-slate-500 font-black uppercase tracking-wider hidden lg:inline">
               Vue :
@@ -90,7 +90,9 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <option value="DIRECTEUR_USINE">Directeur d'Usine</option>
               <option value="RESPONSABLE_PRODUCTION">Chef Production (TRS)</option>
-              <option value="RESPONSABLE_STOCK">Magasinier (Stock)</option>
+              <option value="RESPONSABLE_STOCK">Responsable Stock</option>
+              <option value="ASSISTANTE">Assistante de Direction</option>
+              <option value="MAGASINIER">Magasinier</option>
               <option value="COMMERCIAL">Commercial (Terrain)</option>
               <option value="RESPONSABLE_COMMERCIAL">Resp. Commercial</option>
               <option value="COMPTABLE">Responsable Finance</option>
@@ -123,21 +125,23 @@ export const Header: React.FC<HeaderProps> = ({
           currentUser={currentUser}
         />
 
-        {/* Bouton Sauvegarde Rapide JSON (Test 12 CDC) */}
-        <button
-          onClick={async () => {
-            try {
-              await downloadBackupFile(currentUser?.name || 'Direction Usine', currentRole);
-            } catch (e) {
-              alert('Erreur lors du téléchargement de la sauvegarde.');
-            }
-          }}
-          className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-bold transition-all shadow-2xs active:scale-95"
-          title="Sauvegarde instantanée : Télécharger l'intégralité de la base de données usine au format JSON"
-        >
-          <Database className="w-3.5 h-3.5 text-emerald-600" />
-          <span>Sauvegarder</span>
-        </button>
+        {/* Bouton Sauvegarde Rapide JSON (Directeur & Super Admin uniquement) */}
+        {(currentRole === 'DIRECTEUR_USINE' || currentRole === 'SUPER_ADMIN') && (
+          <button
+            onClick={async () => {
+              try {
+                await downloadBackupFile(currentUser?.name || 'Direction Usine', currentRole);
+              } catch (e) {
+                alert('Erreur lors du téléchargement de la sauvegarde.');
+              }
+            }}
+            className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-bold transition-all shadow-2xs active:scale-95"
+            title="Sauvegarde instantanée : Télécharger l'intégralité de la base de données usine au format JSON"
+          >
+            <Database className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Sauvegarder</span>
+          </button>
+        )}
 
         {/* Bouton Manuel Utilisateur & Guide Opérationnel */}
         <a

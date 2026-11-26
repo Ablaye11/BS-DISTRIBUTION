@@ -168,6 +168,28 @@ export const DemandeBesoinsModal: React.FC<DemandeBesoinsModalProps> = ({
     const info = livraisonInfo[req.id] || { receptionnePar: req.demandeurNom, obs: '' };
     const bonNum = `BS-${dateStr.replace(/-/g, '')}-${req.numeroDemande.split('-').pop() || '01'}`;
 
+    // 1. Déduire réellement le stock physique et enregistrer le mouvement de sortie
+    const mp = await db.rawMaterials.get(req.mpId);
+    if (mp) {
+      const nouveauStock = Math.max(0, Number((mp.stockActuel - req.quantiteKgDemandee).toFixed(2)));
+      await db.rawMaterials.update(req.mpId, { stockActuel: nouveauStock });
+      await db.stockMovements.add({
+        id: `mvt-sortie-prod-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        date: dateStr,
+        heure: heureStr,
+        type: 'SORTIE_PULPEUR',
+        articleType: 'MATIERE_PREMIERE',
+        articleId: req.mpId,
+        articleNom: req.mpNom,
+        quantite: req.quantiteKgDemandee,
+        unite: mp.unite,
+        referenceLot: bonNum,
+        motif: `Livraison production (${req.numeroDemande}) - Validée par ${req.valideeParAssistante || 'Assistante'}`,
+        responsable: magasinierNom
+      });
+    }
+
+    // 2. Mettre à jour la demande
     await db.materialExitRequests.update(req.id, {
       statut: 'APPROUVEE_DESTOCKEE',
       autorisePar: magasinierNom,

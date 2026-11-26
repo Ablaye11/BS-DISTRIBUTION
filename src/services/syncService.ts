@@ -325,7 +325,7 @@ class CloudSyncService {
       if (mutation.operation === 'PUT' && mutation.data) {
         await table.put(mutation.data);
       } else if (mutation.operation === 'DELETE') {
-        const idToDelete = mutation.id || mutation.data?.id;
+        const idToDelete = mutation.data?.id || mutation.id;
         if (idToDelete) {
           await table.delete(idToDelete);
         }

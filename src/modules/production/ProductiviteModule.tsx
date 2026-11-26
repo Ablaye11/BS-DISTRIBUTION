@@ -34,6 +34,7 @@ interface ProductiviteModuleProps {
 export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentUser }) => {
   const { currentTheme } = useTheme();
   const isChefProduction = currentUser?.role === 'RESPONSABLE_PRODUCTION';
+  const isAuditeur = currentUser?.role === 'CONTROLEUR_AUDITEUR';
   // STRICT : Seule l'Assistante valide les Expressions des Besoins
   const isAssistante = currentUser?.role === 'ASSISTANTE';
 
@@ -544,6 +545,10 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
 
   // ── Sauvegarde et cycle de validation (CDC 5.1 & 5.2) ──────────────
   const handleSaveShift = async (targetStatus: 'BROUILLON' | 'SOUMIS_VALIDATION' | 'VALIDE') => {
+    if (isAuditeur) {
+      alert('Mode lecture seule : le Contrôleur / Auditeur ne peut pas modifier ou valider les données de production.');
+      return;
+    }
     setFormError(null);
 
     const total = Number(newShift.quantiteTotaleFabriquee) || 0;
@@ -740,6 +745,10 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
 
   // Validation d'une fiche existante depuis la liste
   const handleValidateExistingShift = async (shift: ProductionShiftRecord) => {
+    if (isAuditeur) {
+      alert('Mode lecture seule : le Contrôleur / Auditeur ne peut pas valider un rapport de production.');
+      return;
+    }
     const prod = products.find(p => p.id === shift.produitId) || products[0];
     const conforme = shift.alvéolesConformes;
     const fardeaux = Math.floor(conforme / (prod?.quantiteParFardeau || 100));

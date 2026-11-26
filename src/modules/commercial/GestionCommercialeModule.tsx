@@ -33,13 +33,17 @@ export const GestionCommercialeModule: React.FC<GestionCommercialeModuleProps> =
   const isRespCommercial  = currentUser?.role === 'RESPONSABLE_COMMERCIAL';
   const isComptable       = currentUser?.role === 'COMPTABLE';
   const isAuditeur        = currentUser?.role === 'CONTROLEUR_AUDITEUR';
+  // Peut créer une commande : Agent Commercial, Resp. Commercial, Directeur, Admin (pas Comptable ni Auditeur)
+  const canCreateOrder    = !isComptable && !isAuditeur;
   // Peut valider un BL/commande : Resp. Commercial, Directeur, Admin uniquement
   const canValidateBL     = !isAgentCommercial && !isComptable && !isAuditeur;
   // Peut encaisser un paiement : Comptable, Directeur, Admin
   const canEncaiss        = isComptable || (!isAgentCommercial && !isRespCommercial && !isAuditeur);
   // Peut créer un contrat : Resp. Commercial, Directeur, Admin
   const canCreateContract = !isAgentCommercial && !isComptable && !isAuditeur;
-  // Mode lecture seule global (Auditeur + Comptable sur onglets non-finance)
+  // Peut créer/importer un client ou confirmer livraison : Commerciaux, Direction, Admin (pas Comptable ni Auditeur)
+  const canManageClients  = !isComptable && !isAuditeur;
+  // Mode lecture seule global (Auditeur)
   const isReadOnly        = isAuditeur;
   const clients = useLiveQuery(() => db.clients.toArray()) || [];
   const invoices = useLiveQuery(() => db.invoices.orderBy('date').reverse().toArray()) || [];
@@ -866,6 +870,7 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
 
         <div className="flex flex-wrap items-center gap-2">
           <ExportPdfButton onExport={() => exportCommercialPdf(currentTheme.hex)} />
+        {canCreateOrder && (
           <button
             onClick={() => {
               if (clients.length > 0 && !orderClientId) setOrderClientId(clients[0].id);
@@ -876,6 +881,8 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
             <Plus className="w-4 h-4" />
             Nouvelle Commande
           </button>
+        )}
+        {canManageClients && (
           <button
             onClick={() => setShowNewClientModal(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs border border-slate-600 transition-all active:scale-95 shrink-0"
@@ -883,6 +890,7 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
             <Building className="w-4 h-4" />
             Nouveau Client B2B
           </button>
+        )}
         </div>
       </div>
 
@@ -1381,22 +1389,26 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                     Voir Usine sur Google Maps
                     <ExternalLink className="w-3 h-3 opacity-70" />
                   </a>
-                  <button
-                    type="button"
-                    onClick={() => setShowImportClientsModal(true)}
-                    className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 border border-indigo-500/30 text-xs font-bold transition-all"
-                  >
-                    <Upload className="w-4 h-4 text-indigo-400" />
-                    Importer CSV
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowNewClientModal(true)}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shadow-lg transition-all active:scale-95"
-                  >
-                    <Plus className="w-4 h-4 text-slate-950" />
-                    Nouveau Client B2B
-                  </button>
+                  {canManageClients && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setShowImportClientsModal(true)}
+                        className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 border border-indigo-500/30 text-xs font-bold transition-all"
+                      >
+                        <Upload className="w-4 h-4 text-indigo-400" />
+                        Importer CSV
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowNewClientModal(true)}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shadow-lg transition-all active:scale-95"
+                      >
+                        <Plus className="w-4 h-4 text-slate-950" />
+                        Nouveau Client B2B
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -2631,14 +2643,18 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                               BL A4
                             </button>
                             {dl.statut !== 'LIVREE' ? (
-                              <button
-                                onClick={() => handleConfirmDelivery(dl)}
-                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] inline-flex items-center gap-1 shadow-xs active:scale-95 transition-all"
-                                title="Confirmer la réception par le client"
-                              >
-                                <CheckCircle2 className="w-3 h-3" />
-                                Livré
-                              </button>
+                              canManageClients ? (
+                                <button
+                                  onClick={() => handleConfirmDelivery(dl)}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] inline-flex items-center gap-1 shadow-xs active:scale-95 transition-all"
+                                  title="Confirmer la réception par le client"
+                                >
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  Livré
+                                </button>
+                              ) : (
+                                <span className="text-[10px] text-amber-600 font-bold">En cours</span>
+                              )
                             ) : (
                               <span className="text-[10px] text-emerald-600 font-bold">
                                 ✓ {dl.dateLivraisonEffective || 'Réceptionné'}
@@ -3120,12 +3136,12 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                 </button>
                 <button
                   type="submit"
-                  disabled={!canValidateBL}
-                  title={!canValidateBL ? 'Réservé au Responsable Commercial ou à la Direction' : ''}
-                  className={`px-5 py-2.5 text-xs font-bold rounded-lg shadow-md transition-all active:scale-95 flex items-center gap-1.5 ${canValidateBL ? 'text-slate-950 bg-amber-500 hover:bg-amber-400' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}
+                  disabled={!canCreateOrder}
+                  title={!canCreateOrder ? 'Mode lecture seule (Auditeur / Comptable)' : ''}
+                  className={`px-5 py-2.5 text-xs font-bold rounded-lg shadow-md transition-all active:scale-95 flex items-center gap-1.5 ${canCreateOrder ? 'text-slate-950 bg-amber-500 hover:bg-amber-400' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}
                 >
-                  {!canValidateBL && <Lock className="w-3.5 h-3.5" />}
-                  Valider la Commande &amp; Générer BL
+                  {!canCreateOrder && <Lock className="w-3.5 h-3.5" />}
+                  {canValidateBL ? 'Valider la Commande & Générer BL' : 'Enregistrer la Commande'}
                 </button>
               </div>
             </form>
