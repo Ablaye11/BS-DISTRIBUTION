@@ -832,6 +832,10 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
 
   const handleSaveQC = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAuditeur) {
+      alert('Mode lecture seule : le Contrôleur / Auditeur ne peut pas enregistrer de contrôle qualité.');
+      return;
+    }
     const tauxRebut = newQC.quantiteControlee > 0 
       ? Number(((newQC.quantiteRejetee / newQC.quantiteControlee) * 100).toFixed(2))
       : 0;
@@ -907,6 +911,10 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
 
   const handleSaveIncident = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAuditeur) {
+      alert('Mode lecture seule : le Contrôleur / Auditeur ne peut pas déclarer d\'incident machine.');
+      return;
+    }
     // Calcul de la durée en minutes et heures
     const [hD, mD] = newIncident.heureDebut.split(':').map(Number);
     const [hF, mF] = newIncident.heureFin.split(':').map(Number);
@@ -975,6 +983,10 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
   // ── Handler Soumission Expression des Besoins (Étape 2) ──
   const handleCreateExpressionBesoin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAuditeur) {
+      alert('Mode lecture seule : le Contrôleur / Auditeur ne peut pas émettre d\'expression de besoins.');
+      return;
+    }
     try {
       const now = new Date();
       const currentDateStr = now.toISOString().slice(0, 10);
@@ -1385,16 +1397,22 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
               tauxDefauts: `${defMoy.toFixed(1)}%`,
             });
           }} />
-          <button
-            onClick={() => {
-              applyScenarioTest1();
-              setShowShiftModal(true);
-            }}
-            className="px-4 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-all shadow-md active:scale-95 flex items-center gap-1.5 shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            Nouvelle Fiche de Production
-          </button>
+          {isAuditeur ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-100 text-slate-600 font-bold text-xs border border-slate-200 shrink-0">
+              <Lock className="w-3.5 h-3.5" /> Lecture Seule
+            </span>
+          ) : (
+            <button
+              onClick={() => {
+                applyScenarioTest1();
+                setShowShiftModal(true);
+              }}
+              className="px-4 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition-all shadow-md active:scale-95 flex items-center gap-1.5 shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              Nouvelle Fiche de Production
+            </button>
+          )}
         </div>
       </div>
 
