@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, INITIAL_FACTORY_USERS } from '../../db/database';
 import { User } from '../../types';
+import { cloudSyncService } from '../../services/syncService';
 import { Lock, Mail, Eye, EyeOff, Factory, AlertCircle, User as UserIcon, HelpCircle } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 
@@ -24,8 +25,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const [attempts, setAttempts] = useState(0);
   const [showDemoList, setShowDemoList] = useState(false);
 
-  // Soumission du formulaire
-  const handleDirectSubmit = (e: React.FormEvent) => {
+  // Soumission du formulaire (Authentification serveur JWT prioritaire + fallback hors-ligne PWA)
+  const handleDirectSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
@@ -37,55 +38,88 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
     setLoading(true);
 
-    setTimeout(async () => {
-      // Recherche de l'utilisateur par email, nom ou préfixe de rôle
-      const matchedUser = usersList.find(u =>
-        u.email.toLowerCase() === cleanId ||
-        u.name.toLowerCase() === cleanId ||
-        u.role.toLowerCase() === cleanId ||
-        u.email.split('@')[0].toLowerCase() === cleanId
-      );
+    // 1. Tentative d'authentification réelle côté serveur (JWT + bcrypt)
+    try {
+      const serverUrl = cloudSyncService.getServerUrl();
+      const response = await fetch(`${serverUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifiant: cleanId, password })
+      });
 
-      if (!matchedUser) {
-        setLoading(false);
-        setError('Identifiant ou email introuvable dans le système usine.');
-        return;
-      }
-
-      // Vérification compte suspendu
-      if (matchedUser.actif === false) {
-        setLoading(false);
-        setError('Ce compte collaborateur est suspendu. Veuillez contacter la direction d\'usine.');
-        return;
-      }
-
-      if (password === matchedUser.password) {
-        setLoading(false);
-        // Mise à jour date dernier accès
-        try {
-          await db.users.update(matchedUser.id, { dernierAcces: new Date().toISOString().split('T')[0] });
-        } catch (_) {}
-
-        onLoginSuccess({
-          id: matchedUser.id,
-          name: matchedUser.name,
-          email: matchedUser.email,
-          role: matchedUser.role,
-          phone: matchedUser.phone,
-          department: matchedUser.department,
-          actif: matchedUser.actif
-        });
-      } else {
+      if (response.ok) {
+        const data = await response.json();
+        if (data?.token && data?.user) {
+          cloudSyncService.setAuthToken(data.token);
+          try {
+            await db.users.put({ ...data.user });
+          } catch (_) {}
+          setLoading(false);
+          onLoginSuccess(data.user);
+          return;
+        }
+      } else if (response.status === 401 || response.status === 403 || response.status === 400) {
+        const errBody = await response.json().catch(() => ({}));
         const newAttempts = attempts + 1;
         setAttempts(newAttempts);
         setError(
-          newAttempts >= 3
-            ? 'Trop de tentatives. Contactez l\'administrateur de l\'usine.'
-            : `Mot de passe incorrect (${newAttempts}/3 tentative${newAttempts > 1 ? 's' : ''})`
+          errBody?.error ||
+            (newAttempts >= 3
+              ? "Trop de tentatives. Contactez l'administrateur de l'usine."
+              : `Identifiants incorrects (${newAttempts}/3 tentative${newAttempts > 1 ? 's' : ''})`)
         );
         setLoading(false);
+        return;
       }
-    }, 450);
+    } catch {
+      // Serveur inaccessible → bascule mode hors-ligne local (PWA)
+    }
+
+    // 2. Fallback mode hors-ligne (Dexie local)
+    const matchedUser = usersList.find(u =>
+      u.email.toLowerCase() === cleanId ||
+      u.name.toLowerCase() === cleanId ||
+      u.role.toLowerCase() === cleanId ||
+      u.email.split('@')[0].toLowerCase() === cleanId
+    );
+
+    if (!matchedUser) {
+      setLoading(false);
+      setError('Identifiant ou email introuvable dans le système usine.');
+      return;
+    }
+
+    if (matchedUser.actif === false) {
+      setLoading(false);
+      setError("Ce compte collaborateur est suspendu. Veuillez contacter la direction d'usine.");
+      return;
+    }
+
+    if (password === matchedUser.password) {
+      setLoading(false);
+      try {
+        await db.users.update(matchedUser.id, { dernierAcces: new Date().toISOString().split('T')[0] });
+      } catch (_) {}
+
+      onLoginSuccess({
+        id: matchedUser.id,
+        name: matchedUser.name,
+        email: matchedUser.email,
+        role: matchedUser.role,
+        phone: matchedUser.phone,
+        department: matchedUser.department,
+        actif: matchedUser.actif
+      });
+    } else {
+      const newAttempts = attempts + 1;
+      setAttempts(newAttempts);
+      setError(
+        newAttempts >= 3
+          ? "Trop de tentatives. Contactez l'administrateur de l'usine."
+          : `Mot de passe incorrect (${newAttempts}/3 tentative${newAttempts > 1 ? 's' : ''})`
+      );
+      setLoading(false);
+    }
   };
 
   // Pré-remplissage rapide en mode démo

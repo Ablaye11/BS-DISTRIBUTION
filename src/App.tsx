@@ -24,6 +24,7 @@ import { ParametresSystemeModule } from './modules/settings/ParametresSystemeMod
 import { NotificationsAnnoncesModule } from './modules/notifications/NotificationsAnnoncesModule';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { DemandeBesoinsModal } from './components/common/DemandeBesoinsModal';
+import { cloudSyncService } from './services/syncService';
 
 // Définition stricte des accès par rôle — Matrice approuvée BS Alvéoles
 const ROLE_ALLOWED_TABS: Record<UserRole, ModuleTab[]> = {
@@ -112,6 +113,7 @@ export function App() {
 
   // ── Déconnexion → retour à l'écran de login ──────────────────────
   const handleLogout = () => {
+    cloudSyncService.clearAuthToken();
     setCurrentUser(null);
     setIsMobileMenuOpen(false);
   };

@@ -1,110 +1,123 @@
+import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import http from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import cors from 'cors';
-import fs from 'fs';
-import path from 'path';
+import {
+  store,
+  SyncMutation,
+  sanitizeRecord,
+  ALLOWED_TABLES
+} from './db';
+import {
+  signAuthToken,
+  verifyAuthToken,
+  verifyUserPassword,
+  hashPassword,
+  requireAuth,
+  safeUser
+} from './auth';
 
 const app = express();
 const server = http.createServer(app as any);
-const PORT = process.env.PORT || 5000;
+const PORT = Number(process.env.PORT || 5000);
+const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';
+const REQUIRE_AUTH =
+  process.env.REQUIRE_AUTH_FOR_SYNC === 'true' ||
+  process.env.NODE_ENV === 'production';
 
-// Configuration CORS pour autoriser l'accès depuis n'importe quel appareil / domaine
-app.use(cors({
-  origin: '*',
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
-}));
+// Configuration CORS
+app.use(
+  cors({
+    origin: CORS_ORIGIN === '*' ? '*' : CORS_ORIGIN.split(',').map(s => s.trim()),
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']
+  })
+);
 app.use((express as any).json({ limit: '50mb' }));
 
 // Initialisation de Socket.io pour la synchronisation temps réel
 const io = new SocketIOServer(server, {
   cors: {
-    origin: '*',
+    origin: CORS_ORIGIN === '*' ? '*' : CORS_ORIGIN.split(',').map(s => s.trim()),
     methods: ['GET', 'POST']
   },
-  maxHttpBufferSize: 1e8 // 100 Mo max pour synchroniser des pièces jointes ou fiches
+  maxHttpBufferSize: 1e8
 });
-
-// Emplacement du stockage persistant centralisé
-const DATA_DIR = path.resolve(__dirname, '../data');
-const STORE_FILE = path.join(DATA_DIR, 'sync_store.json');
-
-// Interface des mutations temps réel
-export interface SyncMutation {
-  id: string;
-  table: string;
-  operation: 'PUT' | 'DELETE' | 'BULK_PUT';
-  data: any;
-  timestamp: number;
-  clientId: string;
-  userNom?: string;
-  userRole?: string;
-}
-
-// État mémoire de la base de données centrale
-let centralStore: Record<string, Record<string, any>> = {};
-
-// Chargement du store depuis le disque au démarrage
-function loadStoreFromDisk() {
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    if (fs.existsSync(STORE_FILE)) {
-      const raw = fs.readFileSync(STORE_FILE, 'utf-8');
-      centralStore = JSON.parse(raw);
-      console.log(`📦 [Sync Server] Données centrales chargées depuis ${STORE_FILE} (${Object.keys(centralStore).length} tables).`);
-    } else {
-      console.log(`ℹ️ [Sync Server] Aucune donnée existante, démarrage avec store vierge.`);
-      centralStore = {};
-    }
-  } catch (err) {
-    console.error(`❌ [Sync Server] Erreur lors du chargement de sync_store.json:`, err);
-    centralStore = {};
-  }
-}
-
-// Sauvegarde debouncée sur disque pour préserver les performances
-let saveTimeout: NodeJS.Timeout | null = null;
-function persistStoreToDisk() {
-  if (saveTimeout) clearTimeout(saveTimeout);
-  saveTimeout = setTimeout(() => {
-    try {
-      if (!fs.existsSync(DATA_DIR)) {
-        fs.mkdirSync(DATA_DIR, { recursive: true });
-      }
-      fs.writeFileSync(STORE_FILE, JSON.stringify(centralStore, null, 2), 'utf-8');
-    } catch (err) {
-      console.error(`❌ [Sync Server] Erreur lors de la sauvegarde sur disque:`, err);
-    }
-  }, 400);
-}
-
-loadStoreFromDisk();
 
 // Compteur des utilisateurs connectés en direct
 let activeClientsCount = 0;
 
+// Hash automatique des mots de passe en clair lors d'une mutation `users`
+async function prepareMutationForStorage(mutation: SyncMutation): Promise<SyncMutation> {
+  if (mutation.table === 'users' && mutation.operation === 'PUT' && mutation.data?.password) {
+    const pwd = String(mutation.data.password);
+    if (!pwd.startsWith('$2')) {
+      const hashed = await hashPassword(pwd);
+      const { password, ...rest } = mutation.data;
+      return {
+        ...mutation,
+        data: { ...rest, passwordHash: hashed }
+      };
+    }
+  }
+  return mutation;
+}
+
+function sanitizeMutationForBroadcast(mutation: SyncMutation): SyncMutation {
+  if (mutation.table !== 'users') return mutation;
+  if (mutation.operation === 'PUT' && mutation.data) {
+    return { ...mutation, data: sanitizeRecord('users', mutation.data) };
+  }
+  if (mutation.operation === 'BULK_PUT' && Array.isArray(mutation.data)) {
+    return {
+      ...mutation,
+      data: mutation.data.map((u: any) => sanitizeRecord('users', u))
+    };
+  }
+  return mutation;
+}
+
+// Authentification JWT lors du handshake Socket.io
+io.use((socket, next) => {
+  const token = (socket.handshake.auth as any)?.token as string | undefined;
+  if (token) {
+    const payload = verifyAuthToken(token);
+    if (payload) {
+      socket.data.authUser = payload;
+      return next();
+    }
+    if (REQUIRE_AUTH) {
+      return next(new Error('Token JWT invalide ou expiré.'));
+    }
+  } else if (REQUIRE_AUTH) {
+    return next(new Error('Authentification JWT requise pour la synchronisation.'));
+  }
+  return next();
+});
+
 io.on('connection', (socket: Socket) => {
   activeClientsCount++;
-  console.log(`🔌 [WebSocket] Nouveau client connecté: ${socket.id} (Total actifs: ${activeClientsCount})`);
+  const authLabel = socket.data.authUser
+    ? `${socket.data.authUser.name} (${socket.data.authUser.role})`
+    : 'non-authentifié (mode local)';
+  console.log(`🔌 [WebSocket] Client connecté: ${socket.id} — ${authLabel} (Actifs: ${activeClientsCount})`);
 
-  // Informer le nouveau client
   socket.emit('sync:welcome', {
     serverTime: Date.now(),
     clientId: socket.id,
     activeClientsCount,
-    tablesCount: Object.keys(centralStore).length
+    tablesCount: store.getTablesCount(),
+    storageMode: store.mode
   });
 
-  // Notifier tous les clients du nouveau nombre d'utilisateurs connectés
   io.emit('sync:clients_count', { count: activeClientsCount });
 
-  // 1. Demande d'état complet (quand un appareil démarre ou se reconnecte)
+  // 1. Demande d'état complet (jamais de mots de passe / hashes envoyés)
   socket.on('sync:pull_all', (ackCallback?: (response: any) => void) => {
     const payload = {
       serverTime: Date.now(),
-      data: centralStore
+      data: store.getAll(true),
+      storageMode: store.mode
     };
     if (typeof ackCallback === 'function') {
       ackCallback(payload);
@@ -113,127 +126,230 @@ io.on('connection', (socket: Socket) => {
     }
   });
 
-  // 2. Réception d'une mutation unitaire émise par un appareil
-  socket.on('sync:push_mutation', (mutation: SyncMutation, ackCallback?: (res: any) => void) => {
+  // 2. Mutation unitaire temps réel
+  socket.on('sync:push_mutation', async (mutation: SyncMutation, ackCallback?: (res: any) => void) => {
     try {
-      if (!mutation || !mutation.table) return;
-
-      const { table, operation, data, id } = mutation;
-      if (!centralStore[table]) {
-        centralStore[table] = {};
+      if (!mutation || !mutation.table || !ALLOWED_TABLES.has(mutation.table)) {
+        if (typeof ackCallback === 'function') {
+          ackCallback({ status: 'ERROR', error: 'Table non autorisée ou mutation invalide.' });
+        }
+        return;
       }
 
-      if (operation === 'PUT' && data) {
-        const recordId = data.id || id;
-        if (recordId) {
-          centralStore[table][recordId] = data;
-        }
-      } else if (operation === 'DELETE') {
-        const recordId = (data && data.id) || id;
-        if (recordId && centralStore[table][recordId]) {
-          delete centralStore[table][recordId];
-        }
-      } else if (operation === 'BULK_PUT' && Array.isArray(data)) {
-        data.forEach(item => {
-          if (item && item.id) {
-            centralStore[table][item.id] = item;
-          }
-        });
-      }
+      const authUser = socket.data.authUser;
+      const prepared = await prepareMutationForStorage({
+        ...mutation,
+        userNom: mutation.userNom || authUser?.name,
+        userRole: mutation.userRole || authUser?.role
+      });
 
-      persistStoreToDisk();
+      await store.applyMutation(prepared);
 
-      // DIFFUSION INSTANTANÉE À TOUS LES AUTRES APPAREILS CONNECTÉS
-      socket.broadcast.emit('sync:broadcast_mutation', mutation);
+      // Diffusion instantanée aux autres appareils (sans secrets)
+      socket.broadcast.emit('sync:broadcast_mutation', sanitizeMutationForBroadcast(prepared));
 
       if (typeof ackCallback === 'function') {
         ackCallback({ status: 'OK', mutationId: mutation.id });
       }
     } catch (err: any) {
-      console.error(`❌ [Sync Server] Erreur traitement mutation:`, err);
+      console.error('❌ [Sync Server] Erreur mutation:', err);
       if (typeof ackCallback === 'function') {
         ackCallback({ status: 'ERROR', error: err?.message });
       }
     }
   });
 
-  // 3. Réception d'un lot de mutations en vrac (post-retour de connexion offline)
-  socket.on('sync:batch_push', (mutations: SyncMutation[], ackCallback?: (res: any) => void) => {
+  // 3. Lot de mutations (retour de connexion offline)
+  socket.on('sync:batch_push', async (mutations: SyncMutation[], ackCallback?: (res: any) => void) => {
     try {
       if (!Array.isArray(mutations)) return;
 
-      mutations.forEach(mut => {
-        const { table, operation, data, id } = mut;
-        if (!centralStore[table]) centralStore[table] = {};
+      const authUser = socket.data.authUser;
+      const sanitizedBatch: SyncMutation[] = [];
 
-        if (operation === 'PUT' && data && (data.id || id)) {
-          centralStore[table][data.id || id] = data;
-        } else if (operation === 'DELETE' && ((data && data.id) || id)) {
-          delete centralStore[table][(data && data.id) || id];
-        } else if (operation === 'BULK_PUT' && Array.isArray(data)) {
-          data.forEach((item: any) => {
-            if (item && item.id) {
-              centralStore[table][item.id] = item;
-            }
-          });
-        }
-      });
+      for (const mut of mutations) {
+        if (!mut || !mut.table || !ALLOWED_TABLES.has(mut.table)) continue;
+        const prepared = await prepareMutationForStorage({
+          ...mut,
+          userNom: mut.userNom || authUser?.name,
+          userRole: mut.userRole || authUser?.role
+        });
+        await store.applyMutation(prepared);
+        sanitizedBatch.push(sanitizeMutationForBroadcast(prepared));
+      }
 
-      persistStoreToDisk();
-
-      // Diffuser le batch aux autres
-      socket.broadcast.emit('sync:broadcast_batch', mutations);
+      socket.broadcast.emit('sync:broadcast_batch', sanitizedBatch);
 
       if (typeof ackCallback === 'function') {
-        ackCallback({ status: 'OK', processedCount: mutations.length });
+        ackCallback({ status: 'OK', processedCount: sanitizedBatch.length });
       }
     } catch (err: any) {
-      console.error(`❌ [Sync Server] Erreur batch push:`, err);
+      console.error('❌ [Sync Server] Erreur batch push:', err);
       if (typeof ackCallback === 'function') {
         ackCallback({ status: 'ERROR', error: err?.message });
       }
     }
   });
 
-  // Déconnexion
   socket.on('disconnect', () => {
     activeClientsCount = Math.max(0, activeClientsCount - 1);
-    console.log(`🔌 [WebSocket] Client déconnecté: ${socket.id} (Restants: ${activeClientsCount})`);
+    console.log(`🔌 [WebSocket] Client déconnecté: ${socket.id} (Actifs: ${activeClientsCount})`);
     io.emit('sync:clients_count', { count: activeClientsCount });
   });
 });
 
-// ─── ENDPOINTS REST HTTP ─────────────────────────────────────────────────────
+// ─── Routes REST ──────────────────────────────────────────────────────────────
 
-// Health Check pour sondes Cloud (Render, Railway, Fly, VPS)
-app.get('/api/health', (req: Request, res: Response) => {
+app.get('/api/health', (_req: Request, res: Response) => {
   res.json({
-    status: 'ONLINE',
-    system: 'BS ALVÉOLES DU SÉNÉGAL SARL — Cloud Sync Hub',
-    version: '2.0.0',
-    mode: 'CLOUD_REALTIME_SYNC',
+    status: 'ok',
+    service: 'BS ALVÉOLES Cloud Sync Server',
+    storageMode: store.mode,
+    authRequired: REQUIRE_AUTH,
     activeClientsCount,
-    tablesCount: Object.keys(centralStore).length,
-    timestamp: new Date().toISOString()
+    tablesCount: store.getTablesCount(),
+    serverTime: new Date().toISOString()
   });
 });
 
-// Récupération complète de toutes les tables en JSON (REST fallback)
-app.get('/api/sync/state', (req: Request, res: Response) => {
+// Authentification réelle côté serveur (JWT + bcrypt)
+app.post('/api/auth/login', async (req: Request, res: Response) => {
+  try {
+    const identifiant = String(req.body?.identifiant || req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+
+    if (!identifiant || !password) {
+      return res.status(400).json({ error: 'Veuillez renseigner votre identifiant et votre mot de passe.' });
+    }
+
+    const usersMap = store.getTable('users');
+    const usersList = Object.values(usersMap);
+
+    const matchedUser: any = usersList.find((u: any) =>
+      u &&
+      (String(u.email || '').toLowerCase() === identifiant ||
+        String(u.name || '').toLowerCase() === identifiant ||
+        String(u.role || '').toLowerCase() === identifiant ||
+        String(u.email || '').split('@')[0].toLowerCase() === identifiant)
+    );
+
+    if (!matchedUser) {
+      return res.status(401).json({ error: 'Identifiant ou email introuvable dans le système usine.' });
+    }
+
+    if (matchedUser.actif === false) {
+      return res.status(403).json({ error: "Ce compte collaborateur est suspendu. Veuillez contacter la direction d'usine." });
+    }
+
+    const valid = await verifyUserPassword(matchedUser, password);
+    if (!valid) {
+      return res.status(401).json({ error: 'Mot de passe incorrect.' });
+    }
+
+    // Migration transparente : hasher automatiquement si encore en clair
+    const updatedUser = {
+      ...matchedUser,
+      dernierAcces: new Date().toISOString().split('T')[0]
+    };
+    if (!updatedUser.passwordHash && updatedUser.password && !String(updatedUser.password).startsWith('$2')) {
+      updatedUser.passwordHash = await hashPassword(String(updatedUser.password));
+      delete updatedUser.password;
+    }
+
+    await store.applyMutation({
+      id: `login-access-${Date.now()}`,
+      table: 'users',
+      operation: 'PUT',
+      data: updatedUser,
+      timestamp: Date.now(),
+      clientId: 'server-auth',
+      userNom: updatedUser.name,
+      userRole: updatedUser.role
+    });
+
+    const token = signAuthToken(updatedUser);
+    return res.json({
+      token,
+      user: safeUser(updatedUser),
+      storageMode: store.mode
+    });
+  } catch (err: any) {
+    console.error('❌ [Auth] Erreur login:', err);
+    return res.status(500).json({ error: 'Erreur interne lors de la connexion.' });
+  }
+});
+
+// Vérification de session courante
+app.get('/api/auth/me', requireAuth, (req: Request, res: Response) => {
+  const payload = (req as any).authUser;
+  const user = store.getTable('users')[payload.userId];
+  if (!user) {
+    return res.status(404).json({ error: 'Utilisateur introuvable.' });
+  }
+  return res.json({ user: safeUser(user) });
+});
+
+// État complet synchronisé (PROTÉGÉ par JWT, sans mots de passe)
+app.get('/api/sync/state', requireAuth, (_req: Request, res: Response) => {
   res.json({
     serverTime: Date.now(),
-    data: centralStore
+    storageMode: store.mode,
+    data: store.getAll(true)
   });
 });
 
-// Sauvegarde manuelle forcée
-app.post('/api/sync/persist', (req: Request, res: Response) => {
-  persistStoreToDisk();
-  res.json({ status: 'PERSISTED', timestamp: new Date().toISOString() });
+// Push REST de secours (PROTÉGÉ par JWT)
+app.post('/api/sync/push', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const authUser = (req as any).authUser;
+    const rawMutations: SyncMutation[] = Array.isArray(req.body?.mutations)
+      ? req.body.mutations
+      : req.body?.table
+      ? [req.body]
+      : [];
+
+    let processed = 0;
+    for (const mut of rawMutations) {
+      if (!mut?.table || !ALLOWED_TABLES.has(mut.table)) continue;
+      const prepared = await prepareMutationForStorage({
+        ...mut,
+        userNom: mut.userNom || authUser?.name,
+        userRole: mut.userRole || authUser?.role
+      });
+      await store.applyMutation(prepared);
+      io.emit('sync:broadcast_mutation', sanitizeMutationForBroadcast(prepared));
+      processed++;
+    }
+
+    return res.json({ status: 'OK', processedCount: processed });
+  } catch (err: any) {
+    console.error('❌ [Sync REST] Erreur push:', err);
+    return res.status(500).json({ error: err?.message || 'Erreur lors de la synchronisation.' });
+  }
 });
 
-// Démarrage du serveur HTTP + WebSockets
-server.listen(PORT, () => {
-  console.log(`⚡ [BS Alvéoles] Serveur de Synchronisation Cloud démarré sur http://localhost:${PORT}`);
-  console.log(`📡 WebSocket prêt pour connecter simultanément tous les postes et téléphones.`);
+// Démarrage propre après initialisation de la base
+async function bootstrap() {
+  await store.init();
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log('');
+    console.log('╔══════════════════════════════════════════════════════════════════╗');
+    console.log('║    BS ALVÉOLES DU SÉNÉGAL — SERVEUR BACKEND & SYNC TEMPS RÉEL   ║');
+    console.log('╠══════════════════════════════════════════════════════════════════╣');
+    console.log(`║  🚀 Serveur démarré sur http://0.0.0.0:${PORT}                      ║`);
+    console.log(`║  💾 Stockage actif : ${store.mode.toUpperCase().padEnd(42)}║`);
+    console.log(`║  🔐 Auth JWT stricte : ${(REQUIRE_AUTH ? 'ACTIVÉE' : 'MODE LOCAL DEV').padEnd(40)}║`);
+    console.log('╚══════════════════════════════════════════════════════════════════╝');
+    console.log('');
+  });
+}
+
+bootstrap().catch(err => {
+  console.error('❌ Impossible de démarrer le serveur :', err);
+  process.exit(1);
+});
+
+process.on('SIGTERM', async () => {
+  await store.close();
+  process.exit(0);
 });

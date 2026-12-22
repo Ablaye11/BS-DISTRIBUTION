@@ -102,6 +102,24 @@ class CloudSyncService {
     return this.serverUrl;
   }
 
+  public getAuthToken(): string | null {
+    return localStorage.getItem('bs_auth_token');
+  }
+
+  public setAuthToken(token: string) {
+    localStorage.setItem('bs_auth_token', token);
+    if (this.isInitialized) {
+      this.reconnect();
+    }
+  }
+
+  public clearAuthToken() {
+    localStorage.removeItem('bs_auth_token');
+    if (this.isInitialized) {
+      this.reconnect();
+    }
+  }
+
   public getStatus(): SyncStatusState {
     return {
       status: this.status,
@@ -168,7 +186,9 @@ class CloudSyncService {
     this.notifyListeners();
 
     try {
+      const token = this.getAuthToken();
       this.socket = io(this.serverUrl, {
+        auth: token ? { token } : undefined,
         reconnection: true,
         reconnectionAttempts: 2,
         reconnectionDelay: 2000,

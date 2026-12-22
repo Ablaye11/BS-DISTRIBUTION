@@ -405,13 +405,13 @@
       "id": "usr-prod",
       "name": "Amadou Bâ",
       "email": "production@bsalveoles.sn",
-      "password": "BS@Prod2026!",
       "role": "RESPONSABLE_PRODUCTION",
       "phone": "+221 77 450 11 22",
       "department": "Production & TRS",
       "actif": true,
       "dateCreation": "2026-01-01",
-      "dernierAcces": "2026-10-25"
+      "dernierAcces": "2026-12-22",
+      "passwordHash": "$2a$10$P4DyjrJltV1V.R7BTlRGa.8GN23BLb.KmoVa3VCUQnWyqs11ZDZm6"
     },
     "usr-stock": {
       "id": "usr-stock",
