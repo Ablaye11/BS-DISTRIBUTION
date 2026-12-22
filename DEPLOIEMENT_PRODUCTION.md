@@ -1,30 +1,57 @@
-# Guide de Déploiement Production — BS ALVÉOLES DU SÉNÉGAL
+# Guide de Déploiement Production (Railway — Tout-en-un)
 
-## 1. Base de données PostgreSQL (Supabase ou Neon)
-1. Créez un projet PostgreSQL gratuit sur **Supabase** ou **Neon**.
-2. Copiez l'URL de connexion (`DATABASE_URL`).
-3. *(Optionnel)* Exécutez `backend/schema.sql` dans l'éditeur SQL — le backend crée aussi automatiquement les tables et migre `backend/data/sync_store.json` au premier démarrage si la base est vide.
+Ce dépôt est configuré pour tourner comme **un seul service unifié** sur **Railway** :
+- Frontend React/Vite (`dist/`)
+- Backend Node.js / Express + Socket.io (WebSocket temps réel)
+- Base de données **PostgreSQL**
+- Authentification **JWT + bcrypt**
 
-## 2. Backend Node.js / Express / Socket.io (Railway ou Render)
-1. Déployez le dossier `backend/` (via `backend/Dockerfile` ou `npm run build && npm start`).
-2. Configurez les variables d'environnement (voir `backend/.env.example`) :
-   - `NODE_ENV=production`
-   - `PORT=5000`
-   - `DATABASE_URL=postgresql://...`
-   - `JWT_SECRET=<chaîne aléatoire sécurisée>`
-   - `CORS_ORIGIN=https://erp.bsalveoles.sn`
-   - `REQUIRE_AUTH_FOR_SYNC=true`
-3. Vérifiez `https://<votre-api>/api/health` → doit retourner `"status": "ok"` et `"storageMode": "postgres"`.
+---
 
-## 3. Frontend React / Vite (Vercel ou Netlify)
-1. Importez le dépôt GitHub.
-2. Variable d'environnement :
-   - `VITE_SYNC_SERVER_URL=https://<votre-api>`
-3. Build command : `npm run build`, Output directory : `dist`.
+## Étape 1 : Pousser le code sur GitHub
+```bash
+cd /Users/mac/Documents/BS-DISTRIBUTION
+git push origin main
+```
 
-## 4. Comptes & Sécurité
-- L'authentification passe désormais par `POST /api/auth/login` (JWT + `bcryptjs`).
-- Les mots de passe ne sont plus jamais renvoyés au frontend ni diffusés par WebSocket.
-- `/api/sync/state` et `/api/sync/push` exigent un header `Authorization: Bearer <token>`.
-- Le mode hors-ligne PWA reste disponible : les saisies faites sans connexion sont mises en file d'attente et synchronisées dès le retour du réseau.
+## Étape 2 : Créer le projet sur Railway
+1. Connectez-vous sur **https://railway.app** (avec votre compte GitHub).
+2. Cliquez sur **New Project → Deploy from GitHub repo** et sélectionnez `BS-DISTRIBUTION`.
+3. Railway détecte automatiquement [railway.json](railway.json) et [Dockerfile](Dockerfile) à la racine.
 
+## Étape 3 : Ajouter PostgreSQL dans le même projet
+1. Dans le projet Railway, cliquez sur **+ New → Database → PostgreSQL**.
+2. Attendez quelques secondes que la base passe en statut **Active**.
+
+## Étape 4 : Configurer les variables d'environnement du service Web
+Dans votre service `BS-DISTRIBUTION` → onglet **Variables**, ajoutez :
+```env
+NODE_ENV=production
+REQUIRE_AUTH_FOR_SYNC=true
+JWT_SECRET=<générer-une-longue-chaîne-aléatoire-unique>
+DATABASE_URL=${{Postgres.DATABASE_URL}}
+```
+*(Optionnel : Railway définit automatiquement `PORT`.)*
+
+Au premier démarrage sur une base PostgreSQL vierge :
+- Le backend crée automatiquement les tables (`erp_records`, `sync_events`).
+- Il crée automatiquement les **10 comptes utilisateurs initiaux** avec mots de passe hashés en **bcrypt**.
+
+## Étape 5 : Générer l'URL publique et vérifier
+1. Onglet **Settings → Networking → Generate Domain**.
+2. Ouvrez `https://<votre-url>.up.railway.app/api/health`.
+3. Vérifiez que la réponse contient :
+   ```json
+   { "status": "ok", "storageMode": "postgres", "authRequired": true }
+   ```
+4. Ouvrez `https://<votre-url>.up.railway.app/` → connectez-vous avec `admin@bsalveoles.sn` ou `directeur@bsalveoles.sn`.
+
+## Étape 6 : Connecter le nom de domaine personnalisé (ex. `erp.bsalveoles.sn`)
+1. Sur Railway → **Settings → Networking → Custom Domain** → saisissez `erp.bsalveoles.sn`.
+2. Copiez l'enregistrement **CNAME** affiché par Railway.
+3. Ajoutez cet enregistrement **CNAME** dans la zone DNS de votre registrar.
+4. Railway active automatiquement le certificat **HTTPS (SSL)** gratuit.
+
+## Sécurité post-déploiement (Recommandé avant remise client)
+- Changez les mots de passe des comptes initiaux depuis le module **Collaborateurs** (ou supprimez les comptes de test).
+- Ne partagez jamais la variable `JWT_SECRET` ni `DATABASE_URL`.

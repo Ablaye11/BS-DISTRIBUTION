@@ -19,6 +19,7 @@ import {
   requireAuth,
   safeUser
 } from './auth';
+import { seedInitialUsersIfEmpty } from './seed';
 
 const app = express();
 const server = http.createServer(app as any);
@@ -352,6 +353,7 @@ if (frontendDistPath) {
 // Démarrage propre après initialisation de la base
 async function bootstrap() {
   await store.init();
+  await seedInitialUsersIfEmpty();
   server.listen(PORT, '0.0.0.0', () => {
     console.log('');
     console.log('╔══════════════════════════════════════════════════════════════════╗');
