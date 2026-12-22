@@ -6,6 +6,11 @@ import {
   MachineIncidentRecord, IncidentNatureType, User, MaterialExitRequest
 } from '../../types';
 import { exportFicheOperationnellePdf } from '../../services/pdfExport';
+import {
+  isBlockingProductionAlert,
+  marquerAlerteEnCours,
+  marquerAlerteTraitee
+} from '../../utils/productionAlerts';
 import { 
   FileText, CheckCircle2, AlertCircle, Plus, Printer, 
   Trash2, Eye, ShieldCheck, ChevronRight, Layers, Droplets, 
@@ -38,6 +43,12 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
 
   const allFiches = useLiveQuery(() => db.dailyOperationalSheets.orderBy('date').reverse().toArray()) || [];
   const allIncidents = useLiveQuery(() => db.machineIncidents.orderBy('date').reverse().toArray()) || [];
+  const allMaterialExitRequests = useLiveQuery(() => db.materialExitRequests.toArray()) || [];
+  const allNotifications = useLiveQuery(() => db.notifications.toArray()) || [];
+  const alertesBloquantes = useMemo(
+    () => allNotifications.filter(isBlockingProductionAlert),
+    [allNotifications]
+  );
 
   const [selectedDateFilter, setSelectedDateFilter] = useState<string>(todayStr);
   const [selectedFicheType, setSelectedFicheType] = useState<DailyFicheType>('FICHE_1_RECEPTION_TRI');
@@ -238,12 +249,37 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
     return map;
   }, [allFiches, selectedDateFilter]);
 
+  // État unifié de l'Expression des Besoins (Partie 2 ↔ Fiche 1) pour éviter tout doublon
+  const demandesJour = useMemo(
+    () => allMaterialExitRequests.filter(r => r.date === selectedDateFilter),
+    [allMaterialExitRequests, selectedDateFilter]
+  );
+  const fiches1Jour = fichesDuJourParEtape['FICHE_1_RECEPTION_TRI'] || [];
+  const expressionBesoinsValidee = useMemo(
+    () =>
+      demandesJour.some(r => r.statut === 'VALIDEE_ASSISTANTE' || r.statut === 'APPROUVEE_DESTOCKEE') ||
+      fiches1Jour.some(f => f.statutValidation === 'VALIDE'),
+    [demandesJour, fiches1Jour]
+  );
+  const expressionBesoinsEnAttente = useMemo(
+    () =>
+      !expressionBesoinsValidee &&
+      (demandesJour.some(r => r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE') ||
+        fiches1Jour.some(f => f.statutValidation === 'EN_ATTENTE_VALIDATION')),
+    [expressionBesoinsValidee, demandesJour, fiches1Jour]
+  );
+  const expressionBesoinsDejaSoumise = expressionBesoinsValidee || expressionBesoinsEnAttente;
+
   // Vérifier si une étape est déverrouillée séquentiellement
   const isEtapeUnlocked = (ficheType: DailyFicheType): boolean => {
     const index = FICHE_KEYS.indexOf(ficheType);
     if (index <= 0) return true; // Étape 1 toujours ouverte
 
     const previousType = FICHE_KEYS[index - 1];
+    // Règle unifiée : si l'Expression des Besoins a été validée dans la Partie 2 (ou Fiche 1), la Fiche 2 est immédiatement débloquée
+    if (previousType === 'FICHE_1_RECEPTION_TRI') {
+      return expressionBesoinsValidee;
+    }
     const prevFiches = fichesDuJourParEtape[previousType] || [];
     return prevFiches.length > 0;
   };
@@ -351,14 +387,33 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
   const [f10BilanMatiere, setF10BilanMatiere] = useState('Papier : 400 kg trié | Entrée PF : 13 600 alvéoles (Rdt: 34 alv/kg)');
   const [f10PassationConsignes, setF10PassationConsignes] = useState('Circuit propre, toiles inox dégagées, prêt pour démarrage shift suivant');
 
-  // Ouvrir modal en vérifiant l'ordre séquentiel
+  // Ouvrir modal en vérifiant les alertes bloquantes, le doublon Fiche 1 et l'ordre séquentiel
   const handleOpenModal = () => {
+    if (alertesBloquantes.length > 0) {
+      alert(`🚨 PRODUCTION BLOQUÉE (${alertesBloquantes.length} alerte(s) active(s)) :\n\nLe processus opérationnel est suspendu tant que l'alerte n'a pas été traitée dans « Annonces & Alertes » (bouton « Traiter »).\n\nCliquez sur « Traiter » pour débloquer et poursuivre l'opération.`);
+      return;
+    }
+
+    if (selectedFicheType === 'FICHE_1_RECEPTION_TRI' && expressionBesoinsDejaSoumise) {
+      if (expressionBesoinsValidee) {
+        alert('✅ Expression des Besoins déjà validée depuis la Partie 2.\nAucun doublon nécessaire sur la Fiche 1 — vous êtes redirigé vers la Fiche 2 (Pulpage).');
+        setSelectedFicheType('FICHE_2_PULPAGE');
+      } else {
+        alert('⏳ Expression des Besoins déjà transmise depuis la Partie 2.\nElle est en attente de validation par l\'Assistante — inutile de la re-saisir dans la Fiche 1.');
+      }
+      return;
+    }
+
     const unlocked = isEtapeUnlocked(selectedFicheType);
     if (!unlocked) {
       const index = FICHE_KEYS.indexOf(selectedFicheType);
       const prevType = FICHE_KEYS[index - 1];
       const prevCfg = fichesConfig[prevType] || { num: 'Fiche', titreCourt: 'Étape précédente' };
-      alert(`⚠️ ORDRE DE PRODUCTION SÉQUENTIEL OBLIGATOIRE :\n\nVous ne pouvez pas ouvrir la ${fichesConfig[selectedFicheType]?.num} (${fichesConfig[selectedFicheType]?.titreCourt}) tant que l'étape précédente (${prevCfg.num} : ${prevCfg.titreCourt}) n'a pas été renseignée et validée pour la date du ${selectedDateFilter} !`);
+      if (prevType === 'FICHE_1_RECEPTION_TRI') {
+        alert(`⏳ ATTENTE VALIDATION ASSISTANTE :\n\nL'Expression des Besoins du ${selectedDateFilter} (Partie 2 / Fiche 1) doit être validée par l'Assistante avant d'ouvrir la Fiche 2 (Pulpage).`);
+      } else {
+        alert(`⚠️ ORDRE DE PRODUCTION SÉQUENTIEL OBLIGATOIRE :\n\nVous ne pouvez pas ouvrir la ${fichesConfig[selectedFicheType]?.num} (${fichesConfig[selectedFicheType]?.titreCourt}) tant que l'étape précédente (${prevCfg.num} : ${prevCfg.titreCourt}) n'a pas été renseignée et validée pour la date du ${selectedDateFilter} !`);
+      }
       return;
     }
 
@@ -376,20 +431,29 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
       alert('Mode lecture seule : le Contrôleur / Auditeur ne peut pas enregistrer de fiche opérationnelle.');
       return;
     }
+    if (alertesBloquantes.length > 0) {
+      alert(`🚨 PRODUCTION BLOQUÉE (${alertesBloquantes.length} alerte(s) active(s)) :\n\nVeuillez traiter l'alerte active (bouton « Traiter ») pour débloquer et poursuivre l'opération.`);
+      return;
+    }
 
     const index = FICHE_KEYS.indexOf(selectedFicheType);
     if (index > 0) {
       const prevType = FICHE_KEYS[index - 1];
-      const prevFiches = allFiches.filter(f => (f.typeFiche === prevType || (prevType === 'FICHE_5_MOULAGE' && f.typeFiche === 'FICHE_3_MOULAGE')) && f.date === formDate);
-      if (prevFiches.length === 0) {
-        alert(`⚠️ ORDRE SÉQUENTIEL NON RESPECTÉ : La fiche précédente (${fichesConfig[prevType]?.num}) doit être complétée pour le ${formDate} avant de valider cette étape.`);
-        return;
-      }
-      // Règle stricte client : Si l'étape précédente est la Fiche 1 (Expression des Besoins), elle DOIT avoir été validée par l'Assistante
       if (prevType === 'FICHE_1_RECEPTION_TRI') {
-        const f1Validee = prevFiches.some(f => f.statutValidation === 'VALIDE');
-        if (!f1Validee) {
-          alert(`⏳ ATTENTE VALIDATION ASSISTANTE : La Fiche 1 (Expression des Besoins) du ${formDate} est en attente de validation par l'Assistante. Le magasinier ne peut pas déstocker les matières et la production ne peut pas démarrer le pulpage tant que l'Assistante n'a pas validé.`);
+        const reqValideeDate = allMaterialExitRequests.some(
+          r => r.date === formDate && (r.statut === 'VALIDEE_ASSISTANTE' || r.statut === 'APPROUVEE_DESTOCKEE')
+        );
+        const f1ValideeDate = allFiches.some(
+          f => f.date === formDate && f.typeFiche === 'FICHE_1_RECEPTION_TRI' && f.statutValidation === 'VALIDE'
+        );
+        if (!reqValideeDate && !f1ValideeDate) {
+          alert(`⏳ ATTENTE VALIDATION ASSISTANTE : L'Expression des Besoins (Partie 2 / Fiche 1) du ${formDate} doit d'abord être validée par l'Assistante avant de démarrer le pulpage.`);
+          return;
+        }
+      } else {
+        const prevFiches = allFiches.filter(f => (f.typeFiche === prevType || (prevType === 'FICHE_5_MOULAGE' && f.typeFiche === 'FICHE_3_MOULAGE')) && f.date === formDate);
+        if (prevFiches.length === 0) {
+          alert(`⚠️ ORDRE SÉQUENTIEL NON RESPECTÉ : La fiche précédente (${fichesConfig[prevType]?.num}) doit être complétée pour le ${formDate} avant de valider cette étape.`);
           return;
         }
       }
@@ -709,15 +773,124 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
         </div>
 
         <div className="flex items-center gap-2.5">
-          <button
-            onClick={handleOpenModal}
-            className="px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 font-black text-xs transition-all shadow-lg shadow-indigo-900/40 flex items-center gap-2 cursor-pointer active:scale-95"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Renseigner {fichesConfig[selectedFicheType]?.num}</span>
-          </button>
+          {selectedFicheType === 'FICHE_1_RECEPTION_TRI' && expressionBesoinsValidee ? (
+            <button
+              onClick={() => setSelectedFicheType('FICHE_2_PULPAGE')}
+              className="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 font-black text-xs transition-all shadow-lg flex items-center gap-2 cursor-pointer active:scale-95"
+            >
+              <ArrowRight className="w-4 h-4" />
+              <span>Passer à la Fiche 2 (Pulpage)</span>
+            </button>
+          ) : (
+            <button
+              onClick={handleOpenModal}
+              disabled={alertesBloquantes.length > 0 || (selectedFicheType === 'FICHE_1_RECEPTION_TRI' && expressionBesoinsEnAttente)}
+              className={`px-4 py-2.5 rounded-2xl font-black text-xs transition-all flex items-center gap-2 ${
+                alertesBloquantes.length > 0 || (selectedFicheType === 'FICHE_1_RECEPTION_TRI' && expressionBesoinsEnAttente)
+                  ? 'bg-slate-600 text-slate-300 cursor-not-allowed'
+                  : 'bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-900/40 cursor-pointer active:scale-95'
+              }`}
+            >
+              {alertesBloquantes.length > 0 ? <Lock className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              <span>
+                {alertesBloquantes.length > 0
+                  ? 'Production bloquée (Alerte)'
+                  : selectedFicheType === 'FICHE_1_RECEPTION_TRI' && expressionBesoinsEnAttente
+                  ? 'Déjà transmise (Partie 2)'
+                  : `Renseigner ${fichesConfig[selectedFicheType]?.num}`}
+              </span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* BANNIÈRE ALERTE PRODUCTION BLOQUANTE */}
+      {alertesBloquantes.length > 0 && (
+        <div className="bg-rose-50 border-2 border-rose-400 rounded-3xl p-4 flex flex-col gap-3 shadow-sm">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5 animate-pulse" />
+            <div>
+              <h4 className="text-xs font-black text-rose-900 uppercase tracking-wider">
+                Processus opérationnel suspendu — {alertesBloquantes.length} alerte(s) active(s)
+              </h4>
+              <p className="text-xs text-rose-800 mt-0.5">
+                Toutes les fiches (1 à 10) sont bloquées jusqu'au traitement complet via le bouton <strong>« Traiter »</strong>.
+              </p>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {alertesBloquantes.map(al => (
+              <div key={al.id} className="bg-white rounded-2xl p-3 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-black text-slate-900 block">{al.title}</span>
+                  <span className="text-[11px] text-slate-600">{al.message}</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => marquerAlerteEnCours(al, currentUser)}
+                    disabled={al.statutTraitement === 'EN_COURS_TRAITEMENT'}
+                    className={`px-2.5 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-1 ${
+                      al.statutTraitement === 'EN_COURS_TRAITEMENT'
+                        ? 'bg-amber-100 text-amber-800 border border-amber-300 cursor-default'
+                        : 'bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer'
+                    }`}
+                  >
+                    <Clock className="w-3 h-3" />
+                    <span>En cours de traitement</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => marquerAlerteTraitee(al, currentUser)}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] flex items-center gap-1 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-3 h-3" />
+                    <span>Traiter</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* BANNIÈRE ANTI-DOUBLON FICHE 1 ↔ PARTIE 2 (EXPRESSION DES BESOINS) */}
+      {selectedFicheType === 'FICHE_1_RECEPTION_TRI' && expressionBesoinsDejaSoumise && (
+        <div className={`rounded-2xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          expressionBesoinsValidee
+            ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+            : 'bg-amber-50 border-amber-300 text-amber-950'
+        }`}>
+          <div className="flex items-start gap-2.5">
+            {expressionBesoinsValidee ? (
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+            ) : (
+              <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            )}
+            <div>
+              <h4 className="text-xs font-black">
+                {expressionBesoinsValidee
+                  ? 'Expression des Besoins déjà validée depuis la Partie 2 (aucun doublon requis)'
+                  : 'Expression des Besoins déjà soumise depuis la Partie 2 (en attente Assistante)'}
+              </h4>
+              <p className="text-[11px] mt-0.5 opacity-90">
+                {expressionBesoinsValidee
+                  ? "La validation a déjà été effectuée pour le " + selectedDateFilter + ". Vous pouvez directement renseigner la Fiche 2 (Pulpage) et les fiches suivantes."
+                  : "Inutile de re-saisir ou re-valider la Fiche 1 ici. Dès que l'Assistante valide la demande issue de la Partie 2, la Fiche 2 sera débloquée automatiquement."}
+              </p>
+            </div>
+          </div>
+          {expressionBesoinsValidee && (
+            <button
+              type="button"
+              onClick={() => setSelectedFicheType('FICHE_2_PULPAGE')}
+              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shrink-0 flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>Aller à la Fiche 2 →</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* SÉLECTEUR HORIZONTAL DES 10 ÉTAPES SÉQUENTIELLES */}
       <div className="grid grid-cols-2 sm:grid-cols-5 xl:grid-cols-10 gap-2">
@@ -726,6 +899,9 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
           const isSelected = selectedFicheType === k;
           const unlocked = isEtapeUnlocked(k);
           const fichesJour = fichesDuJourParEtape[k] || [];
+          const isFiche1 = k === 'FICHE_1_RECEPTION_TRI';
+          const isDone = isFiche1 ? expressionBesoinsValidee : fichesJour.length > 0;
+          const isPending = isFiche1 && expressionBesoinsEnAttente;
           const Icone = cfg.icone;
 
           return (
@@ -736,8 +912,10 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
                 isSelected
                   ? 'bg-indigo-600 border-indigo-500 text-white shadow-lg ring-2 ring-indigo-400 scale-[1.02]'
                   : unlocked
-                  ? fichesJour.length > 0
+                  ? isDone
                     ? 'bg-emerald-50/80 border-emerald-300 text-emerald-950 hover:bg-emerald-100'
+                    : isPending
+                    ? 'bg-amber-50/80 border-amber-300 text-amber-950 hover:bg-amber-100'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                   : 'bg-slate-100 border-slate-200 text-slate-400 opacity-60'
               }`}
@@ -745,14 +923,16 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <span className={`text-[10px] font-black px-1.5 py-0.5 rounded ${
-                    isSelected ? 'bg-white/20 text-white' : fichesJour.length > 0 ? 'bg-emerald-200 text-emerald-900' : 'bg-slate-200 text-slate-700'
+                    isSelected ? 'bg-white/20 text-white' : isDone ? 'bg-emerald-200 text-emerald-900' : isPending ? 'bg-amber-200 text-amber-900' : 'bg-slate-200 text-slate-700'
                   }`}>
                     {cfg.num}
                   </span>
                   {!unlocked ? (
                     <Lock className="w-3.5 h-3.5 text-slate-400" />
-                  ) : fichesJour.length > 0 ? (
+                  ) : isDone ? (
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : isPending ? (
+                    <Clock className="w-3.5 h-3.5 text-amber-600" />
                   ) : (
                     <span className="w-2 h-2 rounded-full bg-amber-400"></span>
                   )}
@@ -765,7 +945,15 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
 
               <div className="mt-1 pt-1 border-t border-slate-200/40 text-[9px] flex items-center justify-between">
                 <span>Jour :</span>
-                <strong>{fichesJour.length} validée(s)</strong>
+                <strong>
+                  {isFiche1
+                    ? isDone
+                      ? 'Validée (P2)'
+                      : isPending
+                      ? 'Attente'
+                      : '0'
+                    : `${fichesJour.length} validée(s)`}
+                </strong>
               </div>
             </button>
           );
@@ -796,13 +984,20 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
             onChange={e => setSelectedDateFilter(e.target.value)}
             className="text-xs font-bold p-2 rounded-xl border border-slate-300 bg-slate-50 text-slate-800"
           />
-          <button
-            onClick={handleOpenModal}
-            className="px-3 py-2 rounded-xl bg-indigo-600 text-white font-black text-xs hover:bg-indigo-500 flex items-center gap-1.5 shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Ajouter fiche</span>
-          </button>
+          {!(selectedFicheType === 'FICHE_1_RECEPTION_TRI' && expressionBesoinsDejaSoumise) && (
+            <button
+              onClick={handleOpenModal}
+              disabled={alertesBloquantes.length > 0}
+              className={`px-3 py-2 rounded-xl font-black text-xs flex items-center gap-1.5 shrink-0 ${
+                alertesBloquantes.length > 0
+                  ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                  : 'bg-indigo-600 text-white hover:bg-indigo-500'
+              }`}
+            >
+              {alertesBloquantes.length > 0 ? <Lock className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+              <span>{alertesBloquantes.length > 0 ? 'Bloqué (Alerte)' : 'Ajouter fiche'}</span>
+            </button>
+          )}
         </div>
       </div>
 

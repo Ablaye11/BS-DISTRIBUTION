@@ -903,6 +903,10 @@ export interface SystemNotification {
   actionLabel?: string;   // ex: 'Valider l\'expression de besoins'
   estEpingle?: boolean;   // annonce épinglée en haut
   demandeId?: string;     // si lié à une demande de besoin
+  statutTraitement?: 'NON_TRAITEE' | 'EN_COURS_TRAITEMENT' | 'TRAITEE';
+  traiteePar?: string;
+  dateTraitement?: string;
+  heureTraitement?: string;
 }
 
 export interface AuditLog {

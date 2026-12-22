@@ -26,6 +26,11 @@ import { ProcedureDemarrageSection } from './ProcedureDemarrageSection';
 import { FichesOperationnellesSection } from './FichesOperationnellesSection';
 import { AuditControleOperationnelSection } from './AuditControleOperationnelSection';
 import { StrategiePerformanceSection } from './StrategiePerformanceSection';
+import {
+  isBlockingProductionAlert,
+  marquerAlerteEnCours,
+  marquerAlerteTraitee
+} from '../../utils/productionAlerts';
 
 interface ProductiviteModuleProps {
   currentUser?: User | null;
@@ -47,6 +52,22 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
   const factorySettings = factorySettingsList[0];
   const stockMovements = useLiveQuery(() => db.stockMovements.orderBy('date').reverse().limit(40).toArray()) || [];
   const dailyOperationalSheets = useLiveQuery(() => db.dailyOperationalSheets.orderBy('date').reverse().toArray()) || [];
+  const allNotifications = useLiveQuery(() => db.notifications.toArray()) || [];
+  const alertesBloquantes = useMemo(
+    () => allNotifications.filter(isBlockingProductionAlert),
+    [allNotifications]
+  );
+  const verifierBlocageAlerte = (): boolean => {
+    if (alertesBloquantes.length > 0) {
+      alert(
+        `🚨 PRODUCTION BLOQUÉE (${alertesBloquantes.length} alerte(s) active(s)) :\n\n` +
+        `Tout le processus opérationnel est suspendu tant que l'alerte n'a pas été clôturée par le bouton « Traiter » dans « Annonces & Alertes » (ou ci-dessus).\n\n` +
+        `L'option « En cours de traitement » maintient le blocage jusqu'au traitement complet.`
+      );
+      return true;
+    }
+    return false;
+  };
 
   // ── Navigation entre onglets du Module 2 (Ordonnée selon la Procédure Obligatoire) ───
   type TabType = 
@@ -186,6 +207,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
 
   // Gestion du clic sur une étape (RÈGLE CLIENT STRICTE : LE CHEF DE PROD NE PEUT PAS DOUBLE-CLIQUER POUR VALIDER)
   const handleToggleEtape = async (etapeNum: number) => {
+    if (verifierBlocageAlerte()) return;
     const timeNow = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     const etape = etapesProcess.find(e => e.num === etapeNum);
     if (!etape) return;
@@ -549,6 +571,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
       alert('Mode lecture seule : le Contrôleur / Auditeur ne peut pas modifier ou valider les données de production.');
       return;
     }
+    if (verifierBlocageAlerte()) return;
     setFormError(null);
 
     const total = Number(newShift.quantiteTotaleFabriquee) || 0;
@@ -749,6 +772,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
       alert('Mode lecture seule : le Contrôleur / Auditeur ne peut pas valider un rapport de production.');
       return;
     }
+    if (verifierBlocageAlerte()) return;
     const prod = products.find(p => p.id === shift.produitId) || products[0];
     const conforme = shift.alvéolesConformes;
     const fardeaux = Math.floor(conforme / (prod?.quantiteParFardeau || 100));
@@ -987,6 +1011,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
       alert('Mode lecture seule : le Contrôleur / Auditeur ne peut pas émettre d\'expression de besoins.');
       return;
     }
+    if (verifierBlocageAlerte()) return;
     try {
       const now = new Date();
       const currentDateStr = now.toISOString().slice(0, 10);
@@ -1109,6 +1134,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
 
   // ── Handler Génération Automatique des Expressions de Besoin (Fiche Opérationnelle) ──
   const handleGenererExpressionAutomatiqueFOP = async () => {
+    if (verifierBlocageAlerte()) return;
     try {
       const now = new Date();
       const currentDateStr = now.toISOString().slice(0, 10);
@@ -1415,6 +1441,58 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
           )}
         </div>
       </div>
+
+      {/* ══════════════════════════════════════════════════════════════════
+          BANNIÈRE ALERTE PRODUCTION BLOQUANTE (ANNONCES & ALERTES)
+          ══════════════════════════════════════════════════════════════════ */}
+      {alertesBloquantes.length > 0 && (
+        <div className="bg-rose-50 border-2 border-rose-400 rounded-3xl p-4 sm:p-5 flex flex-col gap-3 shadow-md">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-6 h-6 text-rose-600 shrink-0 mt-0.5 animate-pulse" />
+            <div>
+              <h3 className="text-sm font-black text-rose-900">
+                🚨 Production suspendue — {alertesBloquantes.length} alerte(s) active(s)
+              </h3>
+              <p className="text-xs text-rose-800 mt-0.5">
+                Tout le processus opérationnel est bloqué jusqu'au clic sur <strong>« Traiter »</strong>. L'option <strong>« En cours de traitement »</strong> maintient le blocage jusqu'au traitement complet.
+              </p>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {alertesBloquantes.map(al => (
+              <div key={al.id} className="bg-white rounded-2xl p-3 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-black text-slate-900 block">{al.title}</span>
+                  <span className="text-[11px] text-slate-600">{al.message}</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => marquerAlerteEnCours(al, currentUser)}
+                    disabled={al.statutTraitement === 'EN_COURS_TRAITEMENT'}
+                    className={`px-3 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-1.5 transition-all ${
+                      al.statutTraitement === 'EN_COURS_TRAITEMENT'
+                        ? 'bg-amber-100 text-amber-800 border border-amber-300 cursor-default'
+                        : 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-sm cursor-pointer active:scale-95'
+                    }`}
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>En cours de traitement</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => marquerAlerteTraitee(al, currentUser)}
+                    className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] shadow-sm cursor-pointer transition-all active:scale-95 flex items-center gap-1.5"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Traiter</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ══════════════════════════════════════════════════════════════════
           ONGLETS DU MODULE 2 (WORKFLOW OPÉRATIONNEL & PROTOCOLE INDUSTRIEL)

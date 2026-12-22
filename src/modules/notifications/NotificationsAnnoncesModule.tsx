@@ -19,6 +19,12 @@ import { SystemNotification, User, UserRole, MaterialExitRequest } from '../../t
 import { useTheme } from '../../context/ThemeContext';
 import { DemandeBesoinsModal } from '../../components/common/DemandeBesoinsModal';
 import {
+  isProductionAlert,
+  isBlockingProductionAlert,
+  marquerAlerteEnCours,
+  marquerAlerteTraitee
+} from '../../utils/productionAlerts';
+import {
   Megaphone, Bell, AlertTriangle, CheckCircle2, Clock, Pin,
   Filter, Plus, Search, Check, Trash2, Eye, ShieldCheck,
   Building2, Sparkles, Send, X, AlertOctagon, Boxes, Gauge,
@@ -77,6 +83,7 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
   // Compteurs statistiques
   const nbNonLues = notifications.filter(n => !n.isRead).length;
   const nbUrgentes = notifications.filter(n => n.priorite === 'URGENTE' || n.type === 'urgent').length;
+  const nbAlertesBloquantes = notifications.filter(isBlockingProductionAlert).length;
   const nbDemandesAttenteAssistante = exitRequests.filter(r => r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE').length;
   const nbBonsPretsMagasinier = exitRequests.filter(r => r.statut === 'VALIDEE_ASSISTANTE').length;
 
@@ -163,7 +170,12 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
       auteurRole: currentUser?.role || 'DIRECTEUR_USINE',
       priorite: nouvelleAnnonce.priorite,
       estEpingle: nouvelleAnnonce.estEpingle,
-      actionUrl: nouvelleAnnonce.actionUrl || undefined
+      actionUrl: nouvelleAnnonce.actionUrl || undefined,
+      statutTraitement:
+        nouvelleAnnonce.type === 'urgent' ||
+        (nouvelleAnnonce.type === 'production' && (nouvelleAnnonce.priorite === 'URGENTE' || nouvelleAnnonce.priorite === 'HAUTE'))
+          ? 'NON_TRAITEE'
+          : undefined
     };
 
     await db.notifications.add(newNotif);
@@ -437,6 +449,28 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
       </div>
 
       {/* ══════════════════════════════════════════════════════════════════
+          BANNIÈRE ALERTE PRODUCTION BLOQUANTE
+          ══════════════════════════════════════════════════════════════════ */}
+      {nbAlertesBloquantes > 0 && (
+        <div className="bg-rose-50 border-2 border-rose-400 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-start gap-3">
+            <AlertOctagon className="w-6 h-6 text-rose-600 shrink-0 mt-0.5 animate-pulse" />
+            <div>
+              <h3 className="text-sm font-black text-rose-900">
+                Production suspendue — {nbAlertesBloquantes} alerte(s) non traitée(s)
+              </h3>
+              <p className="text-xs text-rose-800 mt-0.5">
+                Tout le processus opérationnel de production reste bloqué tant que l'alerte est en cours de traitement. Cliquez sur <strong>« Traiter »</strong> pour débloquer et poursuivre les opérations.
+              </p>
+            </div>
+          </div>
+          <span className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-black uppercase tracking-wider shrink-0 self-start sm:self-center">
+            Blocage actif
+          </span>
+        </div>
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════════
           GRILLE DES ANNONCES (FORMAT BULLETIN BOARD)
           ══════════════════════════════════════════════════════════════════ */}
       {annoncesFiltrees.length === 0 ? (
@@ -460,6 +494,9 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
             // Détection si c'est une demande en attente
             const isDemandeAttente = n.title?.includes('attente') || n.message?.includes('attente') || n.title?.includes('Expression des Besoins');
             const isBonValide = n.title?.includes('VALIDÉE') || n.title?.includes('Validée') || n.title?.includes('déstocker');
+            const isAlerteProd = isProductionAlert(n);
+            const isAlerteTraitee = n.statutTraitement === 'TRAITEE';
+            const isAlerteEnCours = n.statutTraitement === 'EN_COURS_TRAITEMENT';
 
             return (
               <div
@@ -497,6 +534,22 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
                       }`}>
                         {n.type === 'annonce_direction' ? 'Directive Direction' : n.type}
                       </span>
+
+                      {isAlerteProd && (
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                          isAlerteTraitee
+                            ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                            : isAlerteEnCours
+                            ? 'bg-amber-100 text-amber-900 border-amber-300'
+                            : 'bg-rose-100 text-rose-900 border-rose-300'
+                        }`}>
+                          {isAlerteTraitee
+                            ? '✅ Traitée — Débloqué'
+                            : isAlerteEnCours
+                            ? '⏳ En cours — Bloqué'
+                            : '🚨 Alerte active — Bloqué'}
+                        </span>
+                      )}
 
                       {!n.isRead && (
                         <span className="w-2 h-2 rounded-full bg-indigo-600 animate-ping" title="Non lu" />
@@ -558,7 +611,40 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
                   </div>
 
                   {/* Boutons d'action contextuelle */}
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {/* Options obligatoires pour toute alerte production : Traiter / En cours de traitement */}
+                    {isAlerteProd && !isAlerteTraitee && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await marquerAlerteEnCours(n, currentUser);
+                          }}
+                          disabled={isAlerteEnCours}
+                          className={`px-3 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-1.5 transition-all ${
+                            isAlerteEnCours
+                              ? 'bg-amber-100 text-amber-800 border border-amber-300 cursor-default'
+                              : 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-sm cursor-pointer active:scale-95'
+                          }`}
+                          title="Maintient le blocage de la production jusqu'au traitement complet"
+                        >
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>En cours de traitement</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await marquerAlerteTraitee(n, currentUser);
+                          }}
+                          className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] shadow-sm cursor-pointer transition-all active:scale-95 flex items-center gap-1.5"
+                          title="Clôture l'alerte et débloque tous les processus de production suspendus"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Traiter</span>
+                        </button>
+                      </>
+                    )}
+
                     {/* STRICT DIRECTIVE : Seule l'Assistante peut valider, et elle doit d'abord vérifier le détail */}
                     {isAssistante && isDemandeAttente && (
                       <button
