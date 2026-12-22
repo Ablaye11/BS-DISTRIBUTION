@@ -321,85 +321,85 @@
       "id": "usr-agent-com",
       "name": "Cheikh Sène",
       "email": "commercial@bsalveoles.sn",
-      "password": "BS@Com2026!",
       "role": "COMMERCIAL",
       "phone": "+221 77 220 33 44",
       "department": "Force de Vente Terrain",
       "actif": true,
       "dateCreation": "2026-01-01",
-      "dernierAcces": "2026-10-25"
+      "dernierAcces": "2026-10-25",
+      "passwordHash": "$2a$10$x6hHOq1tbylBHN6lffTh7.EN1oHgnemqxp.F8MzO5zu5is7A830mW"
     },
     "usr-assistante": {
       "id": "usr-assistante",
       "name": "Fatou Sarr",
       "email": "assistante@bsalveoles.sn",
-      "password": "BS@Assist2026!",
       "role": "ASSISTANTE",
       "phone": "+221 77 500 10 20",
       "department": "Administration & Approvisionnement",
       "actif": true,
       "dateCreation": "2026-01-01",
-      "dernierAcces": "2026-11-26"
+      "dernierAcces": "2026-11-26",
+      "passwordHash": "$2a$10$FQGPb2g/8eeUSLgKyLy8Guet1YIHJxeAWg6GQMrSXph1N7IGilwca"
     },
     "usr-audit": {
       "id": "usr-audit",
       "name": "Ousmane Diallo",
       "email": "auditeur@bsalveoles.sn",
-      "password": "BS@Audit2026!",
       "role": "CONTROLEUR_AUDITEUR",
       "phone": "+221 77 888 99 00",
       "department": "Audit & Conformité CDC",
       "actif": true,
       "dateCreation": "2026-01-01",
-      "dernierAcces": "2026-10-25"
+      "dernierAcces": "2026-10-25",
+      "passwordHash": "$2a$10$FQqGmaLiatjspXgeOgyuEOW7Vm1WL.j3/iCHChqXd.P9W8fqgQD.W"
     },
     "usr-com": {
       "id": "usr-com",
       "name": "Ibrahima Ndiaye",
       "email": "responsable.commercial@bsalveoles.sn",
-      "password": "BS@RespCom2026!",
       "role": "RESPONSABLE_COMMERCIAL",
       "phone": "+221 77 100 00 01",
       "department": "Direction Commerciale",
       "actif": true,
       "dateCreation": "2026-01-01",
-      "dernierAcces": "2026-10-25"
+      "dernierAcces": "2026-10-25",
+      "passwordHash": "$2a$10$R7wig59J9NCxC1NsVdVQQONqF1QotLRufVyFUrif/3M4DEcdeeSfm"
     },
     "usr-cpt": {
       "id": "usr-cpt",
       "name": "Awa Diop",
       "email": "comptable@bsalveoles.sn",
-      "password": "BS@Cpt2026!",
       "role": "COMPTABLE",
       "phone": "+221 76 100 00 03",
       "department": "Finance & Trésorerie",
       "actif": true,
       "dateCreation": "2026-01-01",
-      "dernierAcces": "2026-10-25"
+      "dernierAcces": "2026-10-25",
+      "passwordHash": "$2a$10$KTU29Smd3F4ZUgJrNn/00elek6EU6Daq4i3xWZRYcYVhB1ptPC5Uq"
     },
     "usr-dir": {
       "id": "usr-dir",
       "name": "M. Ndiaye Saliou",
       "email": "directeur@bsalveoles.sn",
-      "password": "BS@Directeur2026!",
       "role": "DIRECTEUR_USINE",
       "phone": "+221 76 622 59 79",
       "department": "Direction Générale",
       "actif": true,
       "dateCreation": "2026-01-01",
-      "dernierAcces": "2026-10-25"
+      "dernierAcces": "2026-10-25",
+      "passwordHash": "$2a$10$LhAo9gHzVccKLcZRgOp98OVwJjehQBvslJn02Xck1rQSgsMC8ONEa"
     },
     "usr-magasinier": {
       "id": "usr-magasinier",
       "name": "Lamine Diop",
       "email": "magasinier@bsalveoles.sn",
-      "password": "BS@Mag2026!",
       "role": "MAGASINIER",
       "phone": "+221 76 600 20 30",
       "department": "Magasin Matières Premières",
       "actif": true,
       "dateCreation": "2026-01-01",
-      "dernierAcces": "2026-10-25"
+      "dernierAcces": "2026-10-25",
+      "passwordHash": "$2a$10$tFa/PfnvJGgSaqTzVymCVO/i.r2xSJeFFk7IQyfkEugmgbFtTTdXK"
     },
     "usr-prod": {
       "id": "usr-prod",
@@ -417,25 +417,25 @@
       "id": "usr-stock",
       "name": "Modou Faye",
       "email": "stock@bsalveoles.sn",
-      "password": "BS@Stock2026!",
       "role": "RESPONSABLE_STOCK",
       "phone": "+221 78 300 44 55",
       "department": "Magasin & Matières Premières",
       "actif": true,
       "dateCreation": "2026-01-01",
-      "dernierAcces": "2026-10-25"
+      "dernierAcces": "2026-10-25",
+      "passwordHash": "$2a$10$I92Ra/Bh0Il4AuFzFksuQO3FrDMPvnvs8DJQsTiL1dEiRzNtBRI6W"
     },
     "usr-super": {
       "id": "usr-super",
       "name": "Super Admin",
       "email": "admin@bsalveoles.sn",
-      "password": "BS@Admin2026!",
       "role": "SUPER_ADMIN",
       "phone": "+221 78 914 88 88",
       "department": "Système & IT",
       "actif": true,
       "dateCreation": "2026-01-01",
-      "dernierAcces": "2026-10-25"
+      "dernierAcces": "2026-10-25",
+      "passwordHash": "$2a$10$YY4gWxhG/jKO/fA6.GRzPuZQxGu/kJ5aiZktGL6qZsx0PhnO8haby"
     }
   },
   "factorySettings": {

@@ -315,7 +315,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
     }
   };
 
-  // ── Maintenance Préventive : Compteurs d'heures machines ────────────
+  // ── Maintenance Préventive : Compteurs d'heures machines (synchronisés via Dexie/Backend) ──
   const [heuresMoules, setHeuresMoules] = useState<number>(() => {
     const saved = localStorage.getItem('bs_heures_moules');
     return saved ? Number(saved) : 0;
@@ -324,6 +324,36 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
     const saved = localStorage.getItem('bs_heures_tamis');
     return saved ? Number(saved) : 0;
   });
+
+  // Synchronisation automatique depuis factorySettings (multi-postes)
+  useEffect(() => {
+    if (typeof factorySettings?.heuresMoules === 'number') {
+      setHeuresMoules(factorySettings.heuresMoules);
+      localStorage.setItem('bs_heures_moules', String(factorySettings.heuresMoules));
+    }
+    if (typeof factorySettings?.heuresTamis === 'number') {
+      setHeuresTamis(factorySettings.heuresTamis);
+      localStorage.setItem('bs_heures_tamis', String(factorySettings.heuresTamis));
+    }
+  }, [factorySettings?.heuresMoules, factorySettings?.heuresTamis]);
+
+  const updateMaintenanceCounter = async (field: 'heuresMoules' | 'heuresTamis', value: number) => {
+    const safeVal = Math.max(0, Number(value) || 0);
+    if (field === 'heuresMoules') {
+      setHeuresMoules(safeVal);
+      localStorage.setItem('bs_heures_moules', String(safeVal));
+    } else {
+      setHeuresTamis(safeVal);
+      localStorage.setItem('bs_heures_tamis', String(safeVal));
+    }
+    if (factorySettings?.id) {
+      try {
+        await db.factorySettings.update(factorySettings.id, { [field]: safeVal });
+      } catch (err) {
+        console.warn('Sync compteur maintenance:', err);
+      }
+    }
+  };
   const [checklistDimanche, setChecklistDimanche] = useState<Record<string, boolean>>({
     graissageRoulements: false,
     nettoyageBusePate: false,
@@ -4222,9 +4252,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                     const input = document.getElementById('add-hrs-moules') as HTMLInputElement;
                     const val = Number(input.value);
                     if (val > 0) {
-                      const newH = heuresMoules + val;
-                      setHeuresMoules(newH);
-                      localStorage.setItem('bs_heures_moules', String(newH));
+                      void updateMaintenanceCounter('heuresMoules', heuresMoules + val);
                       input.value = '';
                     }
                   }}
@@ -4235,8 +4263,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                 <button
                   onClick={() => {
                     if (window.confirm('Remettre le compteur Moules à 0 après remplacement ?')) {
-                      setHeuresMoules(0);
-                      localStorage.setItem('bs_heures_moules', '0');
+                      void updateMaintenanceCounter('heuresMoules', 0);
                     }
                   }}
                   className="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold border border-red-200"
@@ -4297,9 +4324,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                     const input = document.getElementById('add-hrs-tamis') as HTMLInputElement;
                     const val = Number(input.value);
                     if (val > 0) {
-                      const newH = heuresTamis + val;
-                      setHeuresTamis(newH);
-                      localStorage.setItem('bs_heures_tamis', String(newH));
+                      void updateMaintenanceCounter('heuresTamis', heuresTamis + val);
                       input.value = '';
                     }
                   }}
@@ -4310,8 +4335,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                 <button
                   onClick={() => {
                     if (window.confirm('Remettre le compteur Tamis à 0 après remplacement ?')) {
-                      setHeuresTamis(0);
-                      localStorage.setItem('bs_heures_tamis', '0');
+                      void updateMaintenanceCounter('heuresTamis', 0);
                     }
                   }}
                   className="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold border border-red-200"

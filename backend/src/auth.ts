@@ -82,3 +82,4 @@ export function requireAuth(req: Request, res: Response, next: any) {
 export function safeUser(user: any) {
   return sanitizeRecord('users', user);
 }
+

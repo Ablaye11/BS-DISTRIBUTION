@@ -16,3 +16,4 @@ COPY schema.sql ./schema.sql
 RUN mkdir -p /app/data
 EXPOSE 5000
 CMD ["node", "dist/server.js"]
+

@@ -27,3 +27,4 @@
 - Les mots de passe ne sont plus jamais renvoyés au frontend ni diffusés par WebSocket.
 - `/api/sync/state` et `/api/sync/push` exigent un header `Authorization: Bearer <token>`.
 - Le mode hors-ligne PWA reste disponible : les saisies faites sans connexion sont mises en file d'attente et synchronisées dès le retour du réseau.
+

@@ -1000,6 +1000,10 @@ export interface FactorySystemParameters {
   // ─── Normes des pourcentages de seuil industriels, qualité & primes ─────────
   seuilDisponibiliteMachineMinPourcent?: number; // Disponibilité machine min contractuelle (ex: 90.0 %)
   seuilHumiditeResiduelleMinPourcent?: number; // Humidité résiduelle min séchage (ex: 7.0 %)
+
+  // ─── Compteurs de maintenance préventive synchronisés multi-postes ─────────
+  heuresMoules?: number;
+  heuresTamis?: number;
   seuilHumiditeResiduelleMaxPourcent?: number; // Humidité résiduelle max tolérée séchage (ex: 9.0 %)
   seuilPerteTriPapierMaxPourcent?: number; // Taux de rejet/perte max admissible au tri (ex: 5.0 %)
   primePourcentEconomieMaintenance?: number; // Part redistribuée économie maintenance (ex: 30.0 %)
