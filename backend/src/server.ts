@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import http from 'http';
+import fs from 'fs';
+import path from 'path';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import cors from 'cors';
 import {
@@ -327,6 +329,25 @@ app.post('/api/sync/push', requireAuth, async (req: Request, res: Response) => {
     return res.status(500).json({ error: err?.message || 'Erreur lors de la synchronisation.' });
   }
 });
+
+// ─── Service unifié : Frontend React/Vite buildé (SPA) ───────────────────────
+const candidateDistPaths = [
+  path.resolve(__dirname, '../public'),      // Image Docker unifiée
+  path.resolve(__dirname, '../../dist')      // Exécution directe dans le repo
+];
+const frontendDistPath = candidateDistPaths.find(p => fs.existsSync(path.join(p, 'index.html')));
+
+if (frontendDistPath) {
+  app.use((express as any).static(frontendDistPath));
+  app.get('*', (req: Request, res: Response, next: any) => {
+    const reqUrl = (req as any).path || req.url || '';
+    if (reqUrl.startsWith('/api') || reqUrl.startsWith('/socket.io')) {
+      return next();
+    }
+    return (res as any).sendFile(path.join(frontendDistPath, 'index.html'));
+  });
+  console.log(`🌐 [Web] Frontend SPA servi depuis : ${frontendDistPath}`);
+}
 
 // Démarrage propre après initialisation de la base
 async function bootstrap() {

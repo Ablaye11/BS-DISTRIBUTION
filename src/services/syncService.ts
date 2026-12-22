@@ -83,9 +83,16 @@ class CloudSyncService {
     } else if (envUrl) {
       this.serverUrl = envUrl;
     } else {
-      // En environnement web standard
-      const host = window.location.hostname || 'localhost';
-      this.serverUrl = `http://${host}:5000`;
+      // Mode unifié (1 seul serveur : backend + frontend sur la même URL)
+      // En dev local sur Vite (5173/3000/4173), pointe vers le backend local port 5000.
+      const port = window.location.port;
+      const isLocalDevPort = port === '5173' || port === '3000' || port === '4173';
+      if (isLocalDevPort) {
+        const host = window.location.hostname || 'localhost';
+        this.serverUrl = `http://${host}:5000`;
+      } else {
+        this.serverUrl = window.location.origin;
+      }
     }
 
     // Charger la file d'attente hors-ligne depuis le localStorage
