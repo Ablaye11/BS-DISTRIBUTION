@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/database';
 import { MaterialExitRequest, User } from '../../types';
 import {
   X, ShieldCheck, UserCheck, Clock, CheckCircle2, AlertTriangle,
-  Boxes, PackageCheck, XCircle, Lock
+  Boxes, PackageCheck, XCircle, Lock, CheckSquare, Square
 } from 'lucide-react';
 
 interface DemandeBesoinsModalProps {
@@ -35,21 +35,196 @@ export const DemandeBesoinsModal: React.FC<DemandeBesoinsModalProps> = ({
   const [motifRejet, setMotifRejet] = useState<Record<string, string>>({});
   const [showRejetBox, setShowRejetBox] = useState<Record<string, boolean>>({});
   const [livraisonInfo, setLivraisonInfo] = useState<Record<string, { receptionnePar: string; obs: string }>>({});
-
-  if (!isOpen) return null;
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [batchMotifRejet, setBatchMotifRejet] = useState('');
+  const [showBatchRejetBox, setShowBatchRejetBox] = useState(false);
 
   // Filtrer les demandes pertinentes selon l'appelant
-  const demandesAffichees: MaterialExitRequest[] = targetDemandeId
-    ? demandes.filter(d => d.id === targetDemandeId)
-    : isAssistante
-    ? demandes.filter(d => d.statut === 'EN_ATTENTE_AUTORISATION' || d.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE')
-    : isMagasinier
-    ? demandes.filter(d =>
+  const demandesAffichees: MaterialExitRequest[] = useMemo(() => {
+    if (targetDemandeId) {
+      return demandes.filter(d => d.id === targetDemandeId);
+    }
+    if (isAssistante) {
+      return demandes.filter(d => d.statut === 'EN_ATTENTE_AUTORISATION' || d.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE');
+    }
+    if (isMagasinier) {
+      return demandes.filter(d =>
         d.statut === 'EN_ATTENTE_AUTORISATION' ||
         d.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE' ||
         d.statut === 'VALIDEE_ASSISTANTE'
-      )
-    : demandes.slice(0, 10);
+      );
+    }
+    return demandes.slice(0, 15);
+  }, [demandes, targetDemandeId, isAssistante, isMagasinier]);
+
+  const pendingAffichees = useMemo(
+    () =>
+      demandesAffichees.filter(
+        d => d.statut === 'EN_ATTENTE_AUTORISATION' || d.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE'
+      ),
+    [demandesAffichees]
+  );
+
+  // Pré-cocher automatiquement toutes les demandes en attente à l'ouverture
+  useEffect(() => {
+    if (isOpen && isAssistante) {
+      setSelectedIds(pendingAffichees.map(d => d.id));
+    }
+  }, [isOpen, isAssistante, pendingAffichees.length]);
+
+  if (!isOpen) return null;
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.length === pendingAffichees.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(pendingAffichees.map(d => d.id));
+    }
+  };
+
+  // Validation GLOBALE de toutes les demandes cochées (1 seule notification groupée)
+  const handleValiderSelectionGlobale = async () => {
+    if (!isAssistante) return;
+    const toValidate = pendingAffichees.filter(d => selectedIds.includes(d.id));
+    if (toValidate.length === 0) {
+      alert('Veuillez cocher au moins une demande à valider.');
+      return;
+    }
+
+    const now = new Date();
+    const dateStr = now.toISOString().slice(0, 10);
+    const heureStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const assistanteNom = currentUser?.name || 'Assistante de Direction';
+
+    const datesToSync = new Set<string>();
+    for (const req of toValidate) {
+      await db.materialExitRequests.update(req.id, {
+        statut: 'VALIDEE_ASSISTANTE',
+        valideeParAssistante: assistanteNom,
+        dateValidationAssistante: dateStr,
+        heureValidationAssistante: heureStr,
+        commentaireAssistante: `Validée en lot par ${assistanteNom} (Validation globale).`
+      });
+      datesToSync.add(req.date);
+    }
+
+    // Synchroniser les Fiches 1 éventuelles pour ces dates
+    for (const d of datesToSync) {
+      const fiches1 = await db.dailyOperationalSheets
+        .filter(f => f.date === d && f.typeFiche === 'FICHE_1_RECEPTION_TRI' && f.statutValidation !== 'VALIDE')
+        .toArray();
+      for (const f1 of fiches1) {
+        await db.dailyOperationalSheets.update(f1.id, {
+          statutValidation: 'VALIDE',
+          dateValidation: dateStr,
+          heureValidation: heureStr,
+          valideParRole: 'ASSISTANTE',
+          valideParNom: assistanteNom
+        });
+      }
+    }
+
+    // Marquer toutes les notifications "en attente" comme lues si plus rien n'est en attente
+    if (targetNotifId) {
+      await db.notifications.update(targetNotifId, { isRead: true });
+    }
+    const remainingPending = pendingAffichees.length - toValidate.length;
+    if (remainingPending <= 0) {
+      const pendingNotifs = await db.notifications
+        .filter(n => !n.isRead && (n.title?.toLowerCase().includes('attente') || n.message?.toLowerCase().includes('attente')))
+        .toArray();
+      for (const pn of pendingNotifs) {
+        await db.notifications.update(pn.id, { isRead: true });
+      }
+    }
+
+    const resumeLignes = toValidate
+      .map(r => `• ${r.numeroDemande} : ${r.mpNom} (${r.quantiteKgDemandee} kg/L)`)
+      .join('\n');
+
+    await db.notifications.add({
+      id: `notif-mag-batch-${Date.now()}`,
+      type: 'stock',
+      title: `✅ ${toValidate.length} demande(s) VALIDÉE(S) par l'Assistante`,
+      message: `${assistanteNom} a validé globalement ${toValidate.length} bon(s) :\n${resumeLignes}\nVous pouvez procéder à la sortie physique.`,
+      date: dateStr,
+      heure: heureStr,
+      isRead: false,
+      priorite: 'HAUTE'
+    });
+
+    await db.notifications.add({
+      id: `notif-prod-batch-${Date.now()}`,
+      type: 'production',
+      title: `✅ Expression des Besoins validée (${toValidate.length} bon(s))`,
+      message: `${assistanteNom} a validé votre sélection de ${toValidate.length} bon(s). Le Magasinier peut maintenant vous livrer.`,
+      date: dateStr,
+      heure: heureStr,
+      isRead: false
+    });
+
+    await db.auditLogs.add({
+      id: `audit-val-batch-${Date.now()}`,
+      timestamp: now.toISOString(),
+      userNom: assistanteNom,
+      userRole: 'ASSISTANTE',
+      action: 'VALIDATION_GLOBALE_ASSISTANTE',
+      entite: 'STOCK',
+      description: `Validation globale de ${toValidate.length} demande(s) : ${toValidate.map(r => r.numeroDemande).join(', ')}.`
+    });
+
+    setSelectedIds([]);
+    if (remainingPending <= 0) {
+      onClose();
+    }
+  };
+
+  // Rejet GLOBAL des demandes cochées
+  const handleRejeterSelectionGlobale = async () => {
+    if (!isAssistante) return;
+    const motif = batchMotifRejet.trim();
+    if (!motif) {
+      alert('Veuillez saisir un motif de rejet.');
+      return;
+    }
+    const toReject = pendingAffichees.filter(d => selectedIds.includes(d.id));
+    if (toReject.length === 0) return;
+
+    const now = new Date();
+    const dateStr = now.toISOString().slice(0, 10);
+    const heureStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const assistanteNom = currentUser?.name || 'Assistante de Direction';
+
+    for (const req of toReject) {
+      await db.materialExitRequests.update(req.id, {
+        statut: 'REJETEE',
+        valideeParAssistante: assistanteNom,
+        dateValidationAssistante: dateStr,
+        heureValidationAssistante: heureStr,
+        motifRefus: motif,
+        commentaireAssistante: `Rejetée en lot par ${assistanteNom} : ${motif}`
+      });
+    }
+
+    await db.notifications.add({
+      id: `notif-prod-rejbatch-${Date.now()}`,
+      type: 'production',
+      title: `❌ ${toReject.length} demande(s) REJETÉE(S) par l'Assistante`,
+      message: `${assistanteNom} a rejeté ${toReject.length} bon(s) : ${toReject.map(r => r.numeroDemande).join(', ')}.\nMotif : ${motif}`,
+      date: dateStr,
+      heure: heureStr,
+      isRead: false,
+      priorite: 'URGENTE'
+    });
+
+    setSelectedIds([]);
+    setBatchMotifRejet('');
+    setShowBatchRejetBox(false);
+  };
 
   const handleValiderAssistante = async (req: MaterialExitRequest) => {
     if (!isAssistante) return;
@@ -276,6 +451,69 @@ export const DemandeBesoinsModal: React.FC<DemandeBesoinsModalProps> = ({
           </button>
         </div>
 
+        {/* Barre d'actions groupées Assistante (cases à cocher + validation globale) */}
+        {isAssistante && pendingAffichees.length > 0 && (
+          <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 space-y-2.5 shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={toggleSelectAll}
+                className="flex items-center gap-2 text-xs font-black text-amber-950 cursor-pointer"
+              >
+                {selectedIds.length === pendingAffichees.length ? (
+                  <CheckSquare className="w-4 h-4 text-emerald-700" />
+                ) : (
+                  <Square className="w-4 h-4 text-amber-700" />
+                )}
+                <span>
+                  {selectedIds.length === pendingAffichees.length
+                    ? `Tout décocher (${pendingAffichees.length})`
+                    : `Tout cocher (${pendingAffichees.length})`}
+                </span>
+              </button>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={selectedIds.length === 0}
+                  onClick={() => setShowBatchRejetBox(v => !v)}
+                  className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs disabled:opacity-40 cursor-pointer"
+                >
+                  Rejeter ({selectedIds.length})
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedIds.length === 0}
+                  onClick={handleValiderSelectionGlobale}
+                  className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-sm flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Valider la sélection ({selectedIds.length})</span>
+                </button>
+              </div>
+            </div>
+
+            {showBatchRejetBox && (
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Motif obligatoire du rejet groupé..."
+                  value={batchMotifRejet}
+                  onChange={e => setBatchMotifRejet(e.target.value)}
+                  className="flex-1 text-xs p-2 rounded-xl border border-rose-300 bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={handleRejeterSelectionGlobale}
+                  className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs cursor-pointer"
+                >
+                  Confirmer Rejet
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Liste des demandes */}
         <div className="overflow-y-auto space-y-4 pr-1">
           {demandesAffichees.length === 0 ? (
@@ -288,14 +526,33 @@ export const DemandeBesoinsModal: React.FC<DemandeBesoinsModalProps> = ({
               const valideeAssistante = req.statut === 'VALIDEE_ASSISTANTE';
               const livree = req.statut === 'APPROUVEE_DESTOCKEE';
               const rejetee = req.statut === 'REJETEE';
+              const isChecked = selectedIds.includes(req.id);
 
               return (
-                <div key={req.id} className="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3">
+                <div
+                  key={req.id}
+                  className={`p-4 rounded-2xl border space-y-3 transition-all ${
+                    isAssistante && enAttente && isChecked
+                      ? 'border-emerald-400 bg-emerald-50/40 ring-1 ring-emerald-300'
+                      : 'border-slate-200 bg-slate-50'
+                  }`}
+                >
                   {/* Ligne Statut & Numéro */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/70">
-                    <span className="text-xs font-mono font-black text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
-                      {req.numeroDemande}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {isAssistante && enAttente && (
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleSelect(req.id)}
+                          className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
+                          title="Inclure dans la validation globale"
+                        />
+                      )}
+                      <span className="text-xs font-mono font-black text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
+                        {req.numeroDemande}
+                      </span>
+                    </div>
 
                     {enAttente && (
                       <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1">

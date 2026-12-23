@@ -55,6 +55,12 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
   // Données Dexie réactives
   const notifications = useLiveQuery(() => db.notifications.toArray()) || [];
   const exitRequests = useLiveQuery(() => db.materialExitRequests.toArray()) || [];
+  const pendingOperationalSheets = useLiveQuery(() =>
+    db.dailyOperationalSheets.filter(f => f.statutValidation === 'EN_ATTENTE_VALIDATION').toArray()
+  ) || [];
+  const canApproveSuite = isAssistante || isDirection;
+  const [selectedFicheIds, setSelectedFicheIds] = useState<string[]>([]);
+  const [showBatchBesoinsModal, setShowBatchBesoinsModal] = useState<{ open: boolean; notifId?: string | null }>({ open: false });
 
   // États locaux
   const [selectedCategory, setSelectedCategory] = useState<string>('TOUTES');
@@ -476,6 +482,158 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
       )}
 
       {/* ══════════════════════════════════════════════════════════════════
+          SUITE OPÉRATIONNELLE : FICHES EN ATTENTE D'APPROBATION (ASSISTANTE & DIRECTEUR)
+          ══════════════════════════════════════════════════════════════════ */}
+      {canApproveSuite && pendingOperationalSheets.length > 0 && (
+        <div className="bg-indigo-50/90 border-2 border-indigo-300 rounded-3xl p-4 sm:p-5 space-y-3 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-indigo-950">
+                  Suite Opérationnelle — {pendingOperationalSheets.length} fiche(s) en attente d'approbation
+                </h3>
+                <p className="text-xs text-indigo-800 mt-0.5">
+                  Cochez les fiches conformes puis cliquez sur <strong>« Approuver »</strong> pour valider l'avancement de la production en temps réel.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedFicheIds.length === pendingOperationalSheets.length) {
+                    setSelectedFicheIds([]);
+                  } else {
+                    setSelectedFicheIds(pendingOperationalSheets.map(f => f.id));
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl bg-white border border-indigo-300 text-indigo-900 font-bold text-xs cursor-pointer"
+              >
+                {selectedFicheIds.length === pendingOperationalSheets.length ? 'Tout décocher' : 'Tout cocher'}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const targets =
+                    selectedFicheIds.length > 0
+                      ? pendingOperationalSheets.filter(f => selectedFicheIds.includes(f.id))
+                      : pendingOperationalSheets;
+                  if (targets.length === 0) return;
+                  const now = new Date();
+                  const dateStr = now.toISOString().slice(0, 10);
+                  const heureStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+                  const approbateur = currentUser?.name || 'Direction / Assistante';
+                  for (const f of targets) {
+                    await db.dailyOperationalSheets.update(f.id, {
+                      statutValidation: 'VALIDE',
+                      dateValidation: dateStr,
+                      heureValidation: heureStr,
+                      valideParRole: currentUser?.role || 'ASSISTANTE',
+                      valideParNom: approbateur
+                    });
+                  }
+                  await db.notifications.add({
+                    id: `notif-fiches-app-${Date.now()}`,
+                    type: 'production',
+                    title: `✅ ${targets.length} fiche(s) opérationnelle(s) approuvée(s)`,
+                    message: `${approbateur} a approuvé : ${targets.map(t => t.numeroFiche).join(', ')} à ${heureStr}.`,
+                    date: dateStr,
+                    heure: heureStr,
+                    isRead: false
+                  });
+                  await db.auditLogs.add({
+                    id: `audit-fiches-app-${Date.now()}`,
+                    timestamp: now.toISOString(),
+                    userNom: approbateur,
+                    userRole: (currentUser?.role as any) || 'ASSISTANTE',
+                    action: 'APPROBATION_SUITE_OPERATIONNELLE',
+                    entite: 'PRODUCTION',
+                    description: `Approbation de ${targets.length} fiche(s) : ${targets.map(t => t.numeroFiche).join(', ')}.`
+                  });
+                  setSelectedFicheIds([]);
+                }}
+                className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-sm flex items-center gap-1.5 cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>
+                  {selectedFicheIds.length > 0
+                    ? `Approuver la sélection (${selectedFicheIds.length})`
+                    : `Tout approuver (${pendingOperationalSheets.length})`}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {pendingOperationalSheets.map(fiche => {
+              const isChecked = selectedFicheIds.includes(fiche.id);
+              return (
+                <div
+                  key={fiche.id}
+                  className={`p-3 rounded-2xl bg-white border flex items-center justify-between gap-3 ${
+                    isChecked ? 'border-emerald-400 ring-1 ring-emerald-300' : 'border-indigo-200'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() =>
+                        setSelectedFicheIds(prev =>
+                          prev.includes(fiche.id) ? prev.filter(x => x !== fiche.id) : [...prev, fiche.id]
+                        )
+                      }
+                      className="w-4 h-4 mt-0.5 accent-emerald-600 cursor-pointer shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-black text-slate-900 truncate">
+                        {fiche.numeroFiche} • {fiche.typeFiche.replace(/^FICHE_\d+_/, '').replace(/_/g, ' ')}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {fiche.date} à {fiche.heure} — Chef : {fiche.chefEquipe}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const now = new Date();
+                      const dateStr = now.toISOString().slice(0, 10);
+                      const heureStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+                      const approbateur = currentUser?.name || 'Direction / Assistante';
+                      await db.dailyOperationalSheets.update(fiche.id, {
+                        statutValidation: 'VALIDE',
+                        dateValidation: dateStr,
+                        heureValidation: heureStr,
+                        valideParRole: currentUser?.role || 'ASSISTANTE',
+                        valideParNom: approbateur
+                      });
+                      await db.notifications.add({
+                        id: `notif-fiche-ok-${Date.now()}`,
+                        type: 'production',
+                        title: `✅ Fiche ${fiche.numeroFiche} approuvée`,
+                        message: `${approbateur} a approuvé la fiche ${fiche.numeroFiche} à ${heureStr}.`,
+                        date: dateStr,
+                        heure: heureStr,
+                        isRead: false
+                      });
+                      setSelectedFicheIds(prev => prev.filter(x => x !== fiche.id));
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] shrink-0 cursor-pointer"
+                  >
+                    Approuver
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════════
           GRILLE DES ANNONCES (FORMAT BULLETIN BOARD)
           ══════════════════════════════════════════════════════════════════ */}
       {annoncesFiltrees.length === 0 ? (
@@ -496,8 +654,28 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
             const isProd = n.type === 'production';
             const isDir = n.type === 'annonce_direction';
 
-            // Détection si c'est une demande en attente
-            const isDemandeAttente = n.title?.includes('attente') || n.message?.includes('attente') || n.title?.includes('Expression des Besoins');
+            // Détection RÉELLE en base si la demande liée est encore en attente (évite que le bouton "revienne" après validation)
+            const texteEstDemande =
+              n.title?.includes('attente') ||
+              n.message?.includes('attente') ||
+              n.title?.includes('Expression des Besoins');
+            const reqLiee = n.demandeId
+              ? exitRequests.find(r => r.id === n.demandeId)
+              : undefined;
+            const reqLieeEncoreEnAttente = reqLiee
+              ? reqLiee.statut === 'EN_ATTENTE_AUTORISATION' || reqLiee.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE'
+              : false;
+            const estNotificationPositive =
+              n.title?.startsWith('✅') || n.title?.includes('VALIDÉE') || n.title?.includes('validée') || n.title?.includes('approuvée');
+            const isDemandeAttente =
+              !estNotificationPositive &&
+              !n.isRead &&
+              (reqLiee ? reqLieeEncoreEnAttente : texteEstDemande && nbDemandesAttenteAssistante > 0);
+            const isDemandeDejaTraitee =
+              !estNotificationPositive &&
+              texteEstDemande &&
+              !isDemandeAttente &&
+              nbDemandesAttenteAssistante === 0;
             const isBonValide = n.title?.includes('VALIDÉE') || n.title?.includes('Validée') || n.title?.includes('déstocker');
             const isAlerteProd = isProductionAlert(n);
             const isAlerteTraitee = n.statutTraitement === 'TRAITEE';
@@ -650,17 +828,23 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
                       </>
                     )}
 
-                    {/* STRICT DIRECTIVE : Seule l'Assistante peut valider, et elle doit d'abord vérifier le détail */}
+                    {/* STRICT DIRECTIVE : Assistante valide via la liste groupée à cases à cocher */}
                     {isAssistante && isDemandeAttente && (
                       <button
                         type="button"
-                        onClick={() => handleOuvrirVerification(n)}
+                        onClick={() => setShowBatchBesoinsModal({ open: true, notifId: n.id })}
                         className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] shadow-sm cursor-pointer transition-all active:scale-95 flex items-center gap-1.5"
-                        title="Vérifier les détails de la demande avant validation"
+                        title="Ouvrir la liste groupée à cocher et valider globalement"
                       >
                         <Eye className="w-3.5 h-3.5" />
-                        <span>Vérifier & Valider</span>
+                        <span>Vérifier & Valider ({nbDemandesAttenteAssistante})</span>
                       </button>
+                    )}
+
+                    {isDemandeDejaTraitee && (
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                        ✅ Déjà traitée
+                      </span>
                     )}
 
                     {/* Pour la Direction ou autres rôles : affichage indicatif sans bouton d'approbation directe */}
@@ -968,6 +1152,13 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
         currentUser={currentUser}
         targetDemandeId={magasinierModal.demandeId}
         targetNotifId={magasinierModal.notifId}
+      />
+
+      <DemandeBesoinsModal
+        isOpen={showBatchBesoinsModal.open}
+        onClose={() => setShowBatchBesoinsModal({ open: false })}
+        currentUser={currentUser}
+        targetNotifId={showBatchBesoinsModal.notifId}
       />
 
     </div>

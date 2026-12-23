@@ -30,8 +30,11 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
   onStartNewCycle,
   activeCycle = 1
 }) => {
-  // STRICT : Seule l'Assistante peut valider l'Expression des Besoins (Fiche 1)
-  const isAssistante = currentUser?.role === 'ASSISTANTE';
+  // Assistante + Directeur d'Usine + Super Admin peuvent approuver la suite opérationnelle (fiches 1 à 9)
+  const isAssistante =
+    currentUser?.role === 'ASSISTANTE' ||
+    currentUser?.role === 'DIRECTEUR_USINE' ||
+    currentUser?.role === 'SUPER_ADMIN';
   const isMagasinier = currentUser?.role === 'MAGASINIER' || currentUser?.role === 'RESPONSABLE_STOCK';
   const isChefProd = currentUser?.role === 'RESPONSABLE_PRODUCTION';
   const isAuditeur = currentUser?.role === 'CONTROLEUR_AUDITEUR';
@@ -730,7 +733,7 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
   // ── Action : Approbation d'une fiche opérationnelle par l'Assistante ──
   const handleValiderFiche1ParAssistante = async (fiche: DailyOperationalSheetRecord) => {
     if (!isAssistante) {
-      alert("Seule l'Assistante de Direction peut approuver les fiches opérationnelles.");
+      alert("Seule l'Assistante de Direction ou le Directeur d'Usine peut approuver les fiches opérationnelles.");
       return;
     }
     const now = new Date();
