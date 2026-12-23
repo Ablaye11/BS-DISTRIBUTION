@@ -542,6 +542,7 @@ export interface MaterialExitRequest {
   ligneProduction: string;
   demandeurNom: string; // Responsable Production (Émetteur de la demande)
   motifBesoins: string; // Alimentation pulpeur, dosage intrants CMC/amidon...
+  cycleNumber?: number; // Numéro du cycle journalier (1, 2, 3...)
   statut:
     | 'EN_ATTENTE_AUTORISATION'       // Soumise par Chef Production, en attente Assistante
     | 'EN_ATTENTE_VALIDATION_ASSISTANTE' // Alias explicite (même état)
@@ -1004,6 +1005,10 @@ export interface FactorySystemParameters {
   // ─── Compteurs de maintenance préventive synchronisés multi-postes ─────────
   heuresMoules?: number;
   heuresTamis?: number;
+
+  // ─── Cycle de production actif du jour (multi-cycles synchronisés) ────────
+  productionCycleDate?: string;
+  productionCycleNumber?: number;
   seuilHumiditeResiduelleMaxPourcent?: number; // Humidité résiduelle max tolérée séchage (ex: 9.0 %)
   seuilPerteTriPapierMaxPourcent?: number; // Taux de rejet/perte max admissible au tri (ex: 5.0 %)
   primePourcentEconomieMaintenance?: number; // Part redistribuée économie maintenance (ex: 30.0 %)
@@ -1116,6 +1121,7 @@ export interface DailyOperationalSheetRecord {
   signatureChefEquipe?: string;
   observations?: string;
   donnees: Record<string, any>;
+  cycleNumber?: number; // Numéro du cycle journalier (1, 2, 3...)
   auditLogId?: string;
 }
 

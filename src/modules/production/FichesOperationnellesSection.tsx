@@ -24,13 +24,15 @@ interface FichesOperationnellesSectionProps {
   requestedFicheType?: DailyFicheType | null;
   onConsumedRequestedFiche?: () => void;
   onStartNewCycle?: (eauRestanteLitres: number) => void;
+  activeCycle?: number;
 }
 
 export const FichesOperationnellesSection: React.FC<FichesOperationnellesSectionProps> = ({
   currentUser,
   requestedFicheType,
   onConsumedRequestedFiche,
-  onStartNewCycle
+  onStartNewCycle,
+  activeCycle = 1
 }) => {
   // STRICT : Seule l'Assistante peut valider l'Expression des Besoins (Fiche 1)
   const isAssistante = currentUser?.role === 'ASSISTANTE';
@@ -229,12 +231,13 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
     });
   }, [allFiches, selectedFicheType]);
 
-  // Fiches du jour par étape
+  // Fiches du jour par étape (filtrées sur le cycle actif du jour pour permettre plusieurs cycles complets)
   const fichesDuJourParEtape = useMemo(() => {
     const map: Record<string, DailyOperationalSheetRecord[]> = {};
     FICHE_KEYS.forEach(k => { map[k] = []; });
     allFiches.forEach(f => {
-      if (f.date === selectedDateFilter) {
+      const sameCycle = selectedDateFilter !== todayStr || (f.cycleNumber || 1) === activeCycle;
+      if (f.date === selectedDateFilter && sameCycle) {
         if (map[f.typeFiche]) {
           map[f.typeFiche].push(f);
         } else if (f.typeFiche === 'FICHE_3_MOULAGE' && map['FICHE_5_MOULAGE']) {
@@ -249,12 +252,16 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
       }
     });
     return map;
-  }, [allFiches, selectedDateFilter]);
+  }, [allFiches, selectedDateFilter, todayStr, activeCycle]);
 
   // État unifié de l'Expression des Besoins (Partie 2 ↔ Fiche 1) pour éviter tout doublon
   const demandesJour = useMemo(
-    () => allMaterialExitRequests.filter(r => r.date === selectedDateFilter),
-    [allMaterialExitRequests, selectedDateFilter]
+    () =>
+      allMaterialExitRequests.filter(r => {
+        const sameCycle = selectedDateFilter !== todayStr || (r.cycleNumber || 1) === activeCycle;
+        return r.date === selectedDateFilter && sameCycle;
+      }),
+    [allMaterialExitRequests, selectedDateFilter, todayStr, activeCycle]
   );
   const fiches1Jour = fichesDuJourParEtape['FICHE_1_RECEPTION_TRI'] || [];
   const expressionBesoinsValidee = useMemo(
@@ -445,21 +452,22 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
     const index = FICHE_KEYS.indexOf(selectedFicheType);
     if (index > 0) {
       const prevType = FICHE_KEYS[index - 1];
+      const targetCycle = formDate === todayStr ? activeCycle : 1;
       if (prevType === 'FICHE_1_RECEPTION_TRI') {
         const reqValideeDate = allMaterialExitRequests.some(
-          r => r.date === formDate && (r.statut === 'VALIDEE_ASSISTANTE' || r.statut === 'APPROUVEE_DESTOCKEE')
+          r => r.date === formDate && (r.cycleNumber || 1) === targetCycle && (r.statut === 'VALIDEE_ASSISTANTE' || r.statut === 'APPROUVEE_DESTOCKEE')
         );
         const f1ValideeDate = allFiches.some(
-          f => f.date === formDate && f.typeFiche === 'FICHE_1_RECEPTION_TRI' && f.statutValidation === 'VALIDE'
+          f => f.date === formDate && (f.cycleNumber || 1) === targetCycle && f.typeFiche === 'FICHE_1_RECEPTION_TRI' && f.statutValidation === 'VALIDE'
         );
         if (!reqValideeDate && !f1ValideeDate) {
-          alert(`⏳ ATTENTE VALIDATION ASSISTANTE : L'Expression des Besoins (Partie 2 / Fiche 1) du ${formDate} doit d'abord être validée par l'Assistante avant de démarrer le pulpage.`);
+          alert(`⏳ ATTENTE VALIDATION ASSISTANTE : L'Expression des Besoins (Partie 2 / Fiche 1) du Cycle #${targetCycle} (${formDate}) doit d'abord être validée par l'Assistante avant de démarrer le pulpage.`);
           return;
         }
       } else {
-        const prevFiches = allFiches.filter(f => (f.typeFiche === prevType || (prevType === 'FICHE_5_MOULAGE' && f.typeFiche === 'FICHE_3_MOULAGE')) && f.date === formDate);
+        const prevFiches = allFiches.filter(f => (f.typeFiche === prevType || (prevType === 'FICHE_5_MOULAGE' && f.typeFiche === 'FICHE_3_MOULAGE')) && f.date === formDate && (f.cycleNumber || 1) === targetCycle);
         if (prevFiches.length === 0) {
-          alert(`⚠️ ORDRE SÉQUENTIEL NON RESPECTÉ : La fiche précédente (${fichesConfig[prevType]?.num}) doit être complétée pour le ${formDate} avant de valider cette étape.`);
+          alert(`⚠️ ORDRE SÉQUENTIEL NON RESPECTÉ : La fiche précédente (${fichesConfig[prevType]?.num}) du Cycle #${targetCycle} doit être complétée pour le ${formDate} avant de valider cette étape.`);
           return;
         }
       }
@@ -600,6 +608,7 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
       chefEquipe: formChefEquipe,
       signatureChefEquipe: formSignature,
       donnees,
+      cycleNumber: formDate === todayStr ? activeCycle : 1,
       statutValidation: statutInitial,
       dateValidation: isFiche1 ? undefined : formDate,
       heureValidation: isFiche1 ? undefined : formHeure

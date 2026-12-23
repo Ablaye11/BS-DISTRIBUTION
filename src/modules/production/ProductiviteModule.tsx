@@ -98,6 +98,11 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
   const materialExitRequests = useLiveQuery(() => db.materialExitRequests.orderBy('date').reverse().toArray()) || [];
 
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  // Numéro du cycle de production actif pour aujourd'hui (synchronisé via factorySettings)
+  const activeCycle =
+    factorySettings?.productionCycleDate === todayStr
+      ? Math.max(1, factorySettings.productionCycleNumber || 1)
+      : 1;
 
   const checklistAujourdhui = useMemo(() => {
     return startupChecklists.find(c => c.date === todayStr && c.statutValidation === 'VALIDE');
@@ -163,29 +168,30 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
     10: { typeFiche: 'FICHE_10_NETTOYAGE_CLOTURE', labelFiche: 'Fiche 10 (Nettoyage & Clôture)' }
   };
 
-  // Synchronisation automatique des 10 étapes avec les Fiches Opérationnelles réelles enregistrées en DB
+  // Synchronisation automatique des 10 étapes avec les Fiches Opérationnelles du CYCLE ACTIF
   useEffect(() => {
     setEtapesProcess(prev => prev.map(et => {
       const mapping = ETAPE_FICHE_MAP[et.num];
       if (!mapping) return et;
 
-      // Recherche de la fiche correspondante du jour
-      const fiche = dailyOperationalSheets.find(f => 
-        f.date === todayStr && 
-        (f.typeFiche === mapping.typeFiche || 
+      // Recherche de la fiche correspondante du jour ET du cycle actif
+      const fiche = dailyOperationalSheets.find(f =>
+        f.date === todayStr &&
+        (f.cycleNumber || 1) === activeCycle &&
+        (f.typeFiche === mapping.typeFiche ||
          (mapping.typeFiche === 'FICHE_5_MOULAGE' && f.typeFiche === 'FICHE_3_MOULAGE') ||
          (mapping.typeFiche === 'FICHE_7_SECHAGE' && f.typeFiche === 'FICHE_4_SECHAGE_QC') ||
          (mapping.typeFiche === 'FICHE_9_CONDITIONNEMENT' && f.typeFiche === 'FICHE_5_CONDITIONNEMENT') ||
          (mapping.typeFiche === 'FICHE_10_NETTOYAGE_CLOTURE' && f.typeFiche === 'FICHE_6_NETTOYAGE_CLOTURE'))
       );
 
-      // Pour l'Étape 1 : Expression des Besoins (synchronisée avec Fiche 1 ET Demandes Sortie Magasin)
+      // Pour l'Étape 1 : Expression des Besoins (synchronisée avec Fiche 1 ET Demandes Sortie Magasin du cycle actif)
       if (et.num === 1) {
         const reqValidee = materialExitRequests.some(
-          r => r.date === todayStr && (r.statut === 'VALIDEE_ASSISTANTE' || r.statut === 'APPROUVEE_DESTOCKEE')
+          r => r.date === todayStr && (r.cycleNumber || 1) === activeCycle && (r.statut === 'VALIDEE_ASSISTANTE' || r.statut === 'APPROUVEE_DESTOCKEE')
         );
         const reqEnAttente = materialExitRequests.some(
-          r => r.date === todayStr && (r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE')
+          r => r.date === todayStr && (r.cycleNumber || 1) === activeCycle && (r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE')
         );
 
         if (fiche?.statutValidation === 'VALIDE' || reqValidee) {
@@ -193,7 +199,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
         } else if (fiche?.statutValidation === 'EN_ATTENTE_VALIDATION' || reqEnAttente) {
           return { ...et, statut: 'EN_COURS', heure: fiche?.heure || et.heure };
         }
-        return et;
+        return { ...et, statut: 'A_FAIRE', heure: '' };
       }
 
       // Pour les Étapes 2 à 10
@@ -201,9 +207,9 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
         return { ...et, statut: 'VALIDE', heure: fiche.heureValidation || fiche.heure || et.heure };
       }
 
-      return et;
+      return { ...et, statut: 'A_FAIRE', heure: '' };
     }));
-  }, [dailyOperationalSheets, materialExitRequests, todayStr]);
+  }, [dailyOperationalSheets, materialExitRequests, todayStr, activeCycle]);
 
   // Gestion du clic sur une étape (RÈGLE CLIENT STRICTE : LE CHEF DE PROD NE PEUT PAS DOUBLE-CLIQUER POUR VALIDER)
   const handleToggleEtape = async (etapeNum: number) => {
@@ -1060,20 +1066,23 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
         ligneProduction: expressionForm.destinationLigne,
         demandeurNom: checklistAujourdhui?.chefEquipeNom || expressionForm.demandeurNom,
         motifBesoins: expressionForm.motifBesoins,
+        cycleNumber: activeCycle,
         statut: 'EN_ATTENTE_AUTORISATION',
-        observations: `Demande émise depuis la Production & TRS suite à la checklist validée (${checklistAujourdhui?.id || 'OK'}).`
+        observations: `Demande émise depuis la Production & TRS (Cycle #${activeCycle}) suite à la checklist validée (${checklistAujourdhui?.id || 'OK'}).`
       };
 
       await db.materialExitRequests.add(newReq);
 
-      // Synchronisation automatique avec la Fiche 1 (Expression des Besoins) dans Fiches Opérationnelles
+      // Synchronisation automatique avec la Fiche 1 (Expression des Besoins) du cycle actif
       const existingF1 = await db.dailyOperationalSheets
-        .filter(f => f.date === currentDateStr && f.typeFiche === 'FICHE_1_RECEPTION_TRI')
+        .filter(f => f.date === currentDateStr && (f.cycleNumber || 1) === activeCycle && f.typeFiche === 'FICHE_1_RECEPTION_TRI')
         .first();
       if (!existingF1) {
+        const f1Id = `FOP-EB-${currentDateStr.replace(/-/g, '')}-C${activeCycle}`;
         await db.dailyOperationalSheets.add({
-          id: `FOP-EB-${currentDateStr.replace(/-/g, '')}-001`,
-          numeroFiche: `FOP-EB-${currentDateStr.replace(/-/g, '')}-001`,
+          id: f1Id,
+          numeroFiche: f1Id,
+          cycleNumber: activeCycle,
           typeFiche: 'FICHE_1_RECEPTION_TRI',
           date: currentDateStr,
           heure: currentTimeStr,
@@ -1186,7 +1195,8 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
         shift: 'SHIFT_UNIQUE_JOURNEE',
         ligneProduction: checklistAujourdhui?.ligneProduction || 'Ligne Shuliy 4 Faces',
         demandeurNom: chefNom,
-        motifBesoins: `Fiche Opérationnelle : Besoin papier calculé selon formule (1000g/35) x ${fopObjectifJour} alvéoles = ${fopCalculs.besoinPapierKg} kg.`,
+        motifBesoins: `Fiche Opérationnelle (Cycle #${activeCycle}) : Besoin papier calculé selon formule (1000g/35) x ${fopObjectifJour} alvéoles = ${fopCalculs.besoinPapierKg} kg.`,
+        cycleNumber: activeCycle,
         statut: 'EN_ATTENTE_AUTORISATION',
         observations: `Objectif jour: ${fopObjectifJour} alvéoles • Eau recyclée disponible: ${fopCalculs.niveauEauLitres} L.`
       };
@@ -1209,7 +1219,8 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
             shift: 'SHIFT_UNIQUE_JOURNEE',
             ligneProduction: checklistAujourdhui?.ligneProduction || 'Ligne Shuliy 4 Faces',
             demandeurNom: chefNom,
-            motifBesoins: `Fiche Opérationnelle : Dosage additif (${add.pourcentage}%) sur déficit eau (${fopCalculs.deltaEau} L).`,
+            motifBesoins: `Fiche Opérationnelle (Cycle #${activeCycle}) : Dosage additif (${add.pourcentage}%) sur déficit eau (${fopCalculs.deltaEau} L).`,
+            cycleNumber: activeCycle,
             statut: 'EN_ATTENTE_AUTORISATION',
             observations: `Formule client : (${fopEauRequise1700} L - ${fopCalculs.niveauEauLitres} L) x ${add.pourcentage}% = ${add.besoinCalcule} ${add.unite}.`
           };
@@ -1260,7 +1271,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
       // Synchroniser la Fiche 1 (Expression des Besoins) dans dailyOperationalSheets pour le sous-menu 3
       try {
         const existingF1 = await db.dailyOperationalSheets
-          .filter(f => f.date === currentDateStr && f.typeFiche === 'FICHE_1_RECEPTION_TRI')
+          .filter(f => f.date === currentDateStr && (f.cycleNumber || 1) === activeCycle && f.typeFiche === 'FICHE_1_RECEPTION_TRI')
           .first();
         const f1Donnees = {
           sourceMatiere: 'Magasin Matières Premières & Zone tampon alimentation pulpeur',
@@ -1281,9 +1292,11 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
             statutValidation: existingF1.statutValidation === 'VALIDE' ? 'VALIDE' : 'EN_ATTENTE_VALIDATION'
           });
         } else {
+          const f1Id = `FOP-EB-${currentDateStr.replace(/-/g, '')}-C${activeCycle}`;
           await db.dailyOperationalSheets.add({
-            id: `FOP-EB-${currentDateStr.replace(/-/g, '')}-001`,
-            numeroFiche: `FOP-EB-${currentDateStr.replace(/-/g, '')}-001`,
+            id: f1Id,
+            numeroFiche: f1Id,
+            cycleNumber: activeCycle,
             typeFiche: 'FICHE_1_RECEPTION_TRI',
             date: currentDateStr,
             heure: currentTimeStr,
@@ -2288,11 +2301,34 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
       {activeTab === 'FICHES_JOURNALIERES' && (
         <FichesOperationnellesSection
           currentUser={currentUser}
+          activeCycle={activeCycle}
           requestedFicheType={requestedFicheType}
           onConsumedRequestedFiche={() => setRequestedFicheType(null)}
-          onStartNewCycle={(eauRestanteLitres) => {
+          onStartNewCycle={async (eauRestanteLitres) => {
+            const nextCycle = activeCycle + 1;
+            const now = new Date();
+            const heureNow = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+            if (factorySettings?.id) {
+              await db.factorySettings.update(factorySettings.id, {
+                productionCycleDate: todayStr,
+                productionCycleNumber: nextCycle
+              });
+            }
+            await db.notifications.add({
+              id: `notif-new-cycle-${Date.now()}`,
+              type: 'production',
+              title: `🔄 Nouveau Cycle #${nextCycle} démarré (${heureNow})`,
+              message: `${currentUser?.name || 'Chef de Production'} a clôturé le Cycle #${activeCycle} (archivé) et ouvert le Cycle #${nextCycle} avec ${eauRestanteLitres} L d'eau recyclée restante.`,
+              date: now.toISOString(),
+              heure: heureNow,
+              auteurNom: currentUser?.name || 'Chef de Production',
+              auteurRole: 'RESPONSABLE_PRODUCTION',
+              priorite: 'NORMALE',
+              isRead: false
+            });
             setFopNiveauEauRecyclee(eauRestanteLitres);
             setFopUniteEau('Litres');
+            setEtapesProcess(prev => prev.map(e => ({ ...e, statut: 'A_FAIRE', heure: '' })));
             setActiveTab('EXPRESSION_BESOINS');
           }}
         />
