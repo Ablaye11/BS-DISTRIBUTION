@@ -176,6 +176,21 @@ class CloudSyncService {
 
     this.attachDatabaseHooks();
     this.connect();
+
+    // Resynchronisation immédiate dès qu'un utilisateur revient sur l'onglet
+    // (évite les retards de notifications causés par la mise en veille des onglets en arrière-plan)
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', () => {
+        if (this.socket?.connected) {
+          this.pullAllDataFromServer();
+        }
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && this.socket?.connected) {
+          this.pullAllDataFromServer();
+        }
+      });
+    }
   }
 
   private reconnect() {
@@ -252,6 +267,11 @@ class CloudSyncService {
             await this.applyRemoteMutation(mut);
           }
         }
+      });
+
+      // ─── Rechargement forcé (ex: purge admin clean-demo) ─────────────────
+      this.socket.on('sync:force_reload', () => {
+        this.pullAllDataFromServer();
       });
     } catch (err) {
       console.error('[Cloud Sync] Erreur lors de l\'initialisation socket:', err);

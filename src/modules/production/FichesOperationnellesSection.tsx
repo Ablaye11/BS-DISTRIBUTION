@@ -298,6 +298,7 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
 
   // Modal de nouvelle fiche
   const [showModalNewFiche, setShowModalNewFiche] = useState(false);
+  const [isSubmittingFiche, setIsSubmittingFiche] = useState(false);
 
   // État du formulaire universel
   const [formDate, setFormDate] = useState(todayStr);
@@ -441,6 +442,7 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
 
   const handleCreateFiche = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingFiche) return;
     if (isAuditeur) {
       alert('Mode lecture seule : le Contrôleur / Auditeur ne peut pas enregistrer de fiche opérationnelle.');
       return;
@@ -617,6 +619,7 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
     };
 
     try {
+      setIsSubmittingFiche(true);
       await db.dailyOperationalSheets.add(newRecord);
 
       // Si Fiche 1 (Expression des Besoins), créer la notification pour l'Assistante et le Magasinier
@@ -714,9 +717,15 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
 
       setShowModalNewFiche(false);
       setSelectedDateFilter(formDate);
+      if (!isFiche1) {
+        const cfg = fichesConfig[selectedFicheType];
+        alert(`✅ ${cfg?.num || 'Fiche'} transmise à l'Assistante / Direction !\n\n• N° : ${numeroFicheGenere}\n• Statut : ⏳ En attente d'approbation\n\nLa notification a été envoyée en temps réel.`);
+      }
     } catch (err) {
       console.error("Erreur création fiche opérationnelle:", err);
       alert("Erreur lors de l'enregistrement de la fiche");
+    } finally {
+      setIsSubmittingFiche(false);
     }
   };
 
@@ -1189,12 +1198,12 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
           <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 my-8">
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-4">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600 font-bold">
-                  {fichesConfig[selectedFicheType]?.num.replace('FICHE ', '')}
+                <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700 font-black text-sm shrink-0">
+                  {fichesConfig[selectedFicheType]?.stepIndex}
                 </div>
                 <div>
                   <h3 className="font-black text-sm text-slate-900">{fichesConfig[selectedFicheType]?.titre}</h3>
-                  <p className="text-[11px] text-slate-500">Étape {fichesConfig[selectedFicheType]?.stepIndex} sur 10 — Ordre séquentiel requis</p>
+                  <p className="text-[11px] text-slate-500">Étape {fichesConfig[selectedFicheType]?.stepIndex} sur 9 — Ordre séquentiel requis</p>
                 </div>
               </div>
               <button
@@ -1918,21 +1927,24 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
                 </button>
                 <button
                   type="submit"
-                  className={`px-5 py-2.5 rounded-xl text-white text-xs font-black shadow-lg flex items-center gap-2 cursor-pointer active:scale-95 ${
-                    selectedFicheType === 'FICHE_1_RECEPTION_TRI'
-                      ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-900/30'
-                      : 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-900/30'
+                  disabled={isSubmittingFiche}
+                  className={`px-5 py-2.5 rounded-xl text-white text-xs font-black shadow-lg flex items-center gap-2 transition-all ${
+                    isSubmittingFiche
+                      ? 'bg-slate-400 cursor-not-allowed'
+                      : selectedFicheType === 'FICHE_1_RECEPTION_TRI'
+                      ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-900/30 cursor-pointer active:scale-95'
+                      : 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-900/30 cursor-pointer active:scale-95'
                   }`}
                 >
-                  {selectedFicheType === 'FICHE_1_RECEPTION_TRI' ? (
+                  {isSubmittingFiche ? (
                     <>
-                      <Clock className="w-4 h-4" />
-                      <span>Enregistrer & Transmettre à l'Assistante (En Attente Validation)</span>
+                      <Clock className="w-4 h-4 animate-spin" />
+                      <span>Envoi en cours...</span>
                     </>
                   ) : (
                     <>
                       <Check className="w-4 h-4" />
-                      <span>Enregistrer et Valider l'Étape</span>
+                      <span>Enregistrer & Transmettre à l'Assistante</span>
                     </>
                   )}
                 </button>
