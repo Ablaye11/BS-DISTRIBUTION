@@ -585,17 +585,18 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
     }
 
     const countExisting = allFiches.filter(f => f.typeFiche === selectedFicheType && f.date === formDate).length;
-    const numPrefix = fichesConfig[selectedFicheType]?.num.replace('FICHE ', 'F') || 'F';
-    const numeroFicheGenere = `${numPrefix}-${formDate.replace(/-/g, '')}-${String(countExisting + 1).padStart(3, '0')}`;
+    const stepNum = fichesConfig[selectedFicheType]?.stepIndex || 0;
+    const cycleSuffix = formDate === todayStr && activeCycle > 1 ? `-C${activeCycle}` : '';
+    const numeroFicheGenere = `E${stepNum}-${formDate.replace(/-/g, '')}${cycleSuffix}-${String(countExisting + 1).padStart(3, '0')}`;
 
     const isFiche1 = selectedFicheType === 'FICHE_1_RECEPTION_TRI';
 
-    // Règle client : Le Chef de Production enregistre ses besoins mais NE PEUT PAS valider lui-même la Fiche 1
-    // La fiche part avec le statut 'EN_ATTENTE_VALIDATION', et c'est l'Assistante qui doit la valider
-    const statutInitial = isFiche1 ? 'EN_ATTENTE_VALIDATION' : 'VALIDE';
+    // Règle stricte client : TOUTES les fiches (1 à 9) partent en EN_ATTENTE_VALIDATION
+    // et doivent être approuvées par l'Assistante.
+    const statutInitial: DailyOperationalSheetRecord['statutValidation'] = 'EN_ATTENTE_VALIDATION';
 
     const newRecord: DailyOperationalSheetRecord = {
-      id: numeroFicheGenere,
+      id: `${numeroFicheGenere}-${Date.now().toString().slice(-4)}`,
       numeroFiche: numeroFicheGenere,
       typeFiche: selectedFicheType,
       date: formDate,
@@ -606,9 +607,7 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
       signatureChefEquipe: formSignature,
       donnees,
       cycleNumber: formDate === todayStr ? activeCycle : 1,
-      statutValidation: statutInitial,
-      dateValidation: isFiche1 ? undefined : formDate,
-      heureValidation: isFiche1 ? undefined : formHeure
+      statutValidation: statutInitial
     };
 
     try {
@@ -673,9 +672,9 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
           id: `notif-fiche-${Date.now()}`,
           type: 'production',
           title: isCloture
-            ? `🏁 Bilan Fin de Cycle transmis — ${numeroFicheGenere} (${formHeure})`
-            : `✅ ${cfg?.num} validée : ${cfg?.titreCourt} (${formHeure})`,
-          message: `${formChefEquipe} a validé ${cfg?.num} (${numeroFicheGenere}) à ${formHeure} le ${formDate}.${resumeCloture}`,
+            ? `⏳ Bilan Fin de Cycle en attente d'approbation — ${numeroFicheGenere} (${formHeure})`
+            : `⏳ ${cfg?.num} en attente d'approbation Assistante : ${cfg?.titreCourt} (${formHeure})`,
+          message: `${formChefEquipe} a soumis ${cfg?.num} (${numeroFicheGenere}) à ${formHeure} le ${formDate}. Statut : EN ATTENTE D'APPROBATION ASSISTANTE.${resumeCloture}`,
           date: new Date().toISOString(),
           heure: formHeure,
           auteurNom: formChefEquipe,
@@ -729,73 +728,80 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
     await exportFicheOperationnellePdf(fiche, '#1e3a8a');
   };
 
-  // ── Action spécifique : Validation de la Fiche 1 par l'Assistante de direction ──
+  // ── Action : Approbation d'une fiche opérationnelle par l'Assistante ──
   const handleValiderFiche1ParAssistante = async (fiche: DailyOperationalSheetRecord) => {
+    if (!isAssistante) {
+      alert("Seule l'Assistante de Direction peut approuver les fiches opérationnelles.");
+      return;
+    }
     const now = new Date();
     const dateStr = now.toISOString().slice(0, 10);
     const timeStr = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     const assistanteNom = currentUser?.name || 'Assistante de Direction';
+    const isF1 = fiche.typeFiche === 'FICHE_1_RECEPTION_TRI';
+    const cfg = fichesConfig[fiche.typeFiche];
 
     await db.dailyOperationalSheets.update(fiche.id, {
       statutValidation: 'VALIDE',
       dateValidation: dateStr,
       heureValidation: timeStr,
-      valideParRole: currentUser?.role || 'ASSISTANTE',
+      valideParRole: 'ASSISTANTE',
       valideParNom: assistanteNom
     });
 
-    // Mettre à jour aussi toutes les MaterialExitRequest en attente pour cette date
-    const pendingReqs = await db.materialExitRequests
-      .filter(r => r.date === fiche.date && (r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE'))
-      .toArray();
+    if (isF1) {
+      const pendingReqs = await db.materialExitRequests
+        .filter(r => r.date === fiche.date && (r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE'))
+        .toArray();
 
-    for (const req of pendingReqs) {
-      await db.materialExitRequests.update(req.id, {
-        statut: 'VALIDEE_ASSISTANTE',
-        valideeParAssistante: assistanteNom,
-        dateValidationAssistante: dateStr,
-        heureValidationAssistante: timeStr,
-        commentaireAssistante: `Fiche ${fiche.numeroFiche} validée par l'Assistante — Sortie magasin autorisée.`
+      for (const req of pendingReqs) {
+        await db.materialExitRequests.update(req.id, {
+          statut: 'VALIDEE_ASSISTANTE',
+          valideeParAssistante: assistanteNom,
+          dateValidationAssistante: dateStr,
+          heureValidationAssistante: timeStr,
+          commentaireAssistante: `Fiche ${fiche.numeroFiche} validée par l'Assistante — Sortie magasin autorisée.`
+        });
+      }
+
+      await db.notifications.add({
+        id: `notif-mag-f1val-${Date.now()}`,
+        type: 'stock',
+        title: `✅ Expression des Besoins validée par l'Assistante (${fiche.numeroFiche})`,
+        message: `${assistanteNom} a validé la demande de ${fiche.chefEquipe}. Vous pouvez procéder à la sortie physique du stock.`,
+        date: now.toISOString(),
+        heure: timeStr,
+        isRead: false
       });
     }
 
-    // Notification pour le Magasinier (il peut maintenant sortir les stocks)
     await db.notifications.add({
-      id: `notif-mag-f1val-${Date.now()}`,
-      type: 'stock',
-      title: `✅ Fiche 1 Validée par l'Assistante (${fiche.numeroFiche})`,
-      message: `${assistanteNom} a validé la demande de ${fiche.chefEquipe} (${fiche.donnees?.quantitePapierDemandeeKg || 0} kg papier). Vous pouvez maintenant procéder à la sortie physique du stock.`,
-      date: now.toISOString(),
-      isRead: false
-    });
-
-    // Notification pour le Chef de Production
-    await db.notifications.add({
-      id: `notif-prod-f1val-${Date.now()}`,
+      id: `notif-prod-fval-${Date.now()}`,
       type: 'production',
-      title: `✅ Expression des Besoins validée (${fiche.numeroFiche})`,
-      message: `Votre demande de matières a été validée par ${assistanteNom}. Le magasinier prépare la sortie physique pour votre ligne.`,
+      title: `✅ ${cfg?.num || 'Fiche'} approuvée par l'Assistante (${fiche.numeroFiche})`,
+      message: `${assistanteNom} a approuvé ${cfg?.titreCourt || fiche.numeroFiche} à ${timeStr}.`,
       date: now.toISOString(),
+      heure: timeStr,
       isRead: false
     });
 
     await db.auditLogs.add({
-      id: `audit-f1-val-${Date.now()}`,
+      id: `audit-f-val-${Date.now()}`,
       timestamp: now.toISOString(),
       userNom: assistanteNom,
-      userRole: (currentUser?.role as any) || 'ASSISTANTE',
-      action: 'VALIDATION_ASSISTANTE_FICHE_1',
+      userRole: 'ASSISTANTE',
+      action: isF1 ? 'VALIDATION_ASSISTANTE_FICHE_1' : 'APPROBATION_ASSISTANTE_FICHE_PROD',
       entite: 'PRODUCTION',
-      description: `Fiche 1 (${fiche.numeroFiche}) validée par ${assistanteNom}. Sortie magasin autorisée.`
+      description: `${cfg?.num || 'Fiche'} (${fiche.numeroFiche}) approuvée par ${assistanteNom}.`
     });
 
-    alert(`✅ FICHE 1 VALIDÉE AVEC SUCCÈS !\n\n• Fiche : ${fiche.numeroFiche}\n• Validée par : ${assistanteNom}\n\nLe Magasinier a été notifié pour autoriser la sortie des matières.\nL'équipe de production peut désormais enchaîner sur la Fiche 2 (Hydrapulpage).`);
+    alert(`✅ ${cfg?.num || 'FICHE'} APPROUVÉE PAR L'ASSISTANTE !\n\n• Fiche : ${fiche.numeroFiche}\n• Approuvée par : ${assistanteNom}`);
   };
 
   return (
     <div className="space-y-6">
       {/* HEADER DE SECTION */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-3xl bg-linear-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-3xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-xl">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">
@@ -1001,9 +1007,9 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
                     <span className="w-2 h-2 rounded-full bg-amber-400"></span>
                   )}
                 </div>
-                <div className="flex items-center gap-1.5 my-1">
-                  <Icone className={`w-4 h-4 ${isSelected ? 'text-white' : 'text-indigo-600'}`} />
-                  <span className="font-extrabold text-xs line-clamp-1">{cfg.titreCourt}</span>
+                <div className="flex items-center gap-1 my-1 min-w-0">
+                  <Icone className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-white' : 'text-indigo-600'}`} />
+                  <span className="font-extrabold text-[11px] leading-tight truncate">{cfg.titreCourt}</span>
                 </div>
               </div>
 
@@ -1034,7 +1040,7 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
             <div className="flex items-center gap-2">
               <h3 className="font-black text-sm text-slate-900">{fichesConfig[selectedFicheType]?.titre}</h3>
               <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-800">
-                Étape {fichesConfig[selectedFicheType]?.stepIndex} sur 10
+                Étape {fichesConfig[selectedFicheType]?.stepIndex} sur 9
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">{fichesConfig[selectedFicheType]?.description}</p>
@@ -1156,9 +1162,9 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
                                   type="button"
                                   onClick={() => handleValiderFiche1ParAssistante(fiche)}
                                   className="block w-full text-center px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[10px] shadow-xs transition-all cursor-pointer active:scale-95"
-                                  title="Valider cette expression des besoins"
+                                  title="Approuver cette fiche opérationnelle"
                                 >
-                                  Valider (Assistante)
+                                  Approuver (Assistante)
                                 </button>
                               )}
                               {isMagasinier && (
@@ -1173,9 +1179,9 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
                                 <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                                 VALIDÉ
                               </span>
-                              {fiche.typeFiche === 'FICHE_1_RECEPTION_TRI' && (
+                              {fiche.valideParNom && (
                                 <span className="block text-[9px] text-emerald-700 font-bold">
-                                  {fiche.valideParNom ? `Validé: ${fiche.valideParNom}` : 'Sortie magasin autorisée'}
+                                  Approuvée: {fiche.valideParNom}
                                 </span>
                               )}
                             </div>

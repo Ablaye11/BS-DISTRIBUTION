@@ -187,6 +187,10 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
         return { ...et, statut: 'VALIDE', heure: fiche.heureValidation || fiche.heure || et.heure };
       }
 
+      if (fiche && fiche.statutValidation === 'EN_ATTENTE_VALIDATION') {
+        return { ...et, statut: 'EN_COURS', heure: fiche.heure || et.heure };
+      }
+
       // Étape 1 (Le pulpage) passe EN_COURS dès que l'Expression des Besoins (P2) est validée par l'Assistante
       if (et.num === 1) {
         const reqValidee = materialExitRequests.some(
@@ -1037,6 +1041,11 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
       alert('Mode lecture seule : le Contrôleur / Auditeur ne peut pas émettre d\'expression de besoins.');
       return;
     }
+    if (!checklistAujourdhui) {
+      alert('🔒 CHECK-LIST OPÉRATIONNEL OBLIGATOIRE :\n\nVous devez d\'abord vérifier et valider les 6 points du Check-list de démarrage (tous RAS/OK) avant de pouvoir soumettre une Expression des Besoins.');
+      setActiveTab('PROCEDURE_DEMARRAGE');
+      return;
+    }
     if (verifierBlocageAlerte()) return;
     try {
       const now = new Date();
@@ -1163,6 +1172,11 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
 
   // ── Handler Génération Automatique des Expressions de Besoin (Fiche Opérationnelle) ──
   const handleGenererExpressionAutomatiqueFOP = async () => {
+    if (!checklistAujourdhui) {
+      alert('🔒 CHECK-LIST OPÉRATIONNEL OBLIGATOIRE :\n\nVous devez d\'abord vérifier et valider les 6 points du Check-list de démarrage (tous RAS/OK) avant de pouvoir transmettre l\'Expression des Besoins.');
+      setActiveTab('PROCEDURE_DEMARRAGE');
+      return;
+    }
     if (verifierBlocageAlerte()) return;
     try {
       const now = new Date();
@@ -1547,7 +1561,14 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
         </button>
 
         <button
-          onClick={() => setActiveTab('EXPRESSION_BESOINS')}
+          onClick={() => {
+            if (!checklistAujourdhui) {
+              alert('🔒 CHECK-LIST OPÉRATIONNEL OBLIGATOIRE :\n\nValidez d\'abord les 6 points du Check-list de démarrage (tous RAS / OK) pour débloquer l\'Expression des Besoins.');
+              setActiveTab('PROCEDURE_DEMARRAGE');
+              return;
+            }
+            setActiveTab('EXPRESSION_BESOINS');
+          }}
           className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all shrink-0 flex items-center gap-2 ${
             activeTab === 'EXPRESSION_BESOINS'
               ? 'bg-amber-600 text-white shadow-md'
@@ -2075,15 +2096,13 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                             <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded ${
                               isValide 
                                 ? 'bg-emerald-200 text-emerald-900' 
-                                : isEtape1Attente
-                                ? 'bg-amber-200 text-amber-900 border border-amber-300'
                                 : isEnCours 
-                                ? 'bg-amber-200 text-amber-900' 
+                                ? 'bg-amber-200 text-amber-900 border border-amber-300' 
                                 : isVerrouille
                                 ? 'bg-slate-200 text-slate-400'
                                 : 'bg-slate-200 text-slate-500'
                             }`}>
-                              {isValide ? '✓ Fait' : isEtape1Attente ? '⏳ Attente Assistante' : isEnCours ? '⚙️ En cours' : isVerrouille ? '🔒 Séquence' : 'À faire'}
+                              {isValide ? '✓ Fait' : isEnCours ? '⏳ Attente Assist.' : isVerrouille ? '🔒 Séquence' : 'À faire'}
                             </span>
                           </div>
                           <h5 className="font-black text-[11px] leading-tight break-words">
