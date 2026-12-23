@@ -299,6 +299,14 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
   // Modal de nouvelle fiche
   const [showModalNewFiche, setShowModalNewFiche] = useState(false);
   const [isSubmittingFiche, setIsSubmittingFiche] = useState(false);
+  const [submitToast, setSubmitToast] = useState<{ title: string; message: string; isFiche1?: boolean } | null>(null);
+
+  const showSubmitToast = (title: string, message: string, isFiche1 = false) => {
+    setSubmitToast({ title, message, isFiche1 });
+    setTimeout(() => {
+      setSubmitToast(prev => (prev?.title === title && prev?.message === message ? null : prev));
+    }, 5500);
+  };
 
   // État du formulaire universel
   const [formDate, setFormDate] = useState(todayStr);
@@ -437,6 +445,7 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
     setPanneHeure(currentTimeStr);
     setPanneCause('');
     setPanneMesures('');
+    setIsSubmittingFiche(false);
     setShowModalNewFiche(true);
   };
 
@@ -618,109 +627,146 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
       statutValidation: statutInitial
     };
 
+    const cfg = fichesConfig[selectedFicheType];
+    const isCloture = selectedFicheType === 'FICHE_10_NETTOYAGE_CLOTURE' || selectedFicheType === 'FICHE_6_NETTOYAGE_CLOTURE';
+    const snapshotPanne = panneSurvenue
+      ? {
+          heure: panneHeure,
+          dureeMinutes: Number(panneDureeMinutes),
+          equipement: panneEquipement || cfg?.equipementParDefaut || 'Ligne Shuliy',
+          nature: (panneNature as any) || 'PANNE_MECANIQUE',
+          cause: panneCause || 'Déclaré depuis la fiche opérationnelle',
+          mesures: panneMesures || 'Intervention immédiate de maintenance',
+          impactAlveoles: Number(panneImpactAlveoles),
+        }
+      : null;
+    const snapshotCloture = {
+      alveolesPretsPF: f10AlveolesPretsPF,
+      papierNonConformeKg: f10PapierNonConformeKg,
+      eauRestanteLitres: f10EauRestanteLitres,
+      matiereRestanteKg: f10MatiereRestanteKg,
+    };
+
+    const withTimeout = <T,>(promise: Promise<T>, ms = 2500): Promise<T | void> =>
+      Promise.race([
+        promise,
+        new Promise<void>(resolve => setTimeout(resolve, ms)),
+      ]);
+
     try {
       setIsSubmittingFiche(true);
-      await db.dailyOperationalSheets.add(newRecord);
+      await withTimeout(db.dailyOperationalSheets.add(newRecord), 2500);
 
-      // Si Fiche 1 (Expression des Besoins), créer la notification pour l'Assistante et le Magasinier
-      if (isFiche1) {
-        const qtePapier = donnees.quantitePapierDemandeeKg || 0;
-        const nowIso = new Date().toISOString();
-
-        // 1. Notification Assistante (pour validation)
-        await db.notifications.add({
-          id: `notif-f1-assist-${Date.now()}`,
-          type: 'stock',
-          title: `🔔 Fiche 1 : Expression des Besoins en attente de validation`,
-          message: `${formChefEquipe} a renseigné la Fiche 1 (${numeroFicheGenere}) : ${qtePapier} kg de papier carton demandé. En attente de votre validation pour autoriser le magasinier.`,
-          date: nowIso,
-          isRead: false
-        });
-
-        // 2. Notification Magasinier (pour consultation / préparation sans sortie)
-        await db.notifications.add({
-          id: `notif-f1-mag-${Date.now()}`,
-          type: 'stock',
-          title: `📋 Fiche 1 : Demande de besoins soumise (Attente validation Assistante)`,
-          message: `${formChefEquipe} a émis l'expression des besoins (${numeroFicheGenere}) pour ${qtePapier} kg. Statut : EN ATTENTE VALIDATION ASSISTANTE. Consultez la fiche ; attendez la validation pour sortir les matières.`,
-          date: nowIso,
-          isRead: false
-        });
-
-        // 3. Création automatique d'une MaterialExitRequest pour traçabilité magasin
-        const numDemande = `DSM-${formDate.replace(/-/g, '')}-F1`;
-        const reqExistante = await db.materialExitRequests.where('numeroDemande').equals(numDemande).first();
-        if (!reqExistante) {
-          const newReq: MaterialExitRequest = {
-            id: `dsm-f1-${Date.now()}`,
-            numeroDemande: numDemande,
-            date: formDate,
-            heure: formHeure,
-            mpId: 'mp-occ-01',
-            mpNom: 'Balles Cartons Recyclés OCC 100%',
-            quantiteKgDemandee: qtePapier,
-            shift: formShift,
-            ligneProduction: 'Ligne Shuliy 4 Faces',
-            demandeurNom: formChefEquipe,
-            motifBesoins: `Fiche 1 Opérationnelle (${numeroFicheGenere}) — Expression des besoins pulpeur`,
-            statut: 'EN_ATTENTE_AUTORISATION',
-            observations: `Généré depuis la Fiche 1 : ${donnees.sourceMatiere || 'Balles OCC'} - Conformité lot: ${donnees.etatConformiteLot || 'A_VERIFIER'}`
-          };
-          await db.materialExitRequests.add(newReq);
-        }
-
-        alert(`📋 EXPRESSION DES BESOINS ENREGISTRÉE (${numeroFicheGenere})\n\n• Statut : ⏳ EN ATTENTE VALIDATION ASSISTANTE\n• Quantité papier : ${qtePapier} kg\n\nL'Assistante de direction a été notifiée pour valider cette demande.\nLe Magasinier a été notifié pour préparer les stocks sans les sortir.`);
-      } else {
-        // Pour chaque fiche 2 à 10, notifier automatiquement l'Assistante avec l'heure exacte et le résumé
-        const cfg = fichesConfig[selectedFicheType];
-        const isCloture = selectedFicheType === 'FICHE_10_NETTOYAGE_CLOTURE' || selectedFicheType === 'FICHE_6_NETTOYAGE_CLOTURE';
-        const resumeCloture = isCloture
-          ? `\n• Prêt Stock PF : ${Number(f10AlveolesPretsPF).toLocaleString('fr-FR')} alvéoles\n• Papier non conforme : ${f10PapierNonConformeKg} kg\n• Eau restante : ${f10EauRestanteLitres} L\n• Matière restante : ${f10MatiereRestanteKg} kg`
-          : '';
-        await db.notifications.add({
-          id: `notif-fiche-${Date.now()}`,
-          type: 'production',
-          title: isCloture
-            ? `⏳ Bilan Fin de Cycle en attente d'approbation — ${numeroFicheGenere} (${formHeure})`
-            : `⏳ ${cfg?.num} en attente d'approbation Assistante : ${cfg?.titreCourt} (${formHeure})`,
-          message: `${formChefEquipe} a soumis ${cfg?.num} (${numeroFicheGenere}) à ${formHeure} le ${formDate}. Statut : EN ATTENTE D'APPROBATION ASSISTANTE.${resumeCloture}`,
-          date: new Date().toISOString(),
-          heure: formHeure,
-          auteurNom: formChefEquipe,
-          auteurRole: 'RESPONSABLE_PRODUCTION',
-          priorite: isCloture ? 'HAUTE' : 'NORMALE',
-          isRead: false
-        });
-      }
-
-      if (panneSurvenue) {
-        const incidentId = `INC-${Date.now()}`;
-        const newIncident: MachineIncidentRecord = {
-          id: incidentId,
-          numeroIncident: incidentId,
-          date: formDate,
-          heureDebut: panneHeure,
-          heureFin: panneHeure,
-          dureeArretMinutes: Number(panneDureeMinutes),
-          dureeArretHeures: Math.round(Number(panneDureeMinutes) / 60 * 100) / 100,
-          equipementConcerne: panneEquipement || fichesConfig[selectedFicheType]?.equipementParDefaut || 'Ligne Shuliy',
-          natureIncident: (panneNature as any) || 'PANNE_MECANIQUE',
-          causeIdentifiee: panneCause || 'Déclaré depuis la fiche opérationnelle',
-          mesuresPrises: panneMesures || 'Intervention immédiate de maintenance',
-          recoursAssistanceExterieure: false,
-          impactProductionAlveoles: Number(panneImpactAlveoles),
-          responsableResolution: formChefEquipe,
-          statutCloture: 'RESOLU',
-        };
-        await db.machineIncidents.add(newIncident);
-      }
-
+      // Fermeture immédiate du modal : les écritures secondaires ne bloquent jamais l'interface
       setShowModalNewFiche(false);
       setSelectedDateFilter(formDate);
-      if (!isFiche1) {
-        const cfg = fichesConfig[selectedFicheType];
-        alert(`✅ ${cfg?.num || 'Fiche'} transmise à l'Assistante / Direction !\n\n• N° : ${numeroFicheGenere}\n• Statut : ⏳ En attente d'approbation\n\nLa notification a été envoyée en temps réel.`);
+      setIsSubmittingFiche(false);
+
+      if (isFiche1) {
+        const qtePapier = donnees.quantitePapierDemandeeKg || 0;
+        showSubmitToast(
+          `Expression des besoins enregistrée (${numeroFicheGenere})`,
+          `${qtePapier} kg papier carton — transmise à l'Assistante et au Magasinier.`,
+          true
+        );
+      } else {
+        showSubmitToast(
+          `${cfg?.num || 'Fiche'} transmise (${numeroFicheGenere})`,
+          `En attente d'approbation Assistante / Direction — notification envoyée en temps réel.`,
+          false
+        );
       }
+
+      // Traitements secondaires en arrière-plan (notifications, demande magasin, incident)
+      void (async () => {
+        try {
+          if (isFiche1) {
+            const qtePapier = donnees.quantitePapierDemandeeKg || 0;
+            const nowIso = new Date().toISOString();
+
+            await db.notifications.add({
+              id: `notif-f1-assist-${Date.now()}`,
+              type: 'stock',
+              title: `🔔 Fiche 1 : Expression des Besoins en attente de validation`,
+              message: `${formChefEquipe} a renseigné la Fiche 1 (${numeroFicheGenere}) : ${qtePapier} kg de papier carton demandé. En attente de votre validation pour autoriser le magasinier.`,
+              date: nowIso,
+              isRead: false
+            });
+
+            await db.notifications.add({
+              id: `notif-f1-mag-${Date.now()}`,
+              type: 'stock',
+              title: `📋 Fiche 1 : Demande de besoins soumise (Attente validation Assistante)`,
+              message: `${formChefEquipe} a émis l'expression des besoins (${numeroFicheGenere}) pour ${qtePapier} kg. Statut : EN ATTENTE VALIDATION ASSISTANTE. Consultez la fiche ; attendez la validation pour sortir les matières.`,
+              date: nowIso,
+              isRead: false
+            });
+
+            const numDemande = `DSM-${formDate.replace(/-/g, '')}-F1`;
+            const reqExistante = await db.materialExitRequests.where('numeroDemande').equals(numDemande).first();
+            if (!reqExistante) {
+              const newReq: MaterialExitRequest = {
+                id: `dsm-f1-${Date.now()}`,
+                numeroDemande: numDemande,
+                date: formDate,
+                heure: formHeure,
+                mpId: 'mp-occ-01',
+                mpNom: 'Balles Cartons Recyclés OCC 100%',
+                quantiteKgDemandee: qtePapier,
+                shift: formShift,
+                ligneProduction: 'Ligne Shuliy 4 Faces',
+                demandeurNom: formChefEquipe,
+                motifBesoins: `Fiche 1 Opérationnelle (${numeroFicheGenere}) — Expression des besoins pulpeur`,
+                statut: 'EN_ATTENTE_AUTORISATION',
+                observations: `Généré depuis la Fiche 1 : ${donnees.sourceMatiere || 'Balles OCC'} - Conformité lot: ${donnees.etatConformiteLot || 'A_VERIFIER'}`
+              };
+              await db.materialExitRequests.add(newReq);
+            }
+          } else {
+            const resumeCloture = isCloture
+              ? `\n• Prêt Stock PF : ${Number(snapshotCloture.alveolesPretsPF).toLocaleString('fr-FR')} alvéoles\n• Papier non conforme : ${snapshotCloture.papierNonConformeKg} kg\n• Eau restante : ${snapshotCloture.eauRestanteLitres} L\n• Matière restante : ${snapshotCloture.matiereRestanteKg} kg`
+              : '';
+            await db.notifications.add({
+              id: `notif-fiche-${Date.now()}`,
+              type: 'production',
+              title: isCloture
+                ? `⏳ Bilan Fin de Cycle en attente d'approbation — ${numeroFicheGenere} (${formHeure})`
+                : `⏳ ${cfg?.num} en attente d'approbation Assistante : ${cfg?.titreCourt} (${formHeure})`,
+              message: `${formChefEquipe} a soumis ${cfg?.num} (${numeroFicheGenere}) à ${formHeure} le ${formDate}. Statut : EN ATTENTE D'APPROBATION ASSISTANTE.${resumeCloture}`,
+              date: new Date().toISOString(),
+              heure: formHeure,
+              auteurNom: formChefEquipe,
+              auteurRole: 'RESPONSABLE_PRODUCTION',
+              priorite: isCloture ? 'HAUTE' : 'NORMALE',
+              isRead: false
+            });
+          }
+
+          if (snapshotPanne) {
+            const incidentId = `INC-${Date.now()}`;
+            const newIncident: MachineIncidentRecord = {
+              id: incidentId,
+              numeroIncident: incidentId,
+              date: formDate,
+              heureDebut: snapshotPanne.heure,
+              heureFin: snapshotPanne.heure,
+              dureeArretMinutes: snapshotPanne.dureeMinutes,
+              dureeArretHeures: Math.round(snapshotPanne.dureeMinutes / 60 * 100) / 100,
+              equipementConcerne: snapshotPanne.equipement,
+              natureIncident: snapshotPanne.nature,
+              causeIdentifiee: snapshotPanne.cause,
+              mesuresPrises: snapshotPanne.mesures,
+              recoursAssistanceExterieure: false,
+              impactProductionAlveoles: snapshotPanne.impactAlveoles,
+              responsableResolution: formChefEquipe,
+              statutCloture: 'RESOLU',
+            };
+            await db.machineIncidents.add(newIncident);
+          }
+        } catch (bgErr) {
+          console.error('Erreur traitements secondaires fiche opérationnelle:', bgErr);
+        }
+      })();
     } catch (err) {
       console.error("Erreur création fiche opérationnelle:", err);
       alert("Erreur lors de l'enregistrement de la fiche");
@@ -1192,6 +1238,31 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
         </div>
       </div>
 
+      {/* NOTIFICATION TOAST NON BLOQUANTE */}
+      {submitToast && (
+        <div
+          className={`fixed bottom-5 right-5 z-[60] max-w-sm rounded-2xl border shadow-2xl p-4 flex items-start gap-3 animate-in fade-in slide-in-from-bottom-3 ${
+            submitToast.isFiche1
+              ? 'bg-amber-950 text-amber-50 border-amber-700'
+              : 'bg-emerald-950 text-emerald-50 border-emerald-700'
+          }`}
+        >
+          <CheckCircle2 className={`w-5 h-5 shrink-0 mt-0.5 ${submitToast.isFiche1 ? 'text-amber-400' : 'text-emerald-400'}`} />
+          <div className="text-xs leading-snug">
+            <p className="font-black">{submitToast.title}</p>
+            <p className="opacity-90 mt-0.5">{submitToast.message}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSubmitToast(null)}
+            className="text-white/60 hover:text-white font-bold text-xs ml-1"
+            aria-label="Fermer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* MODAL DE SAISIE DE NOUVELLE FICHE OPÉRATIONNELLE */}
       {showModalNewFiche && (
         <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
@@ -1207,7 +1278,10 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
                 </div>
               </div>
               <button
-                onClick={() => setShowModalNewFiche(false)}
+                onClick={() => {
+                  setIsSubmittingFiche(false);
+                  setShowModalNewFiche(false);
+                }}
                 className="text-slate-400 hover:text-slate-600 text-lg font-bold"
               >
                 ✕
@@ -1920,7 +1994,10 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
               <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-200">
                 <button
                   type="button"
-                  onClick={() => setShowModalNewFiche(false)}
+                  onClick={() => {
+                    setIsSubmittingFiche(false);
+                    setShowModalNewFiche(false);
+                  }}
                   className="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100"
                 >
                   Annuler
