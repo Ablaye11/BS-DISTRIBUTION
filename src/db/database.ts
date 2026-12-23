@@ -807,26 +807,28 @@ export function seedInitialDataIfEmpty(): Promise<void> {
 
     await db.expenses.bulkAdd(initialExpenses);
 
-    // 7. Notifications système
-    await db.notifications.add({
-      id: `notif-welcome-${Date.now()}`,
-      type: 'production',
-      title: 'Unité de Production d\'Alvéoles Opérationnelle',
-      message: 'Système configuré pour la gestion industrielle : TRS, stocks carton/pâte, gestion commerciale et suivi financier.',
-      date: today,
-      isRead: false
-    });
+    // 7. Notifications système (uniquement en dev local pour éviter les notifications fictives en prod)
+    if (Boolean((import.meta as any).env?.DEV)) {
+      await db.notifications.add({
+        id: `notif-welcome-${Date.now()}`,
+        type: 'production',
+        title: 'Unité de Production d\'Alvéoles Opérationnelle',
+        message: 'Système configuré pour la gestion industrielle : TRS, stocks carton/pâte, gestion commerciale et suivi financier.',
+        date: today,
+        isRead: false
+      });
 
-    // 8. Audit log initial
-    await db.auditLogs.add({
-      id: `audit-init-${Date.now()}`,
-      timestamp: new Date().toISOString(),
-      userNom: 'Directeur d\'Usine',
-      userRole: 'DIRECTEUR_USINE',
-      action: 'INITIALISATION_USINE',
-      entite: 'Production Alvéoles',
-      description: 'Initialisation de la plateforme de gestion d\'unité de production d\'alvéoles en pâte moulée.'
-    });
+      // 8. Audit log initial
+      await db.auditLogs.add({
+        id: `audit-init-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        userNom: 'Directeur d\'Usine',
+        userRole: 'DIRECTEUR_USINE',
+        action: 'INITIALISATION_USINE',
+        entite: 'Production Alvéoles',
+        description: 'Initialisation de la plateforme de gestion d\'unité de production d\'alvéoles en pâte moulée.'
+      });
+    }
 
     await seedInventorySessionsIfEmpty();
     await seedCommercialVouchersAndContractsIfEmpty();

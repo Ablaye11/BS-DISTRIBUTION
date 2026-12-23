@@ -278,7 +278,7 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
   );
   const expressionBesoinsDejaSoumise = expressionBesoinsValidee || expressionBesoinsEnAttente;
 
-  // Vérifier si une étape est déverrouillée séquentiellement
+  // Vérifier si une étape est déverrouillée séquentiellement (strict : l'étape précédente DOIT être APPROUVÉE)
   const isEtapeUnlocked = (ficheType: DailyFicheType): boolean => {
     const index = FICHE_KEYS.indexOf(ficheType);
     if (index <= 0) {
@@ -288,7 +288,7 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
 
     const previousType = FICHE_KEYS[index - 1];
     const prevFiches = fichesDuJourParEtape[previousType] || [];
-    return prevFiches.length > 0;
+    return prevFiches.some(f => f.statutValidation === 'VALIDE');
   };
 
   // Incidents du jour
@@ -468,6 +468,10 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
       const prevFiches = allFiches.filter(f => (f.typeFiche === prevType || (prevType === 'FICHE_5_MOULAGE' && f.typeFiche === 'FICHE_3_MOULAGE')) && f.date === formDate && (f.cycleNumber || 1) === targetCycle);
       if (prevFiches.length === 0) {
         alert(`⚠️ ORDRE SÉQUENTIEL NON RESPECTÉ : L'étape précédente (${fichesConfig[prevType]?.num}) du Cycle #${targetCycle} doit être complétée pour le ${formDate} avant de valider cette étape.`);
+        return;
+      }
+      if (!prevFiches.some(f => f.statutValidation === 'VALIDE')) {
+        alert(`⏳ APPROBATION ASSISTANTE / DIRECTEUR REQUISE : L'étape précédente (${fichesConfig[prevType]?.num} : ${fichesConfig[prevType]?.titreCourt}) a été soumise mais n'a pas encore été approuvée par l'Assistante ou le Directeur.`);
         return;
       }
     }
@@ -922,8 +926,12 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
           const unlocked = isEtapeUnlocked(k);
           const fichesJour = fichesDuJourParEtape[k] || [];
           const isFiche1 = k === 'FICHE_1_RECEPTION_TRI';
-          const isDone = isFiche1 ? expressionBesoinsValidee : fichesJour.length > 0;
-          const isPending = isFiche1 && expressionBesoinsEnAttente;
+          const isDone = isFiche1
+            ? expressionBesoinsValidee
+            : fichesJour.some(f => f.statutValidation === 'VALIDE');
+          const isPending = isFiche1
+            ? expressionBesoinsEnAttente
+            : !isDone && fichesJour.some(f => f.statutValidation === 'EN_ATTENTE_VALIDATION');
           const Icone = cfg.icone;
 
           return (
@@ -974,7 +982,11 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
                       : isPending
                       ? 'Attente'
                       : '0'
-                    : `${fichesJour.length} validée(s)`}
+                    : isDone
+                    ? `${fichesJour.filter(f => f.statutValidation === 'VALIDE').length} approuvée(s)`
+                    : isPending
+                    ? '⏳ Attente Assist.'
+                    : '0'}
                 </strong>
               </div>
             </button>
