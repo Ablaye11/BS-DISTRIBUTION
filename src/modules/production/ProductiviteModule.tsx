@@ -134,7 +134,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
 
   // 10 étapes logiques du cycle de production usine (Pâte Moulée Shuliy)
   const [etapesProcess, setEtapesProcess] = useState([
-    { num: 1, nom: 'Expression Besoins & Dosage', desc: "Calcul papier trié (ratio 1kg / 35 alv), additifs (Amidon/AKD) et bon de sortie magasin", statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 1, nom: 'Dosage & Sortie Matières (lié à P2)', desc: "Synchronisé avec l'Expression des Besoins (Partie 2) validée par l'Assistante", statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
     { num: 2, nom: 'Hydrapulpage Haute Consistance', desc: "Délayage papier sec et eau dans l'hydropulpeur 5m³ (consistance 3-4%, 25 min)", statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
     { num: 3, nom: "Épuration & Homogénéisation", desc: 'Crible vibrant anti-impuretés, cuve d’homogénéisation à agitateur et dilution formage (0.8-1.2%)', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
     { num: 4, nom: "Circuit Eau Recyclée & Bassin", desc: "Bassin collecteur, réaspiration eau blanche sous vide et réinjection continue (jusqu'à 5 cycles)", statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
@@ -2314,6 +2314,11 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
           currentUser={currentUser}
           requestedFicheType={requestedFicheType}
           onConsumedRequestedFiche={() => setRequestedFicheType(null)}
+          onStartNewCycle={(eauRestanteLitres) => {
+            setFopNiveauEauRecyclee(eauRestanteLitres);
+            setFopUniteEau('Litres');
+            setActiveTab('EXPRESSION_BESOINS');
+          }}
         />
       )}
 

@@ -23,12 +23,14 @@ interface FichesOperationnellesSectionProps {
   currentUser?: User | null;
   requestedFicheType?: DailyFicheType | null;
   onConsumedRequestedFiche?: () => void;
+  onStartNewCycle?: (eauRestanteLitres: number) => void;
 }
 
 export const FichesOperationnellesSection: React.FC<FichesOperationnellesSectionProps> = ({
   currentUser,
   requestedFicheType,
-  onConsumedRequestedFiche
+  onConsumedRequestedFiche,
+  onStartNewCycle
 }) => {
   // STRICT : Seule l'Assistante peut valider l'Expression des Besoins (Fiche 1)
   const isAssistante = currentUser?.role === 'ASSISTANTE';
@@ -73,12 +75,12 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
     equipementParDefaut: string;
   }> = {
     FICHE_1_RECEPTION_TRI: {
-      titre: 'Expression des Besoins Matières & Additifs',
-      titreCourt: '1. Expression Besoins',
+      titre: 'Dosage & Alimentation Pulpeur (Lié à Étape 2)',
+      titreCourt: '1. Dosage (P2)',
       num: 'FICHE 1',
       stepIndex: 1,
       icone: Layers,
-      description: 'Expression des besoins journaliers en papier et additifs, validation Assistante, sortie magasin et mise à disposition pulpeur.',
+      description: 'Validation synchronisée avec la Partie 2 (Expression des Besoins) — aucun doublon à saisir.',
       equipementParDefaut: 'Magasin Matières Premières & Zone tampon alimentation pulpeur'
     },
     FICHE_2_PULPAGE: {
@@ -386,6 +388,10 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
   const [f10CoupureSecurite380V, setF10CoupureSecurite380V] = useState(true);
   const [f10BilanMatiere, setF10BilanMatiere] = useState('Papier : 400 kg trié | Entrée PF : 13 600 alvéoles (Rdt: 34 alv/kg)');
   const [f10PassationConsignes, setF10PassationConsignes] = useState('Circuit propre, toiles inox dégagées, prêt pour démarrage shift suivant');
+  const [f10AlveolesPretsPF, setF10AlveolesPretsPF] = useState(13600);
+  const [f10PapierNonConformeKg, setF10PapierNonConformeKg] = useState(15);
+  const [f10EauRestanteLitres, setF10EauRestanteLitres] = useState(1800);
+  const [f10MatiereRestanteKg, setF10MatiereRestanteKg] = useState(50);
 
   // Ouvrir modal en vérifiant les alertes bloquantes, le doublon Fiche 1 et l'ordre séquentiel
   const handleOpenModal = () => {
@@ -551,6 +557,10 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
         lavageHautePressionTamisInox: f10LavageHautePressionTamis,
         rincageCuvesEtTuyauterie: f10RincageCuvesCircuit,
         coupureSecuriteAlimentation380V: f10CoupureSecurite380V,
+        alveolesPretsStockPF: Number(f10AlveolesPretsPF),
+        papierNonConformeKg: Number(f10PapierNonConformeKg),
+        eauRestanteLitres: Number(f10EauRestanteLitres),
+        matiereRestanteKg: Number(f10MatiereRestanteKg),
         bilanMatiereShift: f10BilanMatiere,
         passationConsignesQuart: f10PassationConsignes
       };
@@ -646,6 +656,27 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
         }
 
         alert(`📋 EXPRESSION DES BESOINS ENREGISTRÉE (${numeroFicheGenere})\n\n• Statut : ⏳ EN ATTENTE VALIDATION ASSISTANTE\n• Quantité papier : ${qtePapier} kg\n\nL'Assistante de direction a été notifiée pour valider cette demande.\nLe Magasinier a été notifié pour préparer les stocks sans les sortir.`);
+      } else {
+        // Pour chaque fiche 2 à 10, notifier automatiquement l'Assistante avec l'heure exacte et le résumé
+        const cfg = fichesConfig[selectedFicheType];
+        const isCloture = selectedFicheType === 'FICHE_10_NETTOYAGE_CLOTURE' || selectedFicheType === 'FICHE_6_NETTOYAGE_CLOTURE';
+        const resumeCloture = isCloture
+          ? `\n• Prêt Stock PF : ${Number(f10AlveolesPretsPF).toLocaleString('fr-FR')} alvéoles\n• Papier non conforme : ${f10PapierNonConformeKg} kg\n• Eau restante : ${f10EauRestanteLitres} L\n• Matière restante : ${f10MatiereRestanteKg} kg`
+          : '';
+        await db.notifications.add({
+          id: `notif-fiche-${Date.now()}`,
+          type: 'production',
+          title: isCloture
+            ? `🏁 Bilan Fin de Cycle transmis — ${numeroFicheGenere} (${formHeure})`
+            : `✅ ${cfg?.num} validée : ${cfg?.titreCourt} (${formHeure})`,
+          message: `${formChefEquipe} a validé ${cfg?.num} (${numeroFicheGenere}) à ${formHeure} le ${formDate}.${resumeCloture}`,
+          date: new Date().toISOString(),
+          heure: formHeure,
+          auteurNom: formChefEquipe,
+          auteurRole: 'RESPONSABLE_PRODUCTION',
+          priorite: isCloture ? 'HAUTE' : 'NORMALE',
+          isRead: false
+        });
       }
 
       if (panneSurvenue) {
@@ -891,6 +922,33 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
           )}
         </div>
       )}
+
+      {/* BOUTON BOUCLE DE PRODUCTION APRÈS CLÔTURE (FICHE 10) */}
+      {(selectedFicheType === 'FICHE_10_NETTOYAGE_CLOTURE' || selectedFicheType === 'FICHE_6_NETTOYAGE_CLOTURE') &&
+        (fichesDuJourParEtape['FICHE_10_NETTOYAGE_CLOTURE'] || []).length > 0 &&
+        onStartNewCycle && (
+          <div className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h4 className="text-xs font-black text-emerald-950">
+                ✅ Cycle de production clôturé — Bilan transmis à l'Assistante
+              </h4>
+              <p className="text-[11px] text-emerald-800 mt-0.5">
+                Eau restante enregistrée : <strong>{Number((fichesDuJourParEtape['FICHE_10_NETTOYAGE_CLOTURE'][0]?.donnees?.eauRestanteLitres) ?? f10EauRestanteLitres)} L</strong>. Cliquez pour démarrer un nouveau cycle avec cette réserve pré-remplie.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const eauRestante = Number((fichesDuJourParEtape['FICHE_10_NETTOYAGE_CLOTURE'][0]?.donnees?.eauRestanteLitres) ?? f10EauRestanteLitres);
+                onStartNewCycle(eauRestante);
+              }}
+              className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shrink-0 flex items-center gap-1.5 cursor-pointer shadow-sm"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Nouveau cycle de production</span>
+            </button>
+          </div>
+        )}
 
       {/* SÉLECTEUR HORIZONTAL DES 10 ÉTAPES SÉQUENTIELLES */}
       <div className="grid grid-cols-2 sm:grid-cols-5 xl:grid-cols-10 gap-2">
@@ -1747,6 +1805,53 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
                       />
                       <span>Consignation et coupure de sécurité électrique 380V</span>
                     </label>
+                  </div>
+                  <div className="p-4 bg-indigo-50/70 rounded-2xl border border-indigo-200 space-y-3">
+                    <h5 className="text-xs font-black text-indigo-900 uppercase tracking-wider">
+                      Bilan global de fin de cycle (transmis à l'Assistante)
+                    </h5>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Alvéoles prêtes PF *</label>
+                        <input
+                          type="number"
+                          value={f10AlveolesPretsPF}
+                          onChange={e => setF10AlveolesPretsPF(Number(e.target.value))}
+                          className="w-full text-xs font-black p-2 rounded-xl border border-emerald-300 bg-white"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Non conformes (kg) *</label>
+                        <input
+                          type="number"
+                          value={f10PapierNonConformeKg}
+                          onChange={e => setF10PapierNonConformeKg(Number(e.target.value))}
+                          className="w-full text-xs font-black p-2 rounded-xl border border-amber-300 bg-white"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Eau restante (L) *</label>
+                        <input
+                          type="number"
+                          value={f10EauRestanteLitres}
+                          onChange={e => setF10EauRestanteLitres(Number(e.target.value))}
+                          className="w-full text-xs font-black p-2 rounded-xl border border-blue-300 bg-white"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Matière restante (kg) *</label>
+                        <input
+                          type="number"
+                          value={f10MatiereRestanteKg}
+                          onChange={e => setF10MatiereRestanteKg(Number(e.target.value))}
+                          className="w-full text-xs font-black p-2 rounded-xl border border-slate-300 bg-white"
+                          required
+                        />
+                      </div>
+                    </div>
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">Bilan matière du shift</label>

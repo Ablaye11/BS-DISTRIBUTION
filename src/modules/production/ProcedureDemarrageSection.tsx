@@ -212,9 +212,14 @@ export const ProcedureDemarrageSection: React.FC<ProcedureDemarrageSectionProps>
       await db.notifications.add({
         id: alertId,
         type: 'production',
-        title: `🚨 Alerte Démarrage Ligne : ${organe}`,
+        title: `🚨 Alerte Démarrage Ligne : ${organe} (${currentTimeStr})`,
         message,
         date: new Date().toISOString(),
+        heure: currentTimeStr,
+        auteurNom: chefEquipeNom,
+        auteurRole: 'RESPONSABLE_PRODUCTION',
+        priorite: 'URGENTE',
+        statutTraitement: 'NON_TRAITEE',
         isRead: false
       });
 
@@ -386,13 +391,20 @@ export const ProcedureDemarrageSection: React.FC<ProcedureDemarrageSectionProps>
         description: `Check-list opérationnel validé (6/6 points conformes). Responsable: ${chefEquipeNom} à ${currentTimeStr}. Eau recyclée disponible relevée: ${pt6NiveauEau} ${pt6UniteNiveau} (${niveauEauLitres} L). Démarrage ligne Shuliy autorisé.`
       });
 
-      // Notification système
+      // Notification détaillée à l'Assistante avec l'horodatage de chaque point vérifié
+      const resumePoints = pointsOperationnelsData
+        .map(p => `${p.pointNum}. ${p.organe} : ${p.statut === 'RAS' ? 'OK (RAS)' : 'Réparé'} à ${p.heureAction || currentTimeStr}`)
+        .join('\n');
       await db.notifications.add({
         id: `notif-${Date.now()}`,
         type: 'production',
-        title: '🟢 Check-list Opérationnel Validé',
-        message: `${chefEquipeNom} a certifié les 6 points opérationnels à ${currentTimeStr}. Réserve d'eau relevée : ${pt6NiveauEau} ${pt6UniteNiveau}. Passage immédiat à l'Étape 2 (Fiche Opérationnelle & Expression des Besoins).`,
+        title: `🟢 Check-list Démarrage Validé à ${currentTimeStr}`,
+        message: `${chefEquipeNom} a validé les 6 points de démarrage :\n${resumePoints}\nEau recyclée relevée : ${pt6NiveauEau} ${pt6UniteNiveau}.\nPassage à l'Étape 2 (Expression des Besoins).`,
         date: new Date().toISOString(),
+        heure: currentTimeStr,
+        auteurNom: chefEquipeNom,
+        auteurRole: 'RESPONSABLE_PRODUCTION',
+        priorite: 'NORMALE',
         isRead: false
       });
 
