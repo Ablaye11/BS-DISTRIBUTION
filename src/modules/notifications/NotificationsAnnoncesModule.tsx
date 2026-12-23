@@ -93,6 +93,8 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
       .filter(n => {
         // Filtre catégorie
         if (selectedCategory !== 'TOUTES') {
+          if (selectedCategory === 'ALERTES_BLOQUANTES' && !isBlockingProductionAlert(n)) return false;
+          if (selectedCategory === 'VALIDATIONS_BESOINS' && !(n.title?.includes('attente') || n.message?.includes('attente') || n.title?.includes('Expression des Besoins') || n.demandeId)) return false;
           if (selectedCategory === 'URGENTE' && n.priorite !== 'URGENTE' && n.type !== 'urgent') return false;
           if (selectedCategory === 'STOCK' && n.type !== 'stock') return false;
           if (selectedCategory === 'PRODUCTION' && n.type !== 'production') return false;
@@ -402,9 +404,10 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
         {/* Filtres de catégorie */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 scrollbar-none">
           {[
-            { id: 'TOUTES', label: 'Toutes les annonces' },
-            { id: 'URGENTE', label: '🔴 Urgentes & Actions' },
-            { id: 'STOCK', label: '📦 Magasin & Stocks' },
+            { id: 'TOUTES', label: 'Toutes' },
+            { id: 'ALERTES_BLOQUANTES', label: `🚨 Alertes bloquantes (${nbAlertesBloquantes})` },
+            { id: 'VALIDATIONS_BESOINS', label: `📦 Validations besoins (${nbDemandesAttenteAssistante})` },
+            { id: 'STOCK', label: 'Magasin & Stocks' },
             { id: 'PRODUCTION', label: '⚙️ Production Shuliy' },
             { id: 'DIRECTION', label: '📣 Directives Direction' },
             { id: 'FINANCE', label: '💰 Trésorerie & Achats' }

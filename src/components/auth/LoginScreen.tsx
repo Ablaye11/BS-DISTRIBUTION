@@ -240,36 +240,38 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
             </button>
           </form>
 
-          {/* Section d'aide démo avec haute lisibilité */}
-          <div className="mt-6 pt-5 border-t border-slate-200">
-            <button
-              type="button"
-              onClick={() => setShowDemoList(!showDemoList)}
-              className="w-full text-center text-xs font-extrabold text-[#1E3A5F] hover:text-[#142842] transition-colors flex items-center justify-center gap-1.5"
-            >
-              <HelpCircle className="w-4 h-4 text-[#1E3A5F]" />
-              <span>{showDemoList ? 'Masquer l\'aide' : '🔑 Profils de test préconfigurés (Cahier des Charges)'}</span>
-            </button>
+          {/* Section d'aide démo (visible uniquement en développement local, masquée en production) */}
+          {(import.meta as any).env?.DEV && (
+            <div className="mt-6 pt-5 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => setShowDemoList(!showDemoList)}
+                className="w-full text-center text-xs font-extrabold text-[#1E3A5F] hover:text-[#142842] transition-colors flex items-center justify-center gap-1.5"
+              >
+                <HelpCircle className="w-4 h-4 text-[#1E3A5F]" />
+                <span>{showDemoList ? 'Masquer l\'aide' : '🔑 Profils de test préconfigurés (Dev local)'}</span>
+              </button>
 
-            {showDemoList && (
-              <div className="mt-3.5 space-y-2 p-3 rounded-2xl bg-slate-100 border border-slate-200">
-                <p className="text-xs text-slate-700 font-bold mb-2">
-                  Cliquez sur un profil pour remplir automatiquement ses identifiants :
-                </p>
-                {usersList.map(u => (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => handleQuickFill(u)}
-                    className="w-full text-left p-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 shadow-xs transition-all flex items-center justify-between text-xs group"
-                  >
-                    <span className="font-extrabold text-slate-900 group-hover:text-[#1E3A5F]">{u.name}</span>
-                    <span className="text-[11px] font-bold text-slate-600 px-2 py-0.5 rounded-md bg-slate-100">{u.role}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+              {showDemoList && (
+                <div className="mt-3.5 space-y-2 p-3 rounded-2xl bg-slate-100 border border-slate-200">
+                  <p className="text-xs text-slate-700 font-bold mb-2">
+                    Cliquez sur un profil pour remplir automatiquement ses identifiants :
+                  </p>
+                  {usersList.map(u => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => handleQuickFill(u)}
+                      className="w-full text-left p-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 shadow-xs transition-all flex items-center justify-between text-xs group"
+                    >
+                      <span className="font-extrabold text-slate-900 group-hover:text-[#1E3A5F]">{u.name}</span>
+                      <span className="text-[11px] font-bold text-slate-600 px-2 py-0.5 rounded-md bg-slate-100">{u.role}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

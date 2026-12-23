@@ -168,10 +168,20 @@ export const DemandeBesoinsModal: React.FC<DemandeBesoinsModalProps> = ({
     const info = livraisonInfo[req.id] || { receptionnePar: req.demandeurNom, obs: '' };
     const bonNum = `BS-${dateStr.replace(/-/g, '')}-${req.numeroDemande.split('-').pop() || '01'}`;
 
-    // 1. Déduire réellement le stock physique et enregistrer le mouvement de sortie
+    // 1. Vérifier le stock disponible en temps réel avant toute livraison
     const mp = await db.rawMaterials.get(req.mpId);
     if (mp) {
-      const nouveauStock = Math.max(0, Number((mp.stockActuel - req.quantiteKgDemandee).toFixed(2)));
+      if (mp.stockActuel < req.quantiteKgDemandee) {
+        alert(
+          `⚠️ STOCK INSUFFISANT EN MAGASIN :\n\n` +
+          `Article : ${mp.nom}\n` +
+          `Demandé : ${req.quantiteKgDemandee} ${mp.unite}\n` +
+          `Disponible : ${mp.stockActuel} ${mp.unite}\n\n` +
+          `Livraison bloquée. Veuillez enregistrer une réception d'approvisionnement avant de sortir cette quantité.`
+        );
+        return;
+      }
+      const nouveauStock = Number((mp.stockActuel - req.quantiteKgDemandee).toFixed(2));
       await db.rawMaterials.update(req.mpId, { stockActuel: nouveauStock });
       await db.stockMovements.add({
         id: `mvt-sortie-prod-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,

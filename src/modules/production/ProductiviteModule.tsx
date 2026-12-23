@@ -1632,18 +1632,6 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
         </button>
 
         <button
-          onClick={() => setActiveTab('PRODUITS_FINIS')}
-          className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all shrink-0 flex items-center gap-2 ${
-            activeTab === 'PRODUITS_FINIS'
-              ? 'bg-blue-600 text-white shadow-md'
-              : 'bg-blue-50 text-blue-900 hover:bg-blue-100 border border-blue-200'
-          }`}
-        >
-          <Boxes className="w-4 h-4" />
-          5.2 Produits Finis ({products.length})
-        </button>
-
-        <button
           onClick={() => setActiveTab('QUALITE_DEFAUTS')}
           className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all shrink-0 flex items-center gap-2 ${
             activeTab === 'QUALITE_DEFAUTS'
@@ -1695,18 +1683,6 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
         >
           <Wrench className="w-4 h-4" />
           Maintenance Préventive
-        </button>
-
-        <button
-          onClick={() => setActiveTab('GUIDE_UTILISATION')}
-          className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all shrink-0 flex items-center gap-2 ${
-            activeTab === 'GUIDE_UTILISATION'
-              ? 'bg-slate-800 text-white shadow-md'
-              : 'bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-300'
-          }`}
-        >
-          <BookOpen className="w-4 h-4" />
-          Guide Opérationnel
         </button>
       </div>
 
