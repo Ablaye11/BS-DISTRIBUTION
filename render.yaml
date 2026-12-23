@@ -2,6 +2,7 @@ services:
   - type: web
     name: bs-distribution-erp
     env: docker
+    plan: free
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     envVars:
