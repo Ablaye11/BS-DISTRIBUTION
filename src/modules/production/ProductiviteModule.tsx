@@ -2083,16 +2083,16 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                               {isValide ? '✓ Fait' : isEtape1Attente ? '⏳ Attente Assistante' : isEnCours ? '⚙️ En cours' : isVerrouille ? '🔒 Séquence' : 'À faire'}
                             </span>
                           </div>
-                          <h5 className="font-black text-xs leading-tight">
+                          <h5 className="font-black text-[11px] leading-tight break-words">
                             {et.nom}
                           </h5>
-                          <p className="text-[10px] text-slate-500 mt-1 leading-snug line-clamp-2">
+                          <p className="text-[10px] text-slate-500 mt-1 leading-snug line-clamp-2 break-words">
                             {et.desc}
                           </p>
                         </div>
 
-                        <div className="mt-2.5 pt-2 border-t border-slate-200/60 text-[10px] flex items-center justify-between font-mono">
-                          <span className="text-slate-400">Heure :</span>
+                        <div className="mt-2.5 pt-2 border-t border-slate-200/60 text-[10px] flex items-center justify-between gap-1 font-mono whitespace-nowrap">
+                          <span className="text-slate-400">Heure</span>
                           <span className="font-bold text-slate-700">{et.heure || '—'}</span>
                         </div>
 
@@ -2214,9 +2214,9 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                                   </span>
                                 ) : isValideeAssistante ? (
                                   <div>
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-blue-100 text-blue-800 border border-blue-300">
-                                      <CheckCircle2 className="w-3 h-3 text-blue-600" />
-                                      Validée Assistante (À livrer)
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-blue-100 text-blue-800 border border-blue-300 whitespace-nowrap">
+                                      <CheckCircle2 className="w-3 h-3 text-blue-600 shrink-0" />
+                                      Validée • À livrer
                                     </span>
                                     {req.valideeParAssistante && (
                                       <div className="text-[9px] text-slate-400 mt-0.5 font-medium">
