@@ -50,6 +50,30 @@ const io = new SocketIOServer(server, {
 // Compteur des utilisateurs connectés en direct
 let activeClientsCount = 0;
 
+// Contrôle d'accès serveur (RBAC strict) sur les mutations synchronisées
+const ADMIN_ROLES = new Set(['SUPER_ADMIN', 'DIRECTEUR_USINE']);
+
+function canMutateTable(role: string | undefined, table: string, operation: string): { allowed: boolean; reason?: string } {
+  if (!role) return { allowed: false, reason: 'Rôle utilisateur manquant.' };
+
+  // Journal d'audit infalsifiable : aucune suppression autorisée
+  if (table === 'auditLogs' && operation === 'DELETE') {
+    return { allowed: false, reason: 'Le journal d\'audit est infalsifiable (suppression interdite).' };
+  }
+
+  // Table users (comptes & rôles) : strictement réservée à la Direction / Super Admin
+  if (table === 'users' && !ADMIN_ROLES.has(role)) {
+    return { allowed: false, reason: 'Accès refusé : seuls le Directeur d\'Usine et le Super Admin peuvent modifier les comptes et rôles.' };
+  }
+
+  // Auditeur / Contrôleur : lecture seule stricte (hors marquage de lecture des notifications)
+  if (role === 'CONTROLEUR_AUDITEUR' && table !== 'notifications') {
+    return { allowed: false, reason: 'Accès refusé : le profil Contrôleur / Auditeur est en lecture seule.' };
+  }
+
+  return { allowed: true };
+}
+
 // Hash automatique des mots de passe en clair lors d'une mutation `users`
 async function prepareMutationForStorage(mutation: SyncMutation): Promise<SyncMutation> {
   if (mutation.table === 'users' && mutation.operation === 'PUT' && mutation.data?.password) {
@@ -140,6 +164,15 @@ io.on('connection', (socket: Socket) => {
       }
 
       const authUser = socket.data.authUser;
+      const perm = canMutateTable(authUser?.role, mutation.table, mutation.operation);
+      if (!perm.allowed) {
+        console.warn(`🚫 [RBAC] Mutation bloquée sur ${mutation.table} (${mutation.operation}) pour ${authUser?.role || 'inconnu'}`);
+        if (typeof ackCallback === 'function') {
+          ackCallback({ status: 'ERROR', error: perm.reason });
+        }
+        return;
+      }
+
       const prepared = await prepareMutationForStorage({
         ...mutation,
         userNom: mutation.userNom || authUser?.name,
@@ -172,6 +205,11 @@ io.on('connection', (socket: Socket) => {
 
       for (const mut of mutations) {
         if (!mut || !mut.table || !ALLOWED_TABLES.has(mut.table)) continue;
+        const perm = canMutateTable(authUser?.role, mut.table, mut.operation);
+        if (!perm.allowed) {
+          console.warn(`🚫 [RBAC] Batch mutation bloquée sur ${mut.table} (${mut.operation}) pour ${authUser?.role || 'inconnu'}`);
+          continue;
+        }
         const prepared = await prepareMutationForStorage({
           ...mut,
           userNom: mut.userNom || authUser?.name,
@@ -312,8 +350,15 @@ app.post('/api/sync/push', requireAuth, async (req: Request, res: Response) => {
       : [];
 
     let processed = 0;
+    let rejected = 0;
     for (const mut of rawMutations) {
       if (!mut?.table || !ALLOWED_TABLES.has(mut.table)) continue;
+      const perm = canMutateTable(authUser?.role, mut.table, mut.operation);
+      if (!perm.allowed) {
+        console.warn(`🚫 [RBAC REST] Mutation bloquée sur ${mut.table} (${mut.operation}) pour ${authUser?.role || 'inconnu'}`);
+        rejected++;
+        continue;
+      }
       const prepared = await prepareMutationForStorage({
         ...mut,
         userNom: mut.userNom || authUser?.name,
@@ -324,7 +369,7 @@ app.post('/api/sync/push', requireAuth, async (req: Request, res: Response) => {
       processed++;
     }
 
-    return res.json({ status: 'OK', processedCount: processed });
+    return res.json({ status: 'OK', processedCount: processed, rejectedCount: rejected });
   } catch (err: any) {
     console.error('❌ [Sync REST] Erreur push:', err);
     return res.status(500).json({ error: err?.message || 'Erreur lors de la synchronisation.' });
