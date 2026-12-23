@@ -331,6 +331,61 @@ app.post('/api/sync/push', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
+// Purge des données fictives/démo en production (SUPER_ADMIN ou DIRECTEUR_USINE uniquement)
+const KEEP_TABLES_ON_CLEAN = new Set([
+  'users',
+  'factorySettings',
+  'alveoleProducts',
+  'rawMaterials',
+  'intrantSuppliers'
+]);
+
+app.post('/api/admin/clean-demo', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const authUser = (req as any).authUser;
+    if (authUser?.role !== 'SUPER_ADMIN' && authUser?.role !== 'DIRECTEUR_USINE') {
+      return res.status(403).json({ error: 'Accès réservé au Super Admin ou au Directeur d\'Usine.' });
+    }
+
+    const all = store.getAll(false);
+    let deletedCount = 0;
+    const clearedTables: string[] = [];
+
+    for (const [table, rows] of Object.entries(all)) {
+      if (KEEP_TABLES_ON_CLEAN.has(table) || !rows) continue;
+      const ids = Object.keys(rows);
+      if (ids.length === 0) continue;
+      for (const recordId of ids) {
+        await store.applyMutation({
+          id: `clean-${table}-${recordId}-${Date.now()}`,
+          table,
+          operation: 'DELETE',
+          data: { id: recordId },
+          timestamp: Date.now(),
+          clientId: 'admin-clean',
+          userNom: authUser?.name,
+          userRole: authUser?.role
+        });
+        deletedCount++;
+      }
+      clearedTables.push(table);
+    }
+
+    io.emit('sync:force_reload', { reason: 'clean-demo', deletedCount });
+
+    return res.json({
+      status: 'OK',
+      storageMode: store.mode,
+      deletedCount,
+      clearedTables,
+      keptTables: Array.from(KEEP_TABLES_ON_CLEAN)
+    });
+  } catch (err: any) {
+    console.error('❌ [Admin Clean] Erreur:', err);
+    return res.status(500).json({ error: err?.message || 'Erreur lors du nettoyage.' });
+  }
+});
+
 // ─── Service unifié : Frontend React/Vite buildé (SPA) ───────────────────────
 const candidateDistPaths = [
   path.resolve(__dirname, '../public'),      // Image Docker unifiée

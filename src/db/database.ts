@@ -276,17 +276,27 @@ let seedingPromise: Promise<void> | null = null;
 export function seedInitialDataIfEmpty(): Promise<void> {
   if (seedingPromise) return seedingPromise;
   seedingPromise = (async () => {
+    // Données essentielles (comptes initiaux, paramètres usine, fournisseurs)
     await seedUsersIfEmpty();
-    await seedInventorySessionsIfEmpty();
-    await seedCommercialVouchersAndContractsIfEmpty();
     await seedFactorySettingsIfEmpty();
-    await seedRejectedRawMaterialsIfEmpty();
-    await seedRawMaterialReceptionsIfEmpty();
-    await seedQualityControlsAndIncidentsIfEmpty();
-    await seedSupplierReturnsAndMaterialExitRequestsIfEmpty();
     await seedIntrantSuppliersIfEmpty();
-    await seedIntrantMovementsIfEmpty();
-    await seedProductionWorkflowIfEmpty();
+
+    // Données de démonstration fictives : UNIQUEMENT en développement local
+    // (En production, la base démarre propre pour les tests réels du client.)
+    const enableDemoSeed =
+      Boolean((import.meta as any).env?.DEV) ||
+      (import.meta as any).env?.VITE_ENABLE_DEMO_SEED === 'true';
+
+    if (enableDemoSeed) {
+      await seedInventorySessionsIfEmpty();
+      await seedCommercialVouchersAndContractsIfEmpty();
+      await seedRejectedRawMaterialsIfEmpty();
+      await seedRawMaterialReceptionsIfEmpty();
+      await seedQualityControlsAndIncidentsIfEmpty();
+      await seedSupplierReturnsAndMaterialExitRequestsIfEmpty();
+      await seedIntrantMovementsIfEmpty();
+      await seedProductionWorkflowIfEmpty();
+    }
 
     // Migration / enrichissement des mouvements intrants existants
     try {
