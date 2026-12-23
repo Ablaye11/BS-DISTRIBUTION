@@ -289,7 +289,10 @@ export const StockMatieresPremieresAdditifsModule: React.FC<StockMatieresPremier
   });
 
   // ─── Calculs Matière Première & Stock Réel ────────────────────────────────
-  const cartonExploitableStock = rawMaterials.find(m => m.categorie === 'PAPIER_CARTON') || rawMaterials[0];
+  const cartonExploitableStock =
+    rawMaterials.find(m => m.id === 'mp-occ-01') ||
+    rawMaterials.find(m => m.categorie === 'PAPIER_CARTON') ||
+    rawMaterials[0];
   const stockActuelCartonKg = cartonExploitableStock ? cartonExploitableStock.stockActuel : 0;
 
   // Réceptions en attente de tri

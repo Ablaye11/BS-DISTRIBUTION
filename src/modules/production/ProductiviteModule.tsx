@@ -1513,27 +1513,37 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                   <span className="text-[11px] text-slate-600">{al.message}</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => marquerAlerteEnCours(al, currentUser)}
-                    disabled={al.statutTraitement === 'EN_COURS_TRAITEMENT'}
-                    className={`px-3 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-1.5 transition-all ${
-                      al.statutTraitement === 'EN_COURS_TRAITEMENT'
-                        ? 'bg-amber-100 text-amber-800 border border-amber-300 cursor-default'
-                        : 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-sm cursor-pointer active:scale-95'
-                    }`}
-                  >
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>En cours de traitement</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => marquerAlerteTraitee(al, currentUser)}
-                    className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] shadow-sm cursor-pointer transition-all active:scale-95 flex items-center gap-1.5"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Traiter</span>
-                  </button>
+                  {!isChefProduction && !isAuditeur ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => marquerAlerteEnCours(al, currentUser)}
+                        disabled={al.statutTraitement === 'EN_COURS_TRAITEMENT'}
+                        className={`px-3 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-1.5 transition-all ${
+                          al.statutTraitement === 'EN_COURS_TRAITEMENT'
+                            ? 'bg-amber-100 text-amber-800 border border-amber-300 cursor-default'
+                            : 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-sm cursor-pointer active:scale-95'
+                        }`}
+                      >
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>En cours de traitement</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => marquerAlerteTraitee(al, currentUser)}
+                        className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] shadow-sm cursor-pointer transition-all active:scale-95 flex items-center gap-1.5"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Traiter</span>
+                      </button>
+                    </>
+                  ) : (
+                    <span className="px-3 py-1.5 rounded-xl bg-rose-100 text-rose-800 border border-rose-300 font-black text-[11px]">
+                      {al.statutTraitement === 'EN_COURS_TRAITEMENT'
+                        ? '⏳ En cours de traitement (Assistante)'
+                        : '🔒 En attente Assistante'}
+                    </span>
+                  )}
                 </div>
               </div>
             ))}
@@ -1555,7 +1565,11 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
         >
           <Power className="w-4 h-4" />
           <span>1. Procédure Démarrage Ligne</span>
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-white/20 text-white">
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+            activeTab === 'PROCEDURE_DEMARRAGE'
+              ? 'bg-white/25 text-white'
+              : 'bg-emerald-600 text-white'
+          }`}>
             Étape 1
           </span>
         </button>
@@ -2194,7 +2208,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                       {materialExitRequests.length === 0 ? (
                         <tr>
                           <td colSpan={7} className="py-8 text-center text-slate-400">
-                            Aucune expression des besoins enregistrée pour le moment. Cliquez sur « + Exprimer un Besoin Matière / Additif ».
+                            Aucune expression des besoins enregistrée pour le moment. Utilisez « Enregistrer & Transmettre l'Expression des Besoins à l'Assistante » ou « Demande Manuelle ».
                           </td>
                         </tr>
                       ) : (

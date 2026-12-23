@@ -3018,7 +3018,7 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                       <input
                         type="number"
                         min="1"
-                        step="10"
+                        step="1"
                         value={newClient.volumePrevisionnelLots}
                         onChange={e => setNewClient({ ...newClient, volumePrevisionnelLots: Number(e.target.value) })}
                         className="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-black text-slate-900"
@@ -3484,7 +3484,7 @@ _BS Distribution • Unité Industrielle d'Alvéoles de Dakar_`;
                       <input
                         type="number"
                         min="1"
-                        step="10"
+                        step="1"
                         value={newClient.volumePrevisionnelLots}
                         onChange={e => setNewClient({ ...newClient, volumePrevisionnelLots: Number(e.target.value) })}
                         className="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white font-black text-slate-900"

@@ -6,11 +6,7 @@ import {
   MachineIncidentRecord, IncidentNatureType, User, MaterialExitRequest
 } from '../../types';
 import { exportFicheOperationnellePdf } from '../../services/pdfExport';
-import {
-  isBlockingProductionAlert,
-  marquerAlerteEnCours,
-  marquerAlerteTraitee
-} from '../../utils/productionAlerts';
+import { isBlockingProductionAlert } from '../../utils/productionAlerts';
 import { 
   FileText, CheckCircle2, AlertCircle, Plus, Printer, 
   Trash2, Eye, ShieldCheck, ChevronRight, Layers, Droplets, 
@@ -419,13 +415,16 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
     const unlocked = isEtapeUnlocked(selectedFicheType);
     if (!unlocked) {
       const index = FICHE_KEYS.indexOf(selectedFicheType);
-      const prevType = FICHE_KEYS[index - 1];
-      const prevCfg = fichesConfig[prevType] || { num: 'Fiche', titreCourt: 'Étape précédente' };
-      if (prevType === 'FICHE_1_RECEPTION_TRI') {
-        alert(`⏳ ATTENTE VALIDATION ASSISTANTE :\n\nL'Expression des Besoins du ${selectedDateFilter} (Partie 2 / Fiche 1) doit être validée par l'Assistante avant d'ouvrir la Fiche 2 (Pulpage).`);
-      } else {
-        alert(`⚠️ ORDRE DE PRODUCTION SÉQUENTIEL OBLIGATOIRE :\n\nVous ne pouvez pas ouvrir la ${fichesConfig[selectedFicheType]?.num} (${fichesConfig[selectedFicheType]?.titreCourt}) tant que l'étape précédente (${prevCfg.num} : ${prevCfg.titreCourt}) n'a pas été renseignée et validée pour la date du ${selectedDateFilter} !`);
+      if (index <= 0) {
+        alert(
+          `⏳ VALIDATION ASSISTANTE REQUISE :\n\n` +
+          `L'Expression des Besoins du ${selectedDateFilter} (Partie 2) doit d'abord être transmise et validée par l'Assistante avant de pouvoir ouvrir l'Étape 1 (Le pulpage).`
+        );
+        return;
       }
+      const prevType = FICHE_KEYS[index - 1];
+      const prevCfg = fichesConfig[prevType] || { num: 'Étape précédente', titreCourt: '' };
+      alert(`⚠️ ORDRE DE PRODUCTION SÉQUENTIEL OBLIGATOIRE :\n\nVous ne pouvez pas ouvrir ${fichesConfig[selectedFicheType]?.num} (${fichesConfig[selectedFicheType]?.titreCourt}) tant que l'étape précédente (${prevCfg.num} : ${prevCfg.titreCourt}) n'a pas été renseignée pour le ${selectedDateFilter} !`);
       return;
     }
 
@@ -846,56 +845,6 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
           )}
         </div>
       </div>
-
-      {/* BANNIÈRE ALERTE PRODUCTION BLOQUANTE */}
-      {alertesBloquantes.length > 0 && (
-        <div className="bg-rose-50 border-2 border-rose-400 rounded-3xl p-4 flex flex-col gap-3 shadow-sm">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5 animate-pulse" />
-            <div>
-              <h4 className="text-xs font-black text-rose-900 uppercase tracking-wider">
-                Processus opérationnel suspendu — {alertesBloquantes.length} alerte(s) active(s)
-              </h4>
-              <p className="text-xs text-rose-800 mt-0.5">
-                Toutes les étapes (1 à 9) sont bloquées jusqu'au traitement complet via le bouton <strong>« Traiter »</strong>.
-              </p>
-            </div>
-          </div>
-          <div className="space-y-2">
-            {alertesBloquantes.map(al => (
-              <div key={al.id} className="bg-white rounded-2xl p-3 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <span className="text-xs font-black text-slate-900 block">{al.title}</span>
-                  <span className="text-[11px] text-slate-600">{al.message}</span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => marquerAlerteEnCours(al, currentUser)}
-                    disabled={al.statutTraitement === 'EN_COURS_TRAITEMENT'}
-                    className={`px-2.5 py-1.5 rounded-xl font-black text-[11px] flex items-center gap-1 ${
-                      al.statutTraitement === 'EN_COURS_TRAITEMENT'
-                        ? 'bg-amber-100 text-amber-800 border border-amber-300 cursor-default'
-                        : 'bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer'
-                    }`}
-                  >
-                    <Clock className="w-3 h-3" />
-                    <span>En cours de traitement</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => marquerAlerteTraitee(al, currentUser)}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] flex items-center gap-1 cursor-pointer"
-                  >
-                    <CheckCircle2 className="w-3 h-3" />
-                    <span>Traiter</span>
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* BANNIÈRE ANTI-DOUBLON FICHE 1 ↔ PARTIE 2 (EXPRESSION DES BESOINS) */}
       {selectedFicheType === 'FICHE_1_RECEPTION_TRI' && expressionBesoinsDejaSoumise && (

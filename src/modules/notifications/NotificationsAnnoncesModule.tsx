@@ -82,7 +82,9 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
 
   // Compteurs statistiques
   const nbNonLues = notifications.filter(n => !n.isRead).length;
-  const nbUrgentes = notifications.filter(n => n.priorite === 'URGENTE' || n.type === 'urgent').length;
+  const nbUrgentes = notifications.filter(
+    n => (n.priorite === 'URGENTE' || n.type === 'urgent') && n.statutTraitement !== 'TRAITEE'
+  ).length;
   const nbAlertesBloquantes = notifications.filter(isBlockingProductionAlert).length;
   const nbDemandesAttenteAssistante = exitRequests.filter(r => r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE').length;
   const nbBonsPretsMagasinier = exitRequests.filter(r => r.statut === 'VALIDEE_ASSISTANTE').length;
@@ -608,7 +610,7 @@ export const NotificationsAnnoncesModule: React.FC<NotificationsAnnoncesModulePr
                         {n.auteurNom || 'Système Usine'}
                       </span>
                       <span className="text-[10px] text-slate-400">
-                        {n.date} {n.heure ? `à ${n.heure}` : ''}
+                        {n.date ? (n.date.includes('T') ? n.date.slice(0, 10) : n.date) : ''}{n.heure ? ` à ${n.heure}` : ''}
                       </span>
                     </div>
                   </div>

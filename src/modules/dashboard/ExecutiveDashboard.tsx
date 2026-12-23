@@ -31,6 +31,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
   currentUser 
 }) => {
   const { currentTheme } = useTheme();
+  const isAuditeur = currentUser?.role === 'CONTROLEUR_AUDITEUR';
 
   // ── Modal de configuration des seuils ──────────────────────────────
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
@@ -603,15 +604,17 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-            {/* Bouton de configuration des seuils sans dev */}
-            <button
-              onClick={() => setIsSettingsModalOpen(true)}
-              className="px-3.5 py-2 rounded-2xl bg-slate-800/90 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm"
-              title="Modifier les seuils d'alertes sans développeur"
-            >
-              <Sliders className="w-4 h-4 text-amber-400" />
-              <span>Seuils d'Alertes</span>
-            </button>
+            {/* Bouton de configuration des seuils sans dev (masqué pour l'Auditeur en lecture seule) */}
+            {!isAuditeur && (
+              <button
+                onClick={() => setIsSettingsModalOpen(true)}
+                className="px-3.5 py-2 rounded-2xl bg-slate-800/90 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm"
+                title="Modifier les seuils d'alertes sans développeur"
+              >
+                <Sliders className="w-4 h-4 text-amber-400" />
+                <span>Seuils d'Alertes</span>
+              </button>
+            )}
 
             {/* Export PDF */}
             <ExportPdfButton onExport={() => exportDashboardPdf(currentTheme.hex, {
@@ -781,13 +784,15 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-2 text-xs">
-            <button
-              onClick={() => setIsSettingsModalOpen(true)}
-              className="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 px-3 py-1.5 rounded-xl hover:bg-indigo-50 transition-colors"
-            >
-              <Sliders className="w-3.5 h-3.5" />
-              Modifier les seuils
-            </button>
+            {!isAuditeur && (
+              <button
+                onClick={() => setIsSettingsModalOpen(true)}
+                className="text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 px-3 py-1.5 rounded-xl hover:bg-indigo-50 transition-colors"
+              >
+                <Sliders className="w-3.5 h-3.5" />
+                Modifier les seuils
+              </button>
+            )}
           </div>
         </div>
 
