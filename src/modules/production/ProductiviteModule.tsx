@@ -137,38 +137,36 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
     }
   }, [checklistAujourdhui]);
 
-  // 10 étapes logiques du cycle de production usine (Pâte Moulée Shuliy)
+  // 9 étapes séquentielles EXACTES du cahier client (après validation de l'Expression des Besoins Partie 2)
   const [etapesProcess, setEtapesProcess] = useState([
-    { num: 1, nom: 'Dosage & Sortie Matières (lié à P2)', desc: "Synchronisé avec l'Expression des Besoins (Partie 2) validée par l'Assistante", statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 2, nom: 'Hydrapulpage Haute Consistance', desc: "Délayage papier sec et eau dans l'hydropulpeur 5m³ (consistance 3-4%, 25 min)", statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 3, nom: "Épuration & Homogénéisation", desc: 'Crible vibrant anti-impuretés, cuve d’homogénéisation à agitateur et dilution formage (0.8-1.2%)', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 4, nom: "Circuit Eau Recyclée & Bassin", desc: "Bassin collecteur, réaspiration eau blanche sous vide et réinjection continue (jusqu'à 5 cycles)", statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 5, nom: 'Moulage Rotatif Shuliy', desc: 'Aspiration sous vide (-0.06 à -0.08 MPa), cadence nominale 2 000 alv/h et formage 4 faces', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 6, nom: 'Démoulage & Transfert', desc: 'Soufflage pneumatique, transfert sur convoyeur et contrôle d’intégrité des pointes alvéoles', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 7, nom: 'Séchage Tunnel Multi-zones', desc: 'Circulation thermique régulée (120°C - 160°C), transit 15-20 min et contrôle brûleur', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 8, nom: 'Contrôle Qualité & Tests Labo', desc: 'Humidité résiduelle (7-9%), test goutte d’eau/AKD, rigidité 30 œufs et recyclage rebuts au pulpeur', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 9, nom: 'Conditionnement & Cerclage', desc: 'Empilage certifié en fardeaux de 100 unités (2x50), étiquetage N° lot/shift et ficelage', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
-    { num: 10, nom: 'Palettisation & Entrée Stock PF', desc: 'Constitution palettes (5 000 alv), houssage et visa entrée officielle au Stock Produits Finis', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' }
+    { num: 1, nom: 'Le pulpage', desc: "Délayage papier sec, eau et additifs dans l'hydropulpeur 5m³", statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 2, nom: "L'homogénéisation", desc: "Crible vibrant, brassage cuve d'homogénéisation et dilution", statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 3, nom: 'Le moulage', desc: 'Mouleuse rotative Shuliy, aspiration vide et formage 4 faces', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 4, nom: 'Qualité sortie moulage', desc: 'Contrôle visuel, intégrité des pointes et transfert séchoir', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 5, nom: 'Niveau eau recyclée', desc: 'Relevé bassin collecteur pour préparer la prochaine production', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 6, nom: 'Le séchage', desc: 'Tunnel thermique multi-zones (120°C - 160°C) et brûleur', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 7, nom: 'Qualité sortie séchage', desc: 'Humidité (7-9%), test AKD, rigidité et recyclage rebuts', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 8, nom: 'Le conditionnement', desc: 'Empilage en fardeaux de 100 unités, cerclage et étiquetage', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' },
+    { num: 9, nom: 'Le Stockage', desc: 'Entrée Stock Produits Finis, bilan de fin de cycle et clôture', statut: 'A_FAIRE' as 'A_FAIRE' | 'EN_COURS' | 'VALIDE', heure: '' }
   ]);
 
   // Fiche ciblée lors de la redirection depuis la timeline des étapes
   const [requestedFicheType, setRequestedFicheType] = useState<DailyFicheType | null>(null);
 
-  // Correspondance officielle entre les 10 étapes du process et les fiches opérationnelles
+  // Correspondance officielle entre les 9 étapes du client et les fiches opérationnelles
   const ETAPE_FICHE_MAP: Record<number, { typeFiche: DailyFicheType; labelFiche: string }> = {
-    1: { typeFiche: 'FICHE_1_RECEPTION_TRI', labelFiche: 'Fiche 1 (Expression Besoins)' },
-    2: { typeFiche: 'FICHE_2_PULPAGE', labelFiche: 'Fiche 2 (Hydrapulpage)' },
-    3: { typeFiche: 'FICHE_3_HOMOGENEISATION', labelFiche: 'Fiche 3 (Homogénéisation)' },
-    4: { typeFiche: 'FICHE_4_EAU_RECYCLEE', labelFiche: 'Fiche 4 (Eau Recyclée)' },
-    5: { typeFiche: 'FICHE_5_MOULAGE', labelFiche: 'Fiche 5 (Moulage Shuliy)' },
-    6: { typeFiche: 'FICHE_6_DEMOULAGE', labelFiche: 'Fiche 6 (Démoulage & Transfert)' },
-    7: { typeFiche: 'FICHE_7_SECHAGE', labelFiche: 'Fiche 7 (Séchage Tunnel)' },
-    8: { typeFiche: 'FICHE_8_CONTROLE_QUALITE', labelFiche: 'Fiche 8 (Contrôle Qualité)' },
-    9: { typeFiche: 'FICHE_9_CONDITIONNEMENT', labelFiche: 'Fiche 9 (Conditionnement)' },
-    10: { typeFiche: 'FICHE_10_NETTOYAGE_CLOTURE', labelFiche: 'Fiche 10 (Nettoyage & Clôture)' }
+    1: { typeFiche: 'FICHE_2_PULPAGE', labelFiche: 'Étape 1 (Le pulpage)' },
+    2: { typeFiche: 'FICHE_3_HOMOGENEISATION', labelFiche: "Étape 2 (L'homogénéisation)" },
+    3: { typeFiche: 'FICHE_5_MOULAGE', labelFiche: 'Étape 3 (Le moulage)' },
+    4: { typeFiche: 'FICHE_6_DEMOULAGE', labelFiche: 'Étape 4 (Qualité sortie moulage)' },
+    5: { typeFiche: 'FICHE_4_EAU_RECYCLEE', labelFiche: 'Étape 5 (Niveau eau recyclée)' },
+    6: { typeFiche: 'FICHE_7_SECHAGE', labelFiche: 'Étape 6 (Le séchage)' },
+    7: { typeFiche: 'FICHE_8_CONTROLE_QUALITE', labelFiche: 'Étape 7 (Qualité sortie séchage)' },
+    8: { typeFiche: 'FICHE_9_CONDITIONNEMENT', labelFiche: 'Étape 8 (Le conditionnement)' },
+    9: { typeFiche: 'FICHE_10_NETTOYAGE_CLOTURE', labelFiche: 'Étape 9 (Le Stockage)' }
   };
 
-  // Synchronisation automatique des 10 étapes avec les Fiches Opérationnelles du CYCLE ACTIF
+  // Synchronisation automatique des 9 étapes avec les Fiches Opérationnelles du CYCLE ACTIF
   useEffect(() => {
     setEtapesProcess(prev => prev.map(et => {
       const mapping = ETAPE_FICHE_MAP[et.num];
@@ -185,26 +183,18 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
          (mapping.typeFiche === 'FICHE_10_NETTOYAGE_CLOTURE' && f.typeFiche === 'FICHE_6_NETTOYAGE_CLOTURE'))
       );
 
-      // Pour l'Étape 1 : Expression des Besoins (synchronisée avec Fiche 1 ET Demandes Sortie Magasin du cycle actif)
+      if (fiche && fiche.statutValidation === 'VALIDE') {
+        return { ...et, statut: 'VALIDE', heure: fiche.heureValidation || fiche.heure || et.heure };
+      }
+
+      // Étape 1 (Le pulpage) passe EN_COURS dès que l'Expression des Besoins (P2) est validée par l'Assistante
       if (et.num === 1) {
         const reqValidee = materialExitRequests.some(
           r => r.date === todayStr && (r.cycleNumber || 1) === activeCycle && (r.statut === 'VALIDEE_ASSISTANTE' || r.statut === 'APPROUVEE_DESTOCKEE')
         );
-        const reqEnAttente = materialExitRequests.some(
-          r => r.date === todayStr && (r.cycleNumber || 1) === activeCycle && (r.statut === 'EN_ATTENTE_AUTORISATION' || r.statut === 'EN_ATTENTE_VALIDATION_ASSISTANTE')
-        );
-
-        if (fiche?.statutValidation === 'VALIDE' || reqValidee) {
-          return { ...et, statut: 'VALIDE', heure: fiche?.heureValidation || fiche?.heure || et.heure };
-        } else if (fiche?.statutValidation === 'EN_ATTENTE_VALIDATION' || reqEnAttente) {
-          return { ...et, statut: 'EN_COURS', heure: fiche?.heure || et.heure };
+        if (reqValidee) {
+          return { ...et, statut: 'EN_COURS', heure: '' };
         }
-        return { ...et, statut: 'A_FAIRE', heure: '' };
-      }
-
-      // Pour les Étapes 2 à 10
-      if (fiche && fiche.statutValidation === 'VALIDE') {
-        return { ...et, statut: 'VALIDE', heure: fiche.heureValidation || fiche.heure || et.heure };
       }
 
       return { ...et, statut: 'A_FAIRE', heure: '' };
@@ -1602,7 +1592,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
           }`}
         >
           <FileText className="w-4 h-4" />
-          <span>3. Fiches Opérationnelles (1 à 10)</span>
+          <span>3. Fiches Opérationnelles (1 à 9)</span>
         </button>
 
         <button
@@ -2040,20 +2030,20 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                     </span>
                     <h4 className="text-base font-black text-slate-900 mt-0.5 flex items-center gap-2">
                       <Layers className="w-5 h-5 text-indigo-600" />
-                      2. Suite Logique du Processus de Fabrication (10 Étapes Séquentielles)
+                      2. Suite Logique du Processus de Fabrication (9 Étapes Séquentielles) — Cycle #{activeCycle}
                     </h4>
                   </div>
                   <span className="text-xs text-slate-500 font-medium">
-                    Suivi chronologique des 10 étapes clés : de l'Expression de Besoins jusqu'à la Palettisation
+                    Pulpage → Homogénéisation → Moulage → Qualité Moulage → Eau Recyclée → Séchage → Qualité Séchage → Conditionnement → Stockage
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 xl:grid-cols-10 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-9 gap-2.5">
                   {etapesProcess.map((et, idx) => {
                     const isValide = et.statut === 'VALIDE';
                     const isEnCours = et.statut === 'EN_COURS';
                     const isVerrouille = idx > 0 && etapesProcess[idx - 1].statut !== 'VALIDE';
-                    const isEtape1Attente = et.num === 1 && isEnCours;
+                    const isEtape1Attente = false;
 
                     return (
                       <div
@@ -2125,7 +2115,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                           </div>
                         )}
 
-                        {isEnCours && et.num > 1 && (
+                        {isEnCours && (
                           <div className="mt-2 pt-1 border-t border-amber-200">
                             <button
                               type="button"
@@ -2137,7 +2127,7 @@ export const ProductiviteModule: React.FC<ProductiviteModuleProps> = ({ currentU
                               }}
                               className="w-full text-center py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-black text-[9px] cursor-pointer shadow-xs"
                             >
-                              Renseigner Fiche {et.num} →
+                              Renseigner Étape {et.num} →
                             </button>
                           </div>
                         )}

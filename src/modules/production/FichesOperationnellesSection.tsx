@@ -55,7 +55,7 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
   );
 
   const [selectedDateFilter, setSelectedDateFilter] = useState<string>(todayStr);
-  const [selectedFicheType, setSelectedFicheType] = useState<DailyFicheType>('FICHE_1_RECEPTION_TRI');
+  const [selectedFicheType, setSelectedFicheType] = useState<DailyFicheType>('FICHE_2_PULPAGE');
   const [searchTerm, setSearchTerm] = useState('');
   const [previewFiche, setPreviewFiche] = useState<DailyOperationalSheetRecord | null>(null);
 
@@ -66,7 +66,7 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
     }
   }, [requestedFicheType, onConsumedRequestedFiche]);
 
-  // Configuration des 10 étapes opérationnelles séquentielles (CDC Usine d'Alvéoles Ngekhoh)
+  // Configuration des 9 étapes séquentielles EXACTES du cahier client (après validation de l'Expression des Besoins Partie 2)
   const fichesConfig: Record<string, {
     titre: string;
     titreCourt: string;
@@ -77,141 +77,141 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
     equipementParDefaut: string;
   }> = {
     FICHE_1_RECEPTION_TRI: {
-      titre: 'Dosage & Alimentation Pulpeur (Lié à Étape 2)',
-      titreCourt: '1. Dosage (P2)',
-      num: 'FICHE 1',
-      stepIndex: 1,
+      titre: 'Expression des Besoins (Gérée en Partie 2)',
+      titreCourt: 'Expression Besoins (P2)',
+      num: 'P2',
+      stepIndex: 0,
       icone: Layers,
       description: 'Validation synchronisée avec la Partie 2 (Expression des Besoins) — aucun doublon à saisir.',
       equipementParDefaut: 'Magasin Matières Premières & Zone tampon alimentation pulpeur'
     },
     FICHE_2_PULPAGE: {
-      titre: 'Pulpage Haute Consistance (Hydrapulpeur 5m³)',
-      titreCourt: '2. Hydrapulpage',
-      num: 'FICHE 2',
-      stepIndex: 2,
+      titre: 'Le pulpage (Hydrapulpeur 5m³)',
+      titreCourt: '1. Pulpage',
+      num: 'ÉTAPE 1',
+      stepIndex: 1,
       icone: Droplets,
-      description: 'Dosage papier sec, volume d’eau, additifs chimiques (Amidon) et consistance dense (3-4%).',
+      description: 'Dosage papier sec, volume d’eau, additifs et mise en pâte dans l’hydrapulpeur.',
       equipementParDefaut: 'Hydrapulpeur haute consistance 5m³ & Pompe de refoulement'
     },
     FICHE_3_HOMOGENEISATION: {
-      titre: "Épuration & Cuve d'Homogénéisation Pâte",
-      titreCourt: '3. Homogénéisation',
-      num: 'FICHE 3',
-      stepIndex: 3,
+      titre: "L'homogénéisation (Cuve & Crible)",
+      titreCourt: '2. Homogénéisation',
+      num: 'ÉTAPE 2',
+      stepIndex: 2,
       icone: RefreshCw,
-      description: 'Crible vibrant anti-impuretés, brassage continu cuve 2 et dilution à consistance de formage (0.8-1.2%).',
-      equipementParDefaut: "Crible vibrant anti-agrafes & Cuve d'homogénéisation à agitateur"
-    },
-    FICHE_4_EAU_RECYCLEE: {
-      titre: "Circuit Fermé & Bassin d'Eau Recyclée",
-      titreCourt: '4. Eau Recyclée',
-      num: 'FICHE 4',
-      stepIndex: 4,
-      icone: Droplets,
-      description: "Relevé niveau bassin (L), eau blanche sous vide réaspirée, décantation et réinjection (jusqu'à 5 cycles CDC 5.3).",
-      equipementParDefaut: 'Bassin collecteur décantation & Réseau de pompage retour'
+      description: 'Brassage continu cuve d’homogénéisation, épuration et dilution à consistance de formage.',
+      equipementParDefaut: "Crible vibrant & Cuve d'homogénéisation à agitateur"
     },
     FICHE_5_MOULAGE: {
-      titre: 'Moulage Rotatif Shuliy & Aspiration Vide',
-      titreCourt: '5. Moulage Shuliy',
-      num: 'FICHE 5',
-      stepIndex: 5,
+      titre: 'Le moulage (Rotatif Shuliy)',
+      titreCourt: '3. Moulage',
+      num: 'ÉTAPE 3',
+      stepIndex: 3,
       icone: Settings,
-      description: 'Dépression sous vide (-0.06 à -0.08 MPa), cadence nominale 2 000 alv/h et contrôle d’état des tamis inox.',
+      description: 'Aspiration sous vide, cadence et contrôle d’état des tamis inox.',
       equipementParDefaut: 'Mouleuse Rotative Shuliy SL-4-4 & Pompe à vide (-0.06 MPa)'
     },
     FICHE_6_DEMOULAGE: {
-      titre: 'Démoulage Pneumatique & Transfert Séchoir',
-      titreCourt: '6. Démoulage & Transfert',
-      num: 'FICHE 6',
-      stepIndex: 6,
+      titre: 'Vérification qualité en sortie de moulage',
+      titreCourt: '4. Qualité Moulage',
+      num: 'ÉTAPE 4',
+      stepIndex: 4,
       icone: Sparkles,
-      description: 'Soufflage pneumatique, transfert sur convoyeur et contrôle d’intégrité des pointes alvéoles fraîches.',
-      equipementParDefaut: 'Compresseur d’air & Convoyeur de transfert à mailles'
+      description: 'Contrôle visuel, intégrité des pointes et transfert des alvéoles fraîches avant séchage.',
+      equipementParDefaut: 'Sortie moulage & Convoyeur de transfert'
+    },
+    FICHE_4_EAU_RECYCLEE: {
+      titre: "Vérification du niveau d'eau recyclée",
+      titreCourt: '5. Eau Recyclée',
+      num: 'ÉTAPE 5',
+      stepIndex: 5,
+      icone: Droplets,
+      description: "Relevé du niveau d'eau recyclée disponible (L ou m³) pour préparer la prochaine production.",
+      equipementParDefaut: 'Bassin collecteur décantation & Réseau de pompage retour'
     },
     FICHE_7_SECHAGE: {
-      titre: 'Séchage Tunnel Continu Multi-zones',
-      titreCourt: '7. Séchage Tunnel',
-      num: 'FICHE 7',
-      stepIndex: 7,
+      titre: 'Le séchage (Tunnel Multi-zones)',
+      titreCourt: '6. Séchage',
+      num: 'ÉTAPE 6',
+      stepIndex: 6,
       icone: Flame,
-      description: 'Profil thermique (120°C à 160°C), vitesse convoyeur mailles et suivi consommation brûleur gaz/gasoil.',
+      description: 'Profil thermique (120°C à 160°C), vitesse convoyeur et suivi brûleur gaz/gasoil.',
       equipementParDefaut: 'Séchoir continu tunnel à gaz & Convoyeur à mailles'
     },
     FICHE_8_CONTROLE_QUALITE: {
-      titre: 'Contrôle Qualité Final & Tests Labo',
-      titreCourt: '8. Contrôle Qualité',
-      num: 'FICHE 8',
-      stepIndex: 8,
+      titre: 'Vérification qualité en sortie de séchage',
+      titreCourt: '7. Qualité Séchage',
+      num: 'ÉTAPE 7',
+      stepIndex: 7,
       icone: ShieldCheck,
-      description: 'Humidité résiduelle conforme (7-9%), test goutte d’eau (AKD hydrofuge), résistance 30 œufs et recyclage rebuts.',
-      equipementParDefaut: 'Humidimètre de contact, Balance de précision & Table d’épreuve'
+      description: 'Humidité résiduelle (7-9%), rigidité 30 œufs, test AKD et recyclage des rebuts au pulpeur.',
+      equipementParDefaut: 'Humidimètre de contact, Balance & Table de contrôle'
     },
     FICHE_9_CONDITIONNEMENT: {
-      titre: 'Conditionnement Fardeaux (100u) & Stock PF',
-      titreCourt: '9. Conditionnement',
-      num: 'FICHE 9',
-      stepIndex: 9,
+      titre: 'Le conditionnement (Fardeaux 100u)',
+      titreCourt: '8. Conditionnement',
+      num: 'ÉTAPE 8',
+      stepIndex: 8,
       icone: Package,
-      description: 'Empilage certifié en fardeaux de 100 unités (2x50), étiquetage traçabilité lot/shift et mise en stock PF.',
+      description: 'Empilage certifié en fardeaux de 100 unités, cerclage et étiquetage lot/shift.',
       equipementParDefaut: 'Table de cerclage mécanique & Presse de conditionnement'
     },
     FICHE_10_NETTOYAGE_CLOTURE: {
-      titre: 'Nettoyage Haute Pression (CIP) & Clôture',
-      titreCourt: '10. Nettoyage & Clôture',
-      num: 'FICHE 10',
-      stepIndex: 10,
-      icone: Sparkles,
-      description: 'Lavage au jet haute pression des tamis de moules inox (anti-colmatage), rinçage circuit et passation de quart.',
-      equipementParDefaut: 'Nettoyeur haute pression 150 bars & Réseau eau de rinçage'
+      titre: 'Le Stockage & Bilan de fin de cycle',
+      titreCourt: '9. Stockage',
+      num: 'ÉTAPE 9',
+      stepIndex: 9,
+      icone: Boxes,
+      description: 'Mise en Stock Produits Finis, bilan du cycle (conformes, non conformes, eau & matière restantes) et clôture.',
+      equipementParDefaut: 'Magasin Stock Produits Finis & Ligne Shuliy'
     },
     // Alias rétrocompatibilité
     FICHE_3_MOULAGE: {
-      titre: 'Moulage Rotatif Shuliy & Aspiration Vide',
-      titreCourt: '5. Moulage Shuliy',
-      num: 'FICHE 5',
-      stepIndex: 5,
+      titre: 'Le moulage (Rotatif Shuliy)',
+      titreCourt: '3. Moulage',
+      num: 'ÉTAPE 3',
+      stepIndex: 3,
       icone: Settings,
       description: 'Mouleuse Rotative Shuliy SL-4-4 & Pompe à vide',
       equipementParDefaut: 'Mouleuse Rotative Shuliy SL-4-4'
     },
     FICHE_4_SECHAGE_QC: {
-      titre: 'Séchage Tunnel Continu Multi-zones',
-      titreCourt: '7. Séchage Tunnel',
-      num: 'FICHE 7',
-      stepIndex: 7,
+      titre: 'Le séchage (Tunnel Multi-zones)',
+      titreCourt: '6. Séchage',
+      num: 'ÉTAPE 6',
+      stepIndex: 6,
       icone: Flame,
       description: 'Séchoir continu tunnel à gaz/gasoil',
       equipementParDefaut: 'Séchoir continu tunnel'
     },
     FICHE_5_CONDITIONNEMENT: {
-      titre: 'Conditionnement Fardeaux (100u) & Stock PF',
-      titreCourt: '9. Conditionnement',
-      num: 'FICHE 9',
-      stepIndex: 9,
+      titre: 'Le conditionnement (Fardeaux 100u)',
+      titreCourt: '8. Conditionnement',
+      num: 'ÉTAPE 8',
+      stepIndex: 8,
       icone: Package,
       description: 'Table de cerclage mécanique',
       equipementParDefaut: 'Table de cerclage mécanique'
     },
     FICHE_6_NETTOYAGE_CLOTURE: {
-      titre: 'Nettoyage Haute Pression (CIP) & Clôture',
-      titreCourt: '10. Nettoyage & Clôture',
-      num: 'FICHE 10',
-      stepIndex: 10,
-      icone: Sparkles,
-      description: 'Nettoyeur haute pression 150 bars',
-      equipementParDefaut: 'Nettoyeur haute pression 150 bars'
+      titre: 'Le Stockage & Bilan de fin de cycle',
+      titreCourt: '9. Stockage',
+      num: 'ÉTAPE 9',
+      stepIndex: 9,
+      icone: Boxes,
+      description: 'Magasin Stock Produits Finis',
+      equipementParDefaut: 'Magasin Stock Produits Finis'
     }
   };
 
+  // Suite logique EXACTE du client (9 étapes, sans doublon Fiche 1)
   const FICHE_KEYS: DailyFicheType[] = [
-    'FICHE_1_RECEPTION_TRI',
     'FICHE_2_PULPAGE',
     'FICHE_3_HOMOGENEISATION',
-    'FICHE_4_EAU_RECYCLEE',
     'FICHE_5_MOULAGE',
     'FICHE_6_DEMOULAGE',
+    'FICHE_4_EAU_RECYCLEE',
     'FICHE_7_SECHAGE',
     'FICHE_8_CONTROLE_QUALITE',
     'FICHE_9_CONDITIONNEMENT',
@@ -282,13 +282,12 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
   // Vérifier si une étape est déverrouillée séquentiellement
   const isEtapeUnlocked = (ficheType: DailyFicheType): boolean => {
     const index = FICHE_KEYS.indexOf(ficheType);
-    if (index <= 0) return true; // Étape 1 toujours ouverte
-
-    const previousType = FICHE_KEYS[index - 1];
-    // Règle unifiée : si l'Expression des Besoins a été validée dans la Partie 2 (ou Fiche 1), la Fiche 2 est immédiatement débloquée
-    if (previousType === 'FICHE_1_RECEPTION_TRI') {
+    if (index <= 0) {
+      // L'Étape 1 (Le pulpage) est ouverte dès que l'Expression des Besoins (Partie 2) est validée par l'Assistante
       return expressionBesoinsValidee;
     }
+
+    const previousType = FICHE_KEYS[index - 1];
     const prevFiches = fichesDuJourParEtape[previousType] || [];
     return prevFiches.length > 0;
   };
@@ -450,26 +449,24 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
     }
 
     const index = FICHE_KEYS.indexOf(selectedFicheType);
-    if (index > 0) {
+    const targetCycle = formDate === todayStr ? activeCycle : 1;
+    if (index === 0) {
+      const reqValideeDate = allMaterialExitRequests.some(
+        r => r.date === formDate && (r.cycleNumber || 1) === targetCycle && (r.statut === 'VALIDEE_ASSISTANTE' || r.statut === 'APPROUVEE_DESTOCKEE')
+      );
+      const f1ValideeDate = allFiches.some(
+        f => f.date === formDate && (f.cycleNumber || 1) === targetCycle && f.typeFiche === 'FICHE_1_RECEPTION_TRI' && f.statutValidation === 'VALIDE'
+      );
+      if (!reqValideeDate && !f1ValideeDate) {
+        alert(`⏳ ATTENTE VALIDATION ASSISTANTE : L'Expression des Besoins (Partie 2) du Cycle #${targetCycle} (${formDate}) doit d'abord être validée par l'Assistante avant de démarrer le pulpage.`);
+        return;
+      }
+    } else if (index > 0) {
       const prevType = FICHE_KEYS[index - 1];
-      const targetCycle = formDate === todayStr ? activeCycle : 1;
-      if (prevType === 'FICHE_1_RECEPTION_TRI') {
-        const reqValideeDate = allMaterialExitRequests.some(
-          r => r.date === formDate && (r.cycleNumber || 1) === targetCycle && (r.statut === 'VALIDEE_ASSISTANTE' || r.statut === 'APPROUVEE_DESTOCKEE')
-        );
-        const f1ValideeDate = allFiches.some(
-          f => f.date === formDate && (f.cycleNumber || 1) === targetCycle && f.typeFiche === 'FICHE_1_RECEPTION_TRI' && f.statutValidation === 'VALIDE'
-        );
-        if (!reqValideeDate && !f1ValideeDate) {
-          alert(`⏳ ATTENTE VALIDATION ASSISTANTE : L'Expression des Besoins (Partie 2 / Fiche 1) du Cycle #${targetCycle} (${formDate}) doit d'abord être validée par l'Assistante avant de démarrer le pulpage.`);
-          return;
-        }
-      } else {
-        const prevFiches = allFiches.filter(f => (f.typeFiche === prevType || (prevType === 'FICHE_5_MOULAGE' && f.typeFiche === 'FICHE_3_MOULAGE')) && f.date === formDate && (f.cycleNumber || 1) === targetCycle);
-        if (prevFiches.length === 0) {
-          alert(`⚠️ ORDRE SÉQUENTIEL NON RESPECTÉ : La fiche précédente (${fichesConfig[prevType]?.num}) du Cycle #${targetCycle} doit être complétée pour le ${formDate} avant de valider cette étape.`);
-          return;
-        }
+      const prevFiches = allFiches.filter(f => (f.typeFiche === prevType || (prevType === 'FICHE_5_MOULAGE' && f.typeFiche === 'FICHE_3_MOULAGE')) && f.date === formDate && (f.cycleNumber || 1) === targetCycle);
+      if (prevFiches.length === 0) {
+        alert(`⚠️ ORDRE SÉQUENTIEL NON RESPECTÉ : L'étape précédente (${fichesConfig[prevType]?.num}) du Cycle #${targetCycle} doit être complétée pour le ${formDate} avant de valider cette étape.`);
+        return;
       }
     }
 
@@ -802,7 +799,7 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">
-              Procédure Usine Certifiée (10 Étapes)
+              Procédure Usine Certifiée (9 Étapes)
             </span>
             <span className="text-xs text-slate-400 font-mono">CDC Section 5.1 & 5.2</span>
           </div>
@@ -854,7 +851,7 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
                 Processus opérationnel suspendu — {alertesBloquantes.length} alerte(s) active(s)
               </h4>
               <p className="text-xs text-rose-800 mt-0.5">
-                Toutes les fiches (1 à 10) sont bloquées jusqu'au traitement complet via le bouton <strong>« Traiter »</strong>.
+                Toutes les étapes (1 à 9) sont bloquées jusqu'au traitement complet via le bouton <strong>« Traiter »</strong>.
               </p>
             </div>
           </div>
@@ -942,13 +939,13 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
                 ✅ Cycle de production clôturé — Bilan transmis à l'Assistante
               </h4>
               <p className="text-[11px] text-emerald-800 mt-0.5">
-                Eau restante enregistrée : <strong>{Number((fichesDuJourParEtape['FICHE_10_NETTOYAGE_CLOTURE'][0]?.donnees?.eauRestanteLitres) ?? f10EauRestanteLitres)} L</strong>. Cliquez pour démarrer un nouveau cycle avec cette réserve pré-remplie.
+                Eau recyclée relevée (Étape 5 / Stockage) : <strong>{Number((fichesDuJourParEtape['FICHE_4_EAU_RECYCLEE']?.[0]?.donnees?.niveauBassinLitres) ?? (fichesDuJourParEtape['FICHE_10_NETTOYAGE_CLOTURE']?.[0]?.donnees?.eauRestanteLitres) ?? f10EauRestanteLitres)} L</strong>. Cliquez pour démarrer un nouveau cycle avec cette réserve pré-remplie.
               </p>
             </div>
             <button
               type="button"
               onClick={() => {
-                const eauRestante = Number((fichesDuJourParEtape['FICHE_10_NETTOYAGE_CLOTURE'][0]?.donnees?.eauRestanteLitres) ?? f10EauRestanteLitres);
+                const eauRestante = Number((fichesDuJourParEtape['FICHE_4_EAU_RECYCLEE']?.[0]?.donnees?.niveauBassinLitres) ?? (fichesDuJourParEtape['FICHE_10_NETTOYAGE_CLOTURE']?.[0]?.donnees?.eauRestanteLitres) ?? f10EauRestanteLitres);
                 onStartNewCycle(eauRestante);
               }}
               className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shrink-0 flex items-center gap-1.5 cursor-pointer shadow-sm"
@@ -959,8 +956,8 @@ export const FichesOperationnellesSection: React.FC<FichesOperationnellesSection
           </div>
         )}
 
-      {/* SÉLECTEUR HORIZONTAL DES 10 ÉTAPES SÉQUENTIELLES */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 xl:grid-cols-10 gap-2">
+      {/* SÉLECTEUR HORIZONTAL DES 9 ÉTAPES SÉQUENTIELLES DU CLIENT */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9 gap-2">
         {FICHE_KEYS.map((k, index) => {
           const cfg = fichesConfig[k];
           const isSelected = selectedFicheType === k;
