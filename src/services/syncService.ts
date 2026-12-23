@@ -65,6 +65,9 @@ class CloudSyncService {
   private activeClientsCount: number = 1;
   private lastSyncTime: Date | null = null;
   private isApplyingRemoteMutation: boolean = false;
+  private isPulling: boolean = false;
+  private lastPullAt: number = 0;
+  private remoteInFlightIds: Set<string> = new Set();
   private pendingQueue: SyncMutation[] = [];
   private listeners: Array<(state: SyncStatusState) => void> = [];
   private clientId: string = `client-${Math.random().toString(36).slice(2, 9)}`;
@@ -177,18 +180,16 @@ class CloudSyncService {
     this.attachDatabaseHooks();
     this.connect();
 
-    // Resynchronisation immédiate dès qu'un utilisateur revient sur l'onglet
-    // (évite les retards de notifications causés par la mise en veille des onglets en arrière-plan)
+    // Resynchronisation douce au retour sur l'onglet (protégée contre les doublons et le spam)
     if (typeof window !== 'undefined') {
-      window.addEventListener('focus', () => {
-        if (this.socket?.connected) {
-          this.pullAllDataFromServer();
-        }
-      });
+      const triggerSoftPull = () => {
+        if (!this.socket?.connected || this.isPulling) return;
+        if (Date.now() - this.lastPullAt < 10000) return;
+        this.pullAllDataFromServer();
+      };
+      window.addEventListener('focus', triggerSoftPull);
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && this.socket?.connected) {
-          this.pullAllDataFromServer();
-        }
+        if (document.visibilityState === 'visible') triggerSoftPull();
       });
     }
   }
@@ -282,10 +283,21 @@ class CloudSyncService {
 
   // ─── Récupération complète au démarrage (Initial Pull) ──────────────────────
   public pullAllDataFromServer() {
-    if (!this.socket || !this.socket.connected) return;
+    if (!this.socket || !this.socket.connected || this.isPulling) return;
 
+    this.isPulling = true;
+    this.lastPullAt = Date.now();
     this.status = 'SYNCING';
     this.notifyListeners();
+
+    // Sécurité : éviter que le badge "Synchro..." ne reste bloqué indéfiniment
+    const safetyTimer = setTimeout(() => {
+      if (this.isPulling) {
+        this.isPulling = false;
+        this.status = this.socket?.connected ? 'CONNECTED' : 'OFFLINE';
+        this.notifyListeners();
+      }
+    }, 10000);
 
     this.socket.emit('sync:pull_all', async (response: { serverTime: number; data: Record<string, Record<string, any>> }) => {
       try {
@@ -293,34 +305,38 @@ class CloudSyncService {
           const tablesData = response.data;
           const tableNames = Object.keys(tablesData);
 
-          this.isApplyingRemoteMutation = true;
-
-          // Si le serveur a des données, les répliquer dans Dexie local
+          // Si le serveur a des données, les répliquer dans Dexie local sans bloquer les écritures locales
           if (tableNames.length > 0) {
             for (const tableName of tableNames) {
               const table = (db as any)[tableName];
               if (table && tablesData[tableName]) {
-                const records = Object.values(tablesData[tableName]);
+                const records = Object.values(tablesData[tableName]) as any[];
                 if (records.length > 0) {
-                  await table.bulkPut(records);
+                  const keys = records.map(r => `${tableName}:${r?.id}`).filter(Boolean);
+                  keys.forEach(k => this.remoteInFlightIds.add(k));
+                  try {
+                    await table.bulkPut(records);
+                  } finally {
+                    keys.forEach(k => this.remoteInFlightIds.delete(k));
+                  }
                 }
               }
             }
           } else {
-            // Si le serveur est totalement vierge, lui envoyer un dump initial des données locales
             await this.seedServerWithLocalData();
           }
 
-          this.isApplyingRemoteMutation = false;
           this.lastSyncTime = new Date();
           this.status = 'CONNECTED';
           this.notifyListeners();
         }
       } catch (err) {
         console.error('[Cloud Sync] Erreur lors de la synchronisation initiale:', err);
-        this.isApplyingRemoteMutation = false;
-        this.status = 'CONNECTED';
+        this.status = this.socket?.connected ? 'CONNECTED' : 'OFFLINE';
         this.notifyListeners();
+      } finally {
+        clearTimeout(safetyTimer);
+        this.isPulling = false;
       }
     });
   }
@@ -366,8 +382,10 @@ class CloudSyncService {
     const table = (db as any)[mutation.table];
     if (!table) return;
 
+    const targetId = mutation.data?.id || mutation.id;
+    const lockKey = `${mutation.table}:${targetId}`;
     try {
-      this.isApplyingRemoteMutation = true;
+      this.remoteInFlightIds.add(lockKey);
 
       if (mutation.operation === 'PUT' && mutation.data) {
         await table.put(mutation.data);
@@ -377,7 +395,13 @@ class CloudSyncService {
           await table.delete(idToDelete);
         }
       } else if (mutation.operation === 'BULK_PUT' && Array.isArray(mutation.data)) {
-        await table.bulkPut(mutation.data);
+        const keys = mutation.data.map((r: any) => `${mutation.table}:${r?.id}`);
+        keys.forEach(k => this.remoteInFlightIds.add(k));
+        try {
+          await table.bulkPut(mutation.data);
+        } finally {
+          keys.forEach(k => this.remoteInFlightIds.delete(k));
+        }
       }
 
       this.lastSyncTime = new Date();
@@ -385,7 +409,7 @@ class CloudSyncService {
     } catch (err) {
       console.error(`[Cloud Sync] Erreur application mutation sur ${mutation.table}:`, err);
     } finally {
-      this.isApplyingRemoteMutation = false;
+      this.remoteInFlightIds.delete(lockKey);
     }
   }
 
@@ -397,8 +421,8 @@ class CloudSyncService {
 
       // Hook Création / Insertion
       table.hook('creating', (primKey: any, obj: any) => {
-        if (this.isApplyingRemoteMutation) return;
         const id = primKey || obj.id;
+        if (this.remoteInFlightIds.has(`${tableName}:${id}`)) return;
         this.queueOrEmitMutation({
           id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           table: tableName,
@@ -411,8 +435,9 @@ class CloudSyncService {
 
       // Hook Mise à jour
       table.hook('updating', (modifications: any, primKey: any, obj: any) => {
-        if (this.isApplyingRemoteMutation) return;
-        const updatedRecord = { ...obj, ...modifications, id: primKey || obj.id };
+        const id = primKey || obj.id;
+        if (this.remoteInFlightIds.has(`${tableName}:${id}`)) return;
+        const updatedRecord = { ...obj, ...modifications, id };
         this.queueOrEmitMutation({
           id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           table: tableName,
@@ -425,7 +450,7 @@ class CloudSyncService {
 
       // Hook Suppression
       table.hook('deleting', (primKey: any) => {
-        if (this.isApplyingRemoteMutation) return;
+        if (this.remoteInFlightIds.has(`${tableName}:${primKey}`)) return;
         this.queueOrEmitMutation({
           id: `mut-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           table: tableName,
